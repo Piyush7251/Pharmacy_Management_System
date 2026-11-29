@@ -1,0 +1,12 @@
+{
+  "auto-commit-feature-guard": {
+    "enabled": true,
+    "Stop": [
+      {
+        "type": "command",
+        "command": "..\\.venv\\Scripts\\python.exe scripts\\check_uncommitted.py",
+        "timeout": 15
+      }
+    ]
+  }
+}
