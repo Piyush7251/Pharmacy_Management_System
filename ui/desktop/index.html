@@ -36,9 +36,17 @@
             --modal-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
             --header-h: 60px;
             --sidebar-w: 240px;
+            --radius-sm: 6px;
+            --radius: 10px;
+            --radius-lg: 14px;
+            --ease: cubic-bezier(.16, 1, .3, 1);
+            --ring: 0 0 0 3px rgba(13, 148, 136, .28);
+            --shadow-hover: 0 8px 24px -8px rgba(15, 23, 42, .18);
         }
 
         body.dark {
+            --ring: 0 0 0 3px rgba(20, 184, 166, .35);
+            --shadow-hover: 0 12px 28px -8px rgba(0, 0, 0, .6);
             --bg-base: #0B0F19;
             --bg-surface: #111827;
             --bg-card: #1F2937;
@@ -70,7 +78,8 @@
             box-sizing: border-box;
             margin: 0;
             padding: 0;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            font-family: "Inter", "Segoe UI Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            font-feature-settings: "cv11", "ss01";
             -webkit-font-smoothing: antialiased;
         }
 
@@ -1256,6 +1265,220 @@
             font-weight: 600;
         }
 
+        /* ===== UX POLISH LAYER v2.6 ===== */
+        .btn-primary, .btn-secondary, .btn-danger, .btn-theme, .btn-logout {
+            transition: transform .15s var(--ease), box-shadow .2s var(--ease), background .2s;
+        }
+        .btn-primary, .btn-secondary, .btn-danger {
+            position: relative;
+            overflow: hidden;
+        }
+        .btn-primary:hover, .btn-secondary:hover, .btn-danger:hover, .btn-theme:hover, .btn-logout:hover {
+            transform: translateY(-1px);
+            box-shadow: var(--shadow-hover);
+        }
+        .btn-primary:active, .btn-secondary:active, .btn-danger:active, .btn-theme:active, .btn-logout:active {
+            transform: translateY(0) scale(.98);
+        }
+        .btn-primary:disabled, .btn-secondary:disabled, .btn-danger:disabled, .btn-theme:disabled, .btn-logout:disabled {
+            opacity: .55;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .ripple {
+            position: absolute;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            margin-left: -12px;
+            margin-top: -12px;
+            background: rgba(255, 255, 255, .45);
+            pointer-events: none;
+            transform: scale(0);
+            animation: ripple .5s var(--ease) forwards;
+        }
+        @keyframes ripple {
+            to { transform: scale(4); opacity: 0; }
+        }
+
+        button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible,
+        .nav-item:focus-visible, .station-tile:focus-visible, .tab-btn:focus-visible, .tab-button:focus-visible {
+            outline: none;
+            box-shadow: var(--ring);
+        }
+        input, select, textarea, .form-control {
+            transition: border-color .18s var(--ease), box-shadow .18s var(--ease);
+        }
+        input:focus, select:focus, textarea:focus, .form-control:focus {
+            border-color: var(--border-focus);
+        }
+
+        .card, .stat-card, .super-card, .kanban-card {
+            border-radius: var(--radius-lg);
+            transition: transform .2s var(--ease), box-shadow .2s var(--ease), border-color .2s;
+        }
+        .card:hover, .stat-card:hover, .super-card:hover, .kanban-card:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-hover);
+        }
+        .stat-card {
+            position: relative;
+            overflow: hidden;
+        }
+        .stat-card::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, var(--brand-primary), var(--info));
+        }
+
+        .table-responsive thead th {
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            background: var(--bg-surface);
+        }
+        .table-responsive tbody tr {
+            transition: background .15s;
+        }
+        .table-responsive tbody tr:hover {
+            background: var(--bg-hover);
+        }
+        .table-responsive td {
+            vertical-align: middle;
+            font-variant-numeric: tabular-nums;
+        }
+
+        sidebar .nav-item:hover {
+            transform: translateX(2px);
+        }
+        sidebar .nav-item.active {
+            box-shadow: inset 3px 0 0 var(--brand-primary);
+        }
+
+        .toast {
+            position: relative;
+            overflow: hidden;
+            border-left: 4px solid var(--info);
+        }
+        .toast.success { border-left-color: var(--success); }
+        .toast.error   { border-left-color: var(--danger); }
+        .toast.warning { border-left-color: var(--warning); }
+        .toast.info    { border-left-color: var(--info); }
+        .toast-progress {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            height: 3px;
+            width: 100%;
+            background: var(--brand-primary);
+            opacity: .75;
+            animation: toastProgress 3.5s linear forwards;
+        }
+        @keyframes toastProgress {
+            from { width: 100%; }
+            to { width: 0%; }
+        }
+
+        .modal-overlay.active {
+            animation: fadeOverlay .2s var(--ease);
+        }
+        @keyframes fadeOverlay {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .modal-header {
+            position: sticky;
+            top: 0;
+            background: var(--bg-surface);
+            z-index: 2;
+        }
+        .modal-footer {
+            position: sticky;
+            bottom: 0;
+            z-index: 2;
+        }
+
+        #main-content > * {
+            animation: fadeUp .25s var(--ease);
+        }
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        * {
+            scrollbar-width: thin;
+            scrollbar-color: var(--bg-active) transparent;
+        }
+        ::-webkit-scrollbar {
+            width: 10px;
+            height: 10px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--bg-active);
+            border-radius: 999px;
+            border: 2px solid transparent;
+            background-clip: content-box;
+        }
+
+        .skeleton {
+            background: linear-gradient(90deg, var(--bg-hover) 25%, var(--bg-active) 50%, var(--bg-hover) 75%);
+            background-size: 200% 100%;
+            border-radius: var(--radius);
+            animation: shimmer 1.4s infinite linear;
+        }
+        .skeleton-line {
+            height: 22px;
+            margin-bottom: 16px;
+            border-radius: var(--radius-sm);
+        }
+        .skeleton-card {
+            height: 112px;
+            border-radius: var(--radius-lg);
+        }
+        @keyframes shimmer {
+            from { background-position: 200% 0; }
+            to { background-position: -200% 0; }
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 36px 20px;
+            color: var(--text-muted);
+        }
+        .empty-state-icon {
+            font-size: 38px;
+            margin-bottom: 10px;
+            display: block;
+            opacity: .85;
+        }
+
+        .brand-logo:hover {
+            animation: logoPulse 1.2s ease-in-out infinite;
+        }
+        @keyframes logoPulse {
+            0%, 100% { box-shadow: 0 2px 8px rgba(13, 148, 136, .35); }
+            50% { box-shadow: 0 0 18px rgba(20, 184, 166, .65); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: .001ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: .001ms !important;
+                scroll-behavior: auto !important;
+            }
+        }
+
         /* --- RESPONSIVE WEBSITE SUPPORT (TABLET & MOBILE) --- */
         @media (max-width: 960px) {
             .mobile-menu-btn {
@@ -1365,6 +1588,11 @@
         </div>
 
         <div class="header-actions">
+            <!-- Keyboard Shortcuts Button -->
+            <button type="button" class="btn-theme" onclick="openShortcutsHelpModal()" title="Keyboard shortcuts (?)">
+                <span>⌨️</span>
+            </button>
+
             <!-- Theme Toggle Button -->
             <button class="btn-theme" onclick="toggleTheme()" id="btn-theme">
                 <span>🌙</span> Dark Mode
@@ -1977,7 +2205,7 @@
         function showToast(title, message, type = "info") {
             const container = document.getElementById("toast-container");
             const toast = document.createElement("div");
-            toast.className = `toast`;
+            toast.className = `toast ${type || "info"}`;
             
             const icons = {
                 success: "✅",
@@ -1992,6 +2220,7 @@
                     <div class="toast-title">${title}</div>
                     <div class="toast-msg">${message}</div>
                 </div>
+                <div class="toast-progress"></div>
             `;
 
             container.appendChild(toast);
@@ -2458,6 +2687,7 @@
             }
 
             ensureSupervisorBanner();
+            document.getElementById("main-content")?.scrollTo({ top: 0, behavior: "smooth" });
         }
 
         function navigateRole(role) {
@@ -2518,6 +2748,7 @@
                 default:
                     renderAdminDashboard();
             }
+            document.getElementById("main-content")?.scrollTo({ top: 0, behavior: "smooth" });
         }
 
         // =========================================================================
@@ -2532,12 +2763,7 @@
             const main = document.getElementById("main-content");
             if (!main) return;
 
-            main.innerHTML = `
-                <div style="text-align: center; padding: 50px 20px; color: var(--text-muted);">
-                    <div style="font-size: 32px; margin-bottom: 12px;">⏳</div>
-                    <div style="font-size: 15px; font-weight: 600;">Loading Super Admin Enterprise Governance Console...</div>
-                </div>
-            `;
+            main.innerHTML = renderSkeleton();
 
             const [features, stats, staffList, cfg] = await Promise.all([
                 callBridge("get_system_features"),
@@ -3214,7 +3440,7 @@
 
         async function renderAdminDashboard() {
             const main = document.getElementById("main-content");
-            main.innerHTML = `<div style="text-align:center; padding: 40px; color: var(--text-muted);">⏳ Loading Command Center Telemetry...</div>`;
+            main.innerHTML = renderSkeleton();
 
             const [analytics, settings, staffList] = await Promise.all([
                 callBridge("get_dashboard_analytics"),
@@ -4300,7 +4526,7 @@
             }
 
             const main = document.getElementById("main-content");
-            main.innerHTML = `<div style="text-align:center; padding: 40px; color: var(--text-muted);">⏳ Loading Clinical Prescriptions, MTM, ADR &amp; CDSS Engine...</div>`;
+            main.innerHTML = renderSkeleton();
 
             const [rxList, patients, narcotics, refills, meds, adrReports, interventions] = await Promise.all([
                 callBridge("get_all_prescriptions"),
@@ -6072,7 +6298,7 @@
         // =========================================================================
         async function renderCashierDashboard() {
             const main = document.getElementById("main-content");
-            main.innerHTML = `<div style="text-align:center; padding: 40px; color: var(--text-muted);">⏳ Loading Cashier POS Catalog & Terminal...</div>`;
+            main.innerHTML = renderSkeleton();
 
             const [meds, approvedRx] = await Promise.all([
                 callBridge("get_all_medicines"),
@@ -6881,7 +7107,7 @@
         // =========================================================================
         async function renderInventoryDashboard() {
             const main = document.getElementById("main-content");
-            main.innerHTML = `<div style="text-align:center; padding: 40px; color: var(--text-muted);">⏳ Loading FEFO Batch Ledger & Cold-Chain IoT...</div>`;
+            main.innerHTML = renderSkeleton();
 
             const [meds, tempLogs, suppliers, pos, consignmentLedger, consignmentSummary] = await Promise.all([
                 callBridge("get_all_medicines"),
@@ -7527,7 +7753,7 @@
         // =========================================================================
         async function renderDeliveryDashboard() {
             const main = document.getElementById("main-content");
-            main.innerHTML = `<div style="text-align:center; padding: 40px; color: var(--text-muted);">⏳ Loading Delivery Fleet Kanban...</div>`;
+            main.innerHTML = renderSkeleton();
 
             const deliveries = await callBridge("get_all_deliveries");
             State.deliveries = deliveries || [];
@@ -8399,8 +8625,110 @@
             }
         }
 
+        // --- UX ENHANCEMENTS: SKELETONS, KEYBOARD SHORTCUTS & BUTTON RIPPLE ---
+        function renderSkeleton(rows = 4) {
+            const count = Math.max(1, parseInt(rows, 10) || 4);
+            let cards = "";
+            for (let i = 0; i < count; i++) {
+                cards += `<div class="skeleton skeleton-card"></div>`;
+            }
+            return `
+                <div style="padding: 8px 0;">
+                    <div class="skeleton skeleton-line" style="width: 38%;"></div>
+                    <div class="skeleton skeleton-line" style="width: 56%; height: 14px; margin-bottom: 24px;"></div>
+                    <div class="stats-grid">${cards}</div>
+                </div>
+            `;
+        }
+
+        function openShortcutsHelpModal() {
+            openModal(
+                "⌨️ Keyboard Shortcuts",
+                `
+                <div class="table-responsive">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Shortcut</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr><td><code>Ctrl + K</code> / <code>Cmd + K</code></td><td>Focus active search or filter box</td></tr>
+                            <tr><td><code>Alt + T</code></td><td>Toggle Light / Dark theme</td></tr>
+                            <tr><td><code>?</code></td><td>Open keyboard shortcuts guide</td></tr>
+                            <tr><td><code>Esc</code></td><td>Close active modal or mobile sidebar</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                `
+            );
+        }
+
+        function handleGlobalShortcuts(e) {
+            if (!e) return;
+            const key = e.key || "";
+            const tag = (e.target && e.target.tagName || "").toUpperCase();
+            const isEditable = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(e.target && e.target.isContentEditable);
+
+            if (key === "Escape") {
+                const modal = document.getElementById("app-modal");
+                if (modal && modal.classList.contains("active")) {
+                    closeModal();
+                } else if (typeof closeMobileSidebar === "function") {
+                    closeMobileSidebar();
+                }
+                return;
+            }
+
+            if ((e.ctrlKey || e.metaKey) && key.toLowerCase() === "k") {
+                e.preventDefault();
+                const container = document.getElementById("main-content");
+                const candidates = container ? Array.from(container.querySelectorAll('input[type="search"], input[id*="search"], input[placeholder*="Search"], input[placeholder*="Filter"]')) : [];
+                const visibleInput = candidates.find(el => el.offsetParent !== null && !el.disabled);
+                if (visibleInput) {
+                    visibleInput.focus();
+                    if (typeof visibleInput.select === "function") visibleInput.select();
+                } else {
+                    showToast("No Search Box", "No search input is visible on this screen.", "info");
+                }
+                return;
+            }
+
+            if (e.altKey && key.toLowerCase() === "t") {
+                e.preventDefault();
+                toggleTheme();
+                return;
+            }
+
+            if (key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey && !isEditable) {
+                e.preventDefault();
+                openShortcutsHelpModal();
+            }
+        }
+
+        let _rippleAttached = false;
+        function attachButtonRipple() {
+            if (_rippleAttached) return;
+            _rippleAttached = true;
+            document.addEventListener("pointerdown", (e) => {
+                const btn = e.target && e.target.closest ? e.target.closest(".btn-primary, .btn-secondary, .btn-danger") : null;
+                if (!btn || btn.disabled) return;
+                const rect = btn.getBoundingClientRect();
+                const span = document.createElement("span");
+                span.className = "ripple";
+                span.style.left = `${e.clientX - rect.left}px`;
+                span.style.top = `${e.clientY - rect.top}px`;
+                btn.appendChild(span);
+                setTimeout(() => span.remove(), 500);
+            });
+        }
+
+        document.addEventListener("keydown", handleGlobalShortcuts);
+
         // --- APP STARTUP INITIALIZATION ---
         window.addEventListener("pywebviewready", async () => {
+            attachButtonRipple();
             console.log("pywebview Edge Chromium ready!");
             // Initialize default role on Login Dashboard
             selectStationRole('Admin', 'admin', 'admin123');
@@ -8421,6 +8749,7 @@
 
         // Web Application mode initialization (runs in standard web browsers)
         setTimeout(async () => {
+            attachButtonRipple();
             if (!window.pywebview) {
                 const sb = document.getElementById("sidebar-nav");
                 if (sb) {
