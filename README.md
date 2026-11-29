@@ -4,8 +4,11 @@
 [![UI-CustomTkinter](https://img.shields.io/badge/GUI-CustomTkinter-brightgreen.svg)](https://github.com/TomSchimansky/CustomTkinter)
 [![Backend-FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688.svg)](https://fastapi.tiangolo.com/)
 [![Website-Edition](https://img.shields.io/badge/Web-Standalone_%26_FastAPI-0D9488.svg)](website/README.md)
+[![Live-GitHub_Pages](https://img.shields.io/badge/Live_Demo-GitHub_Pages-10B981.svg)](https://piyush7251.github.io/Pharmacy_Management_System/)
 [![Database-SQLite](https://img.shields.io/badge/Database-SQLite-07405e.svg)](https://www.sqlite.org/)
 [![License-MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+> 🌐 **Live Website**: **https://piyush7251.github.io/Pharmacy_Management_System/** (Runs in your browser with all 6 roles, clinical prescribing, CDSS, POS, inventory, and `localStorage` persistence)
 
 An enterprise-grade, high-performance **desktop and website pharmacy operating system** engineered for retail pharmacy chains, hospital dispensaries, and clinical networks.
 

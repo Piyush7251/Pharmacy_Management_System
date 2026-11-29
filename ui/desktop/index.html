@@ -1665,7 +1665,11 @@
             autoSyncEnabled: true,
             lastStockSignature: "",
             isSyncing: false,
-            webTransportMode: (window.location && window.location.protocol === "file:") ? "local" : "api"
+            webTransportMode: (
+                !window.location
+                || window.location.protocol === "file:"
+                || /\.(github\.io|netlify\.app|vercel\.app|pages\.dev)$/i.test(window.location.hostname || "")
+            ) ? "local" : "api"
         };
 
         // --- CLIENT-SIDE INPUT VALIDATION HELPERS ---
