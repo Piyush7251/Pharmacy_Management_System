@@ -26,8 +26,10 @@ from core.db import (
     get_all_prescriptions, add_prescription, update_prescription_status,
     get_narcotic_records, add_narcotic_record,
     get_all_patients, add_patient, get_refill_schedules, update_refill_status,
-    get_all_medicines
+    get_all_medicines, get_feature_flag,
+    get_adr_reports, add_adr_report, get_clinical_interventions, add_clinical_intervention
 )
+from core.validators import validate_narcotic_data, validate_patient_data, validate_adr_report_data, validate_pharmacist_rx_data
 
 class PharmacistDashboardView(ctk.CTkFrame):
     def __init__(self, parent, user_data, connector=None):
@@ -61,6 +63,18 @@ class PharmacistDashboardView(ctk.CTkFrame):
         lbl_staff = ctk.CTkLabel(right_box, text=f"Pharmacist: {self.user_data['name']}", font=FONTS["small_bold"], text_color=COLORS["text_dim"])
         lbl_staff.pack(side="left", padx=(0, 10))
         
+        btn_otc = ctk.CTkButton(
+            right_box,
+            text="✍️ OTC Prescribe",
+            height=30,
+            font=FONTS["small_bold"],
+            fg_color=COLORS["btn_secondary"],
+            hover_color=COLORS["btn_secondary_hover"],
+            text_color=COLORS["btn_secondary_text"],
+            command=self.open_otc_prescribe_modal
+        )
+        btn_otc.pack(side="left", padx=(0, 8))
+
         btn_new_rx = ctk.CTkButton(
             right_box,
             text="+ Add Prescription",
@@ -90,11 +104,13 @@ class PharmacistDashboardView(ctk.CTkFrame):
         self.tab_narcotic = self.tabview.add("🚨 Controlled Drugs Register")
         self.tab_refills = self.tabview.add("🔄 Patient Monthly Refills")
         self.tab_patients = self.tabview.add("👤 Patient Records & Allergies")
+        self.tab_adr = self.tabview.add("🛡️ ADR & MTM Log")
         
         self.setup_rx_tab()
         self.setup_narcotic_tab()
         self.setup_refills_tab()
         self.setup_patients_tab()
+        self.setup_adr_mtm_tab()
 
     # --- TAB 1: PRESCRIPTION QUEUE & SAFETY CHECK ---
 
@@ -187,6 +203,7 @@ class PharmacistDashboardView(ctk.CTkFrame):
         self.render_narcotic_records()
         self.render_refills()
         self.render_patients()
+        self.render_adr_mtm()
 
     def set_rx_filter(self, status):
         self.filter_status = status
@@ -437,7 +454,14 @@ Pharmacist:       {self.user_data['name']}
                 "pharmacist_name": self.user_data["name"],
                 "pharmacist_reg_no": ent_pharma.get().strip()
             }
-            add_narcotic_record(rec)
+            req_reg = get_feature_flag("policy.narcotic_doctor_reg", True)
+            ok, _, err = validate_narcotic_data(rec, require_doctor_reg=req_reg)
+            if not ok:
+                messagebox.showerror("Validation Error", err, parent=win)
+                return
+            if not add_narcotic_record(rec):
+                messagebox.showerror("Validation Error", "Failed to record controlled substance entry.", parent=win)
+                return
             update_prescription_status(self.selected_rx["rx_id"], "Schedule X Authorized", self.user_data["name"])
             self.selected_rx["status"] = "Schedule X Authorized"
             
@@ -501,7 +525,10 @@ Pharmacist:       {self.user_data['name']}
                 "verified_by": None,
                 "verified_at": None
             }
-            add_prescription(rx_dict)
+            success, err = add_prescription(rx_dict)
+            if not success:
+                messagebox.showerror("Validation Error", err or "Could not save prescription.", parent=win)
+                return
             self.prescriptions = get_all_prescriptions()
             self.render_queue()
             win.destroy()
@@ -772,10 +799,239 @@ Pharmacist:       {self.user_data['name']}
                 "loyalty_points": 100,
                 "recent_doctor": ents["doc"].get().strip()
             }
-            add_patient(p_dict)
+            ok, _, err = validate_patient_data(p_dict)
+            if not ok:
+                messagebox.showerror("Validation Error", err, parent=win)
+                return
+            if not add_patient(p_dict):
+                messagebox.showerror("Validation Error", "Could not save patient record.", parent=win)
+                return
             self.render_patients()
             win.destroy()
             show_toast(self, "Patient Saved", f"{name} profile created with {len(al_list)} allergies.", "success")
             
         btn_s = ctk.CTkButton(win, text="Save Patient Record", height=38, font=FONTS["body_bold"], fg_color=COLORS["clinical"], hover_color=COLORS["clinical_hover"], text_color="#FFFFFF", command=save)
         btn_s.pack(fill="x", padx=24, pady=16)
+
+    # --- TAB 5: ADR PHARMACOVIGILANCE & MTM INTERVENTION LOG ---
+
+    def setup_adr_mtm_tab(self):
+        self.tab_adr.grid_columnconfigure(0, weight=1)
+        self.tab_adr.grid_rowconfigure(1, weight=1)
+
+        top_bar = ctk.CTkFrame(self.tab_adr, fg_color="transparent")
+        top_bar.grid(row=0, column=0, sticky="ew", padx=12, pady=(10, 6))
+        top_bar.grid_columnconfigure(0, weight=1)
+
+        lbl = ctk.CTkLabel(
+            top_bar,
+            text="🛡️ Pharmacovigilance (ADR) & MTM / PPR 2015 Counseling Ledger",
+            font=FONTS["h3"],
+            text_color=COLORS["text_main"],
+        )
+        lbl.grid(row=0, column=0, sticky="w")
+
+        btn_adr = ctk.CTkButton(
+            top_bar,
+            text="+ Report ADR",
+            height=28,
+            font=FONTS["small_bold"],
+            fg_color=COLORS["btn_danger"],
+            hover_color=COLORS["btn_danger_hover"],
+            text_color="#FFFFFF",
+            command=self.open_add_adr_modal,
+        )
+        btn_adr.grid(row=0, column=1, sticky="e")
+
+        self.adr_mtm_scroll = ctk.CTkScrollableFrame(
+            self.tab_adr,
+            fg_color=COLORS["bg_base"],
+            corner_radius=8,
+            border_width=1,
+            border_color=COLORS["border"],
+        )
+        self.adr_mtm_scroll.grid(row=1, column=0, sticky="nsew", padx=12, pady=(0, 12))
+        self.adr_mtm_scroll.grid_columnconfigure(0, weight=1)
+
+    def render_adr_mtm(self):
+        if not hasattr(self, "adr_mtm_scroll"):
+            return
+        for w in self.adr_mtm_scroll.winfo_children():
+            w.destroy()
+
+        adrs = get_adr_reports(50)
+        interventions = get_clinical_interventions(50)
+
+        ctk.CTkLabel(
+            self.adr_mtm_scroll,
+            text=f"🛡️ Adverse Drug Reaction (ADR) Reports ({len(adrs)})",
+            font=FONTS["body_bold"],
+            text_color=COLORS["danger"],
+        ).pack(anchor="w", padx=6, pady=(6, 4))
+
+        for a in adrs:
+            c = ctk.CTkFrame(self.adr_mtm_scroll, fg_color=COLORS["bg_card"], corner_radius=8, border_width=1, border_color=COLORS["border"])
+            c.pack(fill="x", pady=3, padx=4)
+            txt = (
+                f"[{a['adr_id']}] {a['patient_name']} — {a['medicine_name']} "
+                f"({a['severity']} / {a['causality']})\n"
+                f"Reaction: {a['reaction_desc']} | Action: {a['action_taken']}"
+            )
+            ctk.CTkLabel(c, text=txt, font=FONTS["small"], text_color=COLORS["text_main"], justify="left").pack(anchor="w", padx=10, pady=6)
+
+        ctk.CTkLabel(
+            self.adr_mtm_scroll,
+            text=f"🧬 MTM, PPR 2015 Counseling & Dose Interventions ({len(interventions)})",
+            font=FONTS["body_bold"],
+            text_color=COLORS["clinical"],
+        ).pack(anchor="w", padx=6, pady=(12, 4))
+
+        for iv in interventions:
+            c = ctk.CTkFrame(self.adr_mtm_scroll, fg_color=COLORS["bg_card"], corner_radius=8, border_width=1, border_color=COLORS["border"])
+            c.pack(fill="x", pady=3, padx=4)
+            txt = (
+                f"[{iv['intervention_id']}] {iv['intervention_type']} — {iv['patient_name']} ({iv['medicine_involved']})\n"
+                f"Finding: {iv['clinical_finding']} | Action: {iv['recommendation_action']}"
+            )
+            ctk.CTkLabel(c, text=txt, font=FONTS["small"], text_color=COLORS["text_main"], justify="left").pack(anchor="w", padx=10, pady=6)
+
+    def open_add_adr_modal(self):
+        win = ctk.CTkToplevel(self)
+        win.title("Report Adverse Drug Reaction (PvPI)")
+        win.geometry("520x500")
+        win.configure(fg_color=COLORS["bg_surface"])
+        win.grab_set()
+
+        ctk.CTkLabel(win, text="🛡️ Report Adverse Drug Reaction (ADR)", font=FONTS["h2"], text_color=COLORS["danger"]).pack(pady=(16, 8))
+        form = ctk.CTkFrame(win, fg_color="transparent")
+        form.pack(fill="both", expand=True, padx=24)
+        form.grid_columnconfigure(1, weight=1)
+
+        fields = [
+            ("Patient Name:", "patient_name", "Rajesh Sharma"),
+            ("Medicine Name:", "medicine_name", "Augmentin 625 Duo Tablet"),
+            ("Severity (Mild/Moderate/Severe):", "severity", "Moderate"),
+            ("WHO Causality (Certain/Probable/Possible):", "causality", "Probable"),
+            ("Reaction Description:", "reaction_desc", "Pruritic skin rash 2 hours post-dose"),
+            ("Action Taken:", "action_taken", "Held medicine and notified physician"),
+        ]
+        ents = {}
+        for idx, (label, key, val) in enumerate(fields):
+            ctk.CTkLabel(form, text=label, font=FONTS["small_bold"], text_color=COLORS["text_main"]).grid(row=idx, column=0, sticky="w", pady=4, padx=(0, 8))
+            ent = ctk.CTkEntry(form, font=FONTS["body"], fg_color=COLORS["bg_input"], text_color=COLORS["text_main"], height=30)
+            ent.grid(row=idx, column=1, sticky="ew", pady=4)
+            ent.insert(0, val)
+            ents[key] = ent
+
+        def save():
+            payload = {
+                "patient_name": ents["patient_name"].get().strip(),
+                "medicine_name": ents["medicine_name"].get().strip(),
+                "severity": ents["severity"].get().strip(),
+                "causality": ents["causality"].get().strip(),
+                "reaction_desc": ents["reaction_desc"].get().strip(),
+                "action_taken": ents["action_taken"].get().strip(),
+                "reported_by": self.user_data.get("name", "Clinical Pharmacist"),
+            }
+            ok, _, err = validate_adr_report_data(payload)
+            if not ok:
+                messagebox.showerror("Validation Error", err, parent=win)
+                return
+            success, res = add_adr_report(payload)
+            if not success:
+                messagebox.showerror("Error", str(res), parent=win)
+                return
+            win.destroy()
+            self.render_adr_mtm()
+            show_toast(self, "ADR Recorded", f"PvPI ADR report {res} logged.", "success")
+
+        ctk.CTkButton(win, text="Submit ADR Report", height=38, font=FONTS["body_bold"], fg_color=COLORS["btn_danger"], hover_color=COLORS["btn_danger_hover"], text_color="#FFFFFF", command=save).pack(fill="x", padx=24, pady=16)
+
+    def open_otc_prescribe_modal(self):
+        win = ctk.CTkToplevel(self)
+        win.title("OTC / Minor Ailment Pharmacist Prescribing")
+        win.geometry("540x520")
+        win.configure(fg_color=COLORS["bg_surface"])
+        win.grab_set()
+
+        ctk.CTkLabel(win, text="✍️ OTC Minor Ailment Prescribing", font=FONTS["h2"], text_color=COLORS["clinical"]).pack(pady=(16, 8))
+        form = ctk.CTkFrame(win, fg_color="transparent")
+        form.pack(fill="both", expand=True, padx=24)
+        form.grid_columnconfigure(1, weight=1)
+
+        otc_meds = [m["name"] for m in self.all_medicines if (m.get("schedule") or "").strip().upper() == "OTC"] or ["Dolo 650 Tablet"]
+        ctk.CTkLabel(form, text="OTC Medicine:", font=FONTS["small_bold"], text_color=COLORS["text_main"]).grid(row=0, column=0, sticky="w", pady=4, padx=(0, 8))
+        opt_med = ctk.CTkOptionMenu(form, values=otc_meds, fg_color=COLORS["bg_input"], text_color=COLORS["text_main"])
+        opt_med.grid(row=0, column=1, sticky="ew", pady=4)
+
+        fields = [
+            ("Patient Name:", "patient_name", "Walk-in Patient"),
+            ("Mobile (Optional):", "patient_phone", "9876543210"),
+            ("Clinical Indication:", "indication", "Mild viral fever and headache"),
+            ("Dosage Instructions:", "dosage", "1 tab after food SOS"),
+            ("Quantity:", "qty", "10"),
+            ("Counseling Notes:", "counseling", "Maintain hydration; seek physician if fever >48h"),
+        ]
+        ents = {}
+        for idx, (label, key, val) in enumerate(fields, start=1):
+            ctk.CTkLabel(form, text=label, font=FONTS["small_bold"], text_color=COLORS["text_main"]).grid(row=idx, column=0, sticky="w", pady=4, padx=(0, 8))
+            ent = ctk.CTkEntry(form, font=FONTS["body"], fg_color=COLORS["bg_input"], text_color=COLORS["text_main"], height=30)
+            ent.grid(row=idx, column=1, sticky="ew", pady=4)
+            ent.insert(0, val)
+            ents[key] = ent
+
+        def save():
+            try:
+                qty_val = int(ents["qty"].get().strip())
+            except ValueError:
+                messagebox.showerror("Validation Error", "Quantity must be a whole number.", parent=win)
+                return
+            payload = {
+                "prescribe_mode": "OTC / Minor Ailment",
+                "patient_name": ents["patient_name"].get().strip(),
+                "patient_phone": ents["patient_phone"].get().strip(),
+                "pharmacist_name": self.user_data.get("name", "Clinical Pharmacist"),
+                "indication": ents["indication"].get().strip(),
+                "counseling_notes": ents["counseling"].get().strip(),
+                "items": [{
+                    "medicine": opt_med.get(),
+                    "dosage": ents["dosage"].get().strip(),
+                    "qty": qty_val,
+                    "duration": "5 Days",
+                }],
+            }
+            ok, clean, err = validate_pharmacist_rx_data(payload)
+            if not ok:
+                messagebox.showerror("Validation Error", err, parent=win)
+                return
+            rx_id = f"RX-CP-{int(datetime.now().timestamp())}"
+            rx_ok, rx_err = add_prescription({
+                "rx_id": rx_id,
+                "patient_name": clean["patient_name"],
+                "doctor_name": f"{clean['pharmacist_name']} (OTC Triage Protocol)",
+                "hospital": "TQM Clinical Pharmacy Desk",
+                "date": datetime.now().strftime("%Y-%m-%d"),
+                "status": "Verified & Approved",
+                "items": clean["items"],
+                "notes": f"[OTC / Minor Ailment] {clean['indication']}. {clean['counseling_notes']}".strip(),
+                "verified_by": clean["pharmacist_name"],
+                "verified_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            })
+            if not rx_ok:
+                messagebox.showerror("Error", rx_err or "Failed to save OTC prescription.", parent=win)
+                return
+            add_clinical_intervention({
+                "patient_name": clean["patient_name"],
+                "patient_phone": clean["patient_phone"],
+                "intervention_type": "OTC / Minor Ailment",
+                "rx_id": rx_id,
+                "medicine_involved": opt_med.get(),
+                "clinical_finding": clean["indication"],
+                "recommendation_action": clean["counseling_notes"] or "OTC regimen issued & counseled",
+                "pharmacist_name": clean["pharmacist_name"],
+            })
+            win.destroy()
+            self.load_all_data()
+            show_toast(self, "OTC Rx Issued", f"Issued verified OTC Rx {rx_id}.", "success")
+
+        ctk.CTkButton(win, text="Issue Verified OTC Rx", height=38, font=FONTS["body_bold"], fg_color=COLORS["clinical"], hover_color=COLORS["clinical_hover"], text_color="#FFFFFF", command=save).pack(fill="x", padx=24, pady=16)

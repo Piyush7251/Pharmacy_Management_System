@@ -61,6 +61,7 @@ hiddenimports = [
     'core',
     'core.db',
     'core.bridge',
+    'core.validators',
     'core.auth',
     'core.cdss',
     'core.logger',

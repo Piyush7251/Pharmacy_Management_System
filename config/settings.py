@@ -9,7 +9,8 @@ import sys
 import json
 import threading
 from dataclasses import dataclass, field, asdict
-from typing import Dict, Any
+from typing import Dict, Any, Tuple
+from core.validators import validate_settings_dict
 
 # Root directory of the application
 if getattr(sys, 'frozen', False):
@@ -20,8 +21,8 @@ if getattr(sys, 'frozen', False):
 else:
     BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     CONFIG_FILE_PATH = os.path.join(BASE_DIR, "config.json")
-    BACKUP_DIR_DEFAULT = os.path.join(BASE_DIR, "backups")
-    LOGS_DIR_DEFAULT = os.path.join(BASE_DIR, "logs")
+    BACKUP_DIR_DEFAULT = "backups"
+    LOGS_DIR_DEFAULT = "logs"
 
 @dataclass
 class StoreConfig:
@@ -55,7 +56,7 @@ class ReceiptConfig:
 @dataclass
 class SystemConfig:
     """System runtime flags, server endpoints, and storage path locations."""
-    db_path: str = os.path.expanduser("~/.tqmpharm/pharmacy_system.db")
+    db_path: str = "~/.tqmpharm/pharmacy_system.db"
     log_dir: str = LOGS_DIR_DEFAULT
     backup_dir: str = BACKUP_DIR_DEFAULT
     server_url: str = "http://127.0.0.1:8000"
@@ -134,23 +135,42 @@ class SettingsManager:
             print(f"[SettingsManager] Error saving config file: {e}")
             return False
 
+    def update_with_validation(self, updates: Dict[str, Any]) -> Tuple[bool, str]:
+        """Validate and merge dictionary updates into the configuration model and persist to disk."""
+        if not isinstance(updates, dict):
+            return False, "Settings payload must be an object."
+        with self._lock:
+            current = self._config.to_dict()
+            for section, values in updates.items():
+                if section in current:
+                    if not isinstance(values, dict):
+                        return False, f"Settings section '{section}' must be an object."
+                    current[section].update(values)
+                else:
+                    current[section] = values
+
+            ok, _, err = validate_settings_dict(current)
+            if not ok:
+                return False, err
+
+            try:
+                new_cfg = AppConfig.from_dict(current)
+                prev_cfg = self._config
+                self._config = new_cfg
+                if self.save():
+                    return True, ""
+                self._config = prev_cfg
+                return False, "Failed to save settings to disk."
+            except Exception as e:
+                print(f"[SettingsManager] Error updating settings: {e}")
+                return False, str(e)
+
     def update_from_dict(self, updates: Dict[str, Any]) -> bool:
         """
         Merges dictionary updates into the configuration model and persists to disk.
         """
-        with self._lock:
-            current = self._config.to_dict()
-            for section, values in updates.items():
-                if section in current and isinstance(values, dict):
-                    current[section].update(values)
-                else:
-                    current[section] = values
-            try:
-                self._config = AppConfig.from_dict(current)
-                return self.save()
-            except Exception as e:
-                print(f"[SettingsManager] Error updating settings: {e}")
-                return False
+        ok, _ = self.update_with_validation(updates)
+        return ok
 
     def reset_defaults(self) -> AppConfig:
         """Resets configuration back to out-of-the-box defaults and writes to disk."""
@@ -167,6 +187,10 @@ def get_settings() -> AppConfig:
 def save_settings(data: Dict[str, Any]) -> bool:
     """Update and persist settings using a section dictionary."""
     return SettingsManager().update_from_dict(data)
+
+def save_settings_validated(data: Dict[str, Any]) -> Tuple[bool, str]:
+    """Validate, update, and persist settings, returning (success, error_message)."""
+    return SettingsManager().update_with_validation(data)
 
 def reload_settings() -> AppConfig:
     """Force reload settings from disk."""

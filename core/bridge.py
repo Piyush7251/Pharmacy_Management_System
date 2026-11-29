@@ -10,6 +10,7 @@ from datetime import datetime
 from typing import Dict, Any, List, Optional
 
 from core.db import (
+    init_db,
     authenticate_user, get_all_staff, create_staff_user, update_staff_user, delete_staff_user,
     get_all_medicines, add_medicine, update_medicine_stock, delete_medicine,
     get_all_prescriptions, add_prescription, update_prescription_status,
@@ -17,16 +18,28 @@ from core.db import (
     get_all_deliveries, create_delivery_order, update_delivery_status,
     get_all_patients, add_patient, get_patient_by_phone, update_patient_loyalty,
     get_narcotic_records, add_narcotic_record,
-    get_all_suppliers, get_all_purchase_orders, add_purchase_order, update_purchase_order_status,
+    get_all_suppliers, add_supplier, get_all_purchase_orders, add_purchase_order, update_purchase_order_status,
     record_goods_receipt, get_supplier_consignment_ledger, get_supplier_consignment_summary,
     settle_supplier_payment, get_supplier_payouts,
     get_temperature_logs, add_temperature_log,
     get_refill_schedules, update_refill_status,
     get_dashboard_analytics, get_active_sessions, update_session_heartbeat,
     get_daily_z_report_data, save_closed_z_report, get_all_z_reports,
-    get_all_system_features, get_feature_flag, update_feature_flag, update_bulk_features, get_system_overview_stats
+    get_all_system_features, get_feature_flag, update_feature_flag, update_bulk_features, get_system_overview_stats,
+    get_adr_reports, add_adr_report, update_adr_status,
+    get_clinical_interventions, add_clinical_intervention,
 )
-from config.settings import get_settings, save_settings, reset_to_defaults
+from config.settings import get_settings, save_settings, save_settings_validated, reset_to_defaults
+from core.validators import (
+    validate_login_input,
+    validate_identifier,
+    validate_stock_delta,
+    validate_patient_data,
+    validate_narcotic_data,
+    validate_purchase_order_data,
+    validate_temperature_reading,
+    validate_pharmacist_rx_data,
+)
 from core.logger import (
     log_activity, get_activity_logs,
     export_activity_logs_to_csv, backup_sqlite_database
@@ -51,7 +64,10 @@ class PharmacyBridge:
 
     def login(self, username: str, password: str) -> Dict[str, Any]:
         """Authenticate user against database credentials."""
-        user = authenticate_user(username, password)
+        ok, clean, err = validate_login_input(username, password)
+        if not ok:
+            return {"success": False, "error": err}
+        user = authenticate_user(clean["username"], clean["password"])
         if user:
             self._current_user = user
             if self._connector:
@@ -171,11 +187,20 @@ class PharmacyBridge:
 
     def update_medicine_stock(self, med_id: str, delta: int) -> Dict[str, Any]:
         """Adjust medicine stock level by delta."""
-        success = update_medicine_stock(med_id, delta)
+        ok, clean, err = validate_stock_delta(med_id, delta)
+        if not ok:
+            return {"success": False, "error": err}
+        med = next((m for m in get_all_medicines() if m["id"] == clean["med_id"]), None)
+        if not med:
+            return {"success": False, "error": f"Medicine '{clean['med_id']}' not found."}
+        if med["stock"] + clean["delta"] < 0:
+            return {"success": False, "error": f"Insufficient stock for {med['name']} (Available: {med['stock']})."}
+
+        success = update_medicine_stock(clean["med_id"], clean["delta"])
         if success:
             log_activity(
                 action="Stock Adjusted",
-                details=f"Adjusted medicine {med_id} by {delta:+d} units.",
+                details=f"Adjusted medicine {clean['med_id']} by {clean['delta']:+d} units.",
                 user_name=self._current_user.get("name", "Staff") if self._current_user else "Staff",
                 role=self._current_user.get("role", "Inventory") if self._current_user else "Inventory",
                 level="INFO"
@@ -184,9 +209,9 @@ class PharmacyBridge:
         return {"success": False, "error": "Failed to adjust stock."}
 
     def delete_medicine(self, med_id: str) -> Dict[str, Any]:
-        """Remove medicine item from inventory (Inventory Manager or Admin Only)."""
-        if self._current_user and self._current_user.get("role") not in ("Admin", "Super Admin", "Inventory Manager"):
-            return {"success": False, "error": "Access Denied: Only Inventory Managers and Administrators can delete items from catalog."}
+        """Remove medicine item from inventory (Inventory Manager, Pharmacist, or Admin Only)."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Super Admin", "Inventory Manager", "Pharmacist"):
+            return {"success": False, "error": "Access Denied: Only Inventory Managers, Clinical Pharmacists, and Administrators can delete items from catalog."}
         success = delete_medicine(med_id)
         if success:
             log_activity(
@@ -240,11 +265,14 @@ class PharmacyBridge:
 
     def add_patient(self, p_data: Dict[str, Any]) -> Dict[str, Any]:
         """Add new patient profile with allergies & conditions."""
-        success = add_patient(p_data)
+        ok, clean, err = validate_patient_data(p_data)
+        if not ok:
+            return {"success": False, "error": err}
+        success = add_patient(clean)
         if success:
             log_activity(
                 action="Patient Registered",
-                details=f"Added patient {p_data.get('name')} (Phone: {p_data.get('phone')}).",
+                details=f"Added patient {clean['name']} (Phone: {clean['phone']}).",
                 user_name=self._current_user.get("name", "Staff") if self._current_user else "Staff",
                 role="Clinical",
                 level="INFO"
@@ -264,12 +292,16 @@ class PharmacyBridge:
         """Record Schedule X double sign-off into official register (Pharmacist or Admin Only)."""
         if self._current_user and self._current_user.get("role") not in ("Admin", "Super Admin", "Pharmacist"):
             return {"success": False, "error": "Access Denied: Schedule X NDPS dispensation requires a Registered Pharmacist."}
-        success = add_narcotic_record(rec_data)
+        req_reg = get_feature_flag("policy.narcotic_doctor_reg", True)
+        ok, clean, err = validate_narcotic_data(rec_data, require_doctor_reg=req_reg)
+        if not ok:
+            return {"success": False, "error": err}
+        success = add_narcotic_record(clean)
         if success:
             log_activity(
                 action="Narcotic Dispensed (Schedule X)",
-                details=f"Dispensed {rec_data.get('medicine_name')} (Qty: {rec_data.get('quantity')}) for {rec_data.get('patient_name')} by {rec_data.get('pharmacist_name')}.",
-                user_name=rec_data.get("pharmacist_name", "Pharmacist"),
+                details=f"Dispensed {clean['medicine_name']} (Qty: {clean['quantity']}) for {clean['patient_name']} by {clean['pharmacist_name']}.",
+                user_name=clean["pharmacist_name"],
                 role="Pharmacist",
                 level="CRITICAL"
             )
@@ -285,13 +317,15 @@ class PharmacyBridge:
             # Award loyalty points if enabled
             cfg = get_settings()
             if cfg.receipt.enable_loyalty_points and invoice_data.get("patient_phone"):
-                pts = int((invoice_data.get("total_amount", 0.0) / 100.0) * cfg.receipt.loyalty_rate)
+                pts = int((float(invoice_data.get("total_amount", 0.0) or 0.0) / 100.0) * cfg.receipt.loyalty_rate)
                 if pts > 0:
-                    update_patient_loyalty(invoice_data.get("patient_phone"), pts)
+                    patient = get_patient_by_phone(str(invoice_data.get("patient_phone")))
+                    if patient:
+                        update_patient_loyalty(patient["id"], pts)
 
             log_activity(
                 action="Invoice Generated",
-                details=f"Bill {invoice_data.get('invoice_id')} (₹ {invoice_data.get('total_amount'):.2f}, Method: {invoice_data.get('payment_method')}) by {invoice_data.get('cashier_name')}.",
+                details=f"Bill {invoice_data.get('invoice_id')} (₹ {float(invoice_data.get('total_amount') or 0.0):.2f}, Method: {invoice_data.get('payment_method')}) by {invoice_data.get('cashier_name')}.",
                 user_name=invoice_data.get("cashier_name", "Cashier"),
                 role="Cashier",
                 level="INFO"
@@ -349,11 +383,14 @@ class PharmacyBridge:
 
     def add_purchase_order(self, po_data: Dict[str, Any]) -> Dict[str, Any]:
         """Add new purchase order."""
-        success = add_purchase_order(po_data)
+        ok, clean, err = validate_purchase_order_data(po_data)
+        if not ok:
+            return {"success": False, "error": err}
+        success = add_purchase_order(clean)
         if success:
             log_activity(
                 action="PO Created",
-                details=f"Created {po_data.get('po_id')} for supplier {po_data.get('supplier_name')} (₹ {po_data.get('total_amount'):.2f}).",
+                details=f"Created {clean.get('po_id') or 'PO'} for supplier {clean['supplier_name']} (₹ {clean['total_amount']:.2f}).",
                 user_name=self._current_user.get("name", "Staff") if self._current_user else "Staff",
                 role="Inventory",
                 level="INFO"
@@ -419,11 +456,17 @@ class PharmacyBridge:
 
     def add_temperature_log(self, sensor_id: str, temp: float, status: str = "Optimal (2-8°C)") -> Dict[str, Any]:
         """Record temperature measurement from IoT probe."""
-        add_temperature_log(sensor_id, temp, status)
-        if temp < 2.0 or temp > 8.0:
+        ok, clean, err = validate_temperature_reading(sensor_id, temp)
+        if not ok:
+            return {"success": False, "error": err}
+        saved = add_temperature_log(clean["sensor_id"], clean["temperature"], status)
+        if not saved:
+            return {"success": False, "error": "Failed to record temperature reading."}
+        parsed_temp = clean["temperature"]
+        if parsed_temp < 2.0 or parsed_temp > 8.0:
             log_activity(
                 action="Cold-Chain Breach Alert",
-                details=f"Sensor {sensor_id} registered {temp:.1f}°C (Threshold: 2.0-8.0°C).",
+                details=f"Sensor {clean['sensor_id']} registered {parsed_temp:.1f}°C (Threshold: 2.0-8.0°C).",
                 user_name="IoT Sensor",
                 role="System",
                 level="CRITICAL"
@@ -556,11 +599,16 @@ class PharmacyBridge:
         """Delete staff account (Admin Only)."""
         if self._current_user and self._current_user.get("role") not in ("Admin", "Super Admin"):
             return {"success": False, "error": "Access Denied: Only Store Administrators can delete staff accounts."}
-        success = delete_staff_user(staff_id)
+        ok, sid, err = validate_identifier(staff_id, "Staff ID", 2, 30)
+        if not ok:
+            return {"success": False, "error": err}
+        if sid.upper() == "STF-00" or (self._current_user and self._current_user.get("id") == sid):
+            return {"success": False, "error": "Cannot delete the primary Super Admin or currently signed-in user."}
+        success = delete_staff_user(sid)
         if success:
             log_activity(
                 action="Staff User Deleted",
-                details=f"Deleted staff user ID {staff_id}.",
+                details=f"Deleted staff user ID {sid}.",
                 user_name=self._current_user.get("name", "Admin") if self._current_user else "Admin",
                 role="Admin",
                 level="WARN"
@@ -568,17 +616,37 @@ class PharmacyBridge:
             return {"success": True}
         return {"success": False, "error": "Failed to delete user."}
 
+    def add_supplier(self, sup_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Register a new pharmaceutical supplier."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Super Admin", "Inventory Manager", "Pharmacist"):
+            return {"success": False, "error": "Access Denied: Only Inventory Managers, Clinical Pharmacists, and Administrators can add suppliers."}
+        success, err = add_supplier(sup_data)
+        if success:
+            log_activity(
+                action="Supplier Added",
+                details=f"Registered supplier {sup_data.get('name')}.",
+                user_name=self._current_user.get("name", "Staff") if self._current_user else "Staff",
+                role=self._current_user.get("role", "Inventory") if self._current_user else "Inventory",
+                level="INFO"
+            )
+            return {"success": True}
+        return {"success": False, "error": err or "Failed to register supplier."}
+
     # --- 9. CONFIGURATION & SYSTEM SETTINGS ---
 
     def get_settings(self) -> Dict[str, Any]:
         """Retrieve centralized system configuration as dictionary."""
         return get_settings().to_dict()
 
+    def get_system_settings(self) -> Dict[str, Any]:
+        """Alias for get_settings used by Super Admin governance console."""
+        return self.get_settings()
+
     def save_settings(self, settings_data: Dict[str, Any]) -> Dict[str, Any]:
         """Persist updated system configuration (Admin Only)."""
         if self._current_user and self._current_user.get("role") not in ("Admin", "Super Admin"):
             return {"success": False, "error": "Access Denied: Only Store Administrators can modify system configuration."}
-        success = save_settings(settings_data)
+        success, err = save_settings_validated(settings_data)
         if success:
             log_activity(
                 action="Settings Updated",
@@ -588,7 +656,25 @@ class PharmacyBridge:
                 level="INFO"
             )
             return {"success": True}
-        return {"success": False, "error": "Failed to save settings."}
+        return {"success": False, "error": err or "Failed to save settings."}
+
+    def update_system_settings(self, settings_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Alias for save_settings used by Super Admin governance console."""
+        return self.save_settings(settings_data)
+
+    def init_db(self) -> Dict[str, Any]:
+        """Re-seed default catalog and system features (Admin / Super Admin Only)."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Super Admin"):
+            return {"success": False, "error": "Access Denied: Only Administrators can re-seed system data."}
+        init_db()
+        log_activity(
+            action="Database Re-Seeded",
+            details="Verified and seeded default catalog, prescriptions, and system feature flags.",
+            user_name=self._current_user.get("name", "Admin") if self._current_user else "Admin",
+            role=self._current_user.get("role", "Admin") if self._current_user else "Admin",
+            level="WARN"
+        )
+        return {"success": True}
 
     def reset_settings(self) -> Dict[str, Any]:
         """Reset system configuration back to factory defaults (Admin Only)."""
@@ -674,3 +760,188 @@ class PharmacyBridge:
     def get_system_overview_stats(self) -> Dict[str, Any]:
         """Comprehensive telemetry, table sizes, and system storage metrics."""
         return get_system_overview_stats()
+
+    # --- 12. CLINICAL PHARMACIST PRESCRIBING, MTM & PHARMACOVIGILANCE ---
+
+    def get_adr_reports(self, limit: int = 100) -> List[Dict[str, Any]]:
+        """Retrieve Adverse Drug Reaction (ADR) pharmacovigilance reports."""
+        return get_adr_reports(limit)
+
+    def add_adr_report(self, adr_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Record an Adverse Drug Reaction (ADR) report (Pharmacist or Admin Only)."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Super Admin", "Pharmacist"):
+            return {"success": False, "error": "Access Denied: ADR reporting requires a Clinical Pharmacist or Administrator."}
+        payload = dict(adr_data) if isinstance(adr_data, dict) else adr_data
+        if isinstance(payload, dict) and not payload.get("reported_by") and self._current_user:
+            payload["reported_by"] = self._current_user.get("name", "Clinical Pharmacist")
+
+        ok, res = add_adr_report(payload)
+        if ok:
+            sev = payload.get("severity", "Moderate") if isinstance(payload, dict) else "Moderate"
+            log_activity(
+                action="ADR Reported",
+                details=f"Logged {sev} ADR ({res}) for {payload.get('medicine_name')} in {payload.get('patient_name')}.",
+                user_name=payload.get("reported_by", "Clinical Pharmacist"),
+                role=self._current_user.get("role", "Pharmacist") if self._current_user else "Pharmacist",
+                level="CRITICAL" if sev in ("Severe", "Life-Threatening") else "WARN"
+            )
+            return {"success": True, "adr_id": res}
+        return {"success": False, "error": res or "Failed to record ADR report."}
+
+    def update_adr_status(self, adr_id: str, status: str) -> Dict[str, Any]:
+        """Update ADR pharmacovigilance follow-up status."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Super Admin", "Pharmacist"):
+            return {"success": False, "error": "Access Denied: Only Clinical Pharmacists or Administrators can update ADR reports."}
+        success = update_adr_status(adr_id, status)
+        if success:
+            log_activity(
+                action="ADR Status Updated",
+                details=f"ADR {adr_id} marked '{status}'.",
+                user_name=self._current_user.get("name", "Clinical Pharmacist") if self._current_user else "Clinical Pharmacist",
+                role=self._current_user.get("role", "Pharmacist") if self._current_user else "Pharmacist",
+                level="INFO"
+            )
+            return {"success": True}
+        return {"success": False, "error": "Failed to update ADR report status."}
+
+    def get_clinical_interventions(self, limit: int = 100) -> List[Dict[str, Any]]:
+        """Retrieve MTM, PPR 2015 patient counseling, and renal dose intervention records."""
+        return get_clinical_interventions(limit)
+
+    def add_clinical_intervention(self, int_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Record an MTM, counseling, or renal dose optimization intervention."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Super Admin", "Pharmacist"):
+            return {"success": False, "error": "Access Denied: Clinical interventions require a Clinical Pharmacist or Administrator."}
+        payload = dict(int_data) if isinstance(int_data, dict) else int_data
+        if isinstance(payload, dict) and not payload.get("pharmacist_name") and self._current_user:
+            payload["pharmacist_name"] = self._current_user.get("name", "Clinical Pharmacist")
+
+        ok, res = add_clinical_intervention(payload)
+        if ok:
+            log_activity(
+                action="Clinical Intervention Logged",
+                details=f"{payload.get('intervention_type')} ({res}) for {payload.get('patient_name')} on {payload.get('medicine_involved')}.",
+                user_name=payload.get("pharmacist_name", "Clinical Pharmacist"),
+                role=self._current_user.get("role", "Pharmacist") if self._current_user else "Pharmacist",
+                level="INFO"
+            )
+            return {"success": True, "intervention_id": res}
+        return {"success": False, "error": res or "Failed to record clinical intervention."}
+
+    def issue_pharmacist_prescription(self, rx_payload: Dict[str, Any]) -> Dict[str, Any]:
+        """Issue an OTC minor-ailment or Collaborative Practice (CPA) prescription with CDSS checks."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Super Admin", "Pharmacist"):
+            return {"success": False, "error": "Access Denied: Only Clinical Pharmacists or Administrators can issue clinical prescriptions."}
+
+        payload = dict(rx_payload) if isinstance(rx_payload, dict) else rx_payload
+        if isinstance(payload, dict) and not payload.get("pharmacist_name") and self._current_user:
+            payload["pharmacist_name"] = self._current_user.get("name", "Clinical Pharmacist")
+
+        ok, clean, err = validate_pharmacist_rx_data(payload)
+        if not ok:
+            return {"success": False, "error": err}
+
+        catalog = get_all_medicines()
+        patients = get_all_patients()
+
+        patient = None
+        if clean["patient_phone"]:
+            patient = get_patient_by_phone(clean["patient_phone"])
+        if not patient:
+            p_name_low = clean["patient_name"].lower()
+            patient = next((p for p in patients if (p.get("name") or "").lower() == p_name_low), None)
+
+        for it in clean["items"]:
+            med_label = it["medicine"]
+            med_id_hint = it.get("med_id") or it.get("id")
+            matched = next(
+                (
+                    m for m in catalog
+                    if (med_id_hint and m["id"].lower() == str(med_id_hint).lower())
+                    or m["name"].lower() == med_label.lower()
+                    or med_label.lower() in m["name"].lower()
+                ),
+                None,
+            )
+            if matched:
+                sched_low = (matched.get("schedule") or "").lower()
+                if "schedule x" in sched_low or "narcotic" in sched_low:
+                    return {
+                        "success": False,
+                        "error": f"'{matched['name']}' is a Schedule X narcotic and requires an original RMP narcotic prescription with NDPS double sign-off.",
+                    }
+                if clean["prescribe_mode"] == "OTC / Minor Ailment" and matched.get("schedule", "").strip().upper() != "OTC":
+                    return {
+                        "success": False,
+                        "error": f"'{matched['name']}' ({matched['schedule']}) cannot be prescribed under OTC / Minor Ailment protocol. Select an OTC medicine or use Collaborative Practice (CPA) mode with a co-signing physician.",
+                    }
+
+            if patient:
+                med_generic = ((matched.get("generic") if matched else "") or "").lower()
+                med_name_low = ((matched.get("name") if matched else "") or med_label).lower()
+                for allergy in patient.get("allergies", []):
+                    a = allergy.lower()
+                    conflict = (
+                        ("penicillin" in a and ("amoxicillin" in med_generic or "penicillin" in med_generic or "augmentin" in med_name_low))
+                        or (("nsaid" in a or "aspirin" in a) and ("ibuprofen" in med_generic or "diclofenac" in med_generic or "aspirin" in med_generic or "nsaid" in med_generic))
+                        or ("sulfa" in a and ("sulfa" in med_generic or "sulfamethoxazole" in med_generic))
+                    )
+                    if conflict:
+                        return {
+                            "success": False,
+                            "error": f"CDSS Contraindication: Patient {patient['name']} has a documented '{allergy}' allergy conflicting with '{med_label}'.",
+                        }
+
+        pharma_name = clean["pharmacist_name"]
+        rx_id = (payload.get("rx_id") or "").strip() if isinstance(payload, dict) else ""
+        if not rx_id:
+            rx_id = f"RX-CP-{int(datetime.now().timestamp())}"
+
+        if clean["prescribe_mode"] == "Collaborative Practice (CPA)":
+            doctor_name = f"{clean['collaborating_doctor']} (CPA w/ {pharma_name})"
+        else:
+            doctor_name = f"{pharma_name} (OTC Triage Protocol)"
+
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        notes_text = f"[{clean['prescribe_mode']}] Indication: {clean['indication']}."
+        if clean["counseling_notes"]:
+            notes_text += f" {clean['counseling_notes']}"
+
+        rx_record = {
+            "rx_id": rx_id,
+            "patient_id": patient["id"] if patient else None,
+            "patient_name": clean["patient_name"],
+            "doctor_name": doctor_name,
+            "hospital": "TQM Clinical Pharmacy Desk",
+            "date": datetime.now().strftime("%Y-%m-%d"),
+            "status": "Verified & Approved",
+            "items": clean["items"],
+            "notes": notes_text,
+            "verified_by": pharma_name,
+            "verified_at": now_str,
+        }
+        rx_ok, rx_err = add_prescription(rx_record)
+        if not rx_ok:
+            return {"success": False, "error": rx_err or "Failed to issue prescription."}
+
+        add_clinical_intervention({
+            "patient_name": clean["patient_name"],
+            "patient_phone": clean["patient_phone"],
+            "intervention_type": clean["prescribe_mode"],
+            "rx_id": rx_id,
+            "medicine_involved": ", ".join(it["medicine"] for it in clean["items"]),
+            "clinical_finding": clean["indication"],
+            "recommendation_action": clean["counseling_notes"] or "Pharmacist regimen issued & counseled",
+            "physician_notified": clean["collaborating_doctor"],
+            "outcome_status": "Issued & Clinically Verified",
+            "pharmacist_name": pharma_name,
+        })
+
+        log_activity(
+            action="Pharmacist Rx Issued",
+            details=f"Issued {rx_id} ({clean['prescribe_mode']}) for {clean['patient_name']} by {pharma_name}.",
+            user_name=pharma_name,
+            role=self._current_user.get("role", "Pharmacist") if self._current_user else "Pharmacist",
+            level="INFO"
+        )
+        return {"success": True, "rx_id": rx_id}

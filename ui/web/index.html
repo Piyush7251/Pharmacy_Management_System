@@ -3,6 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="TQM Pharm Enterprise — Clinical Decision Support, Pharmacy POS, FEFO Inventory, Pharmacovigilance & Home Delivery Website">
+    <meta name="theme-color" content="#0D9488">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230D9488'/%3E%3Crect x='27' y='14' width='10' height='36' rx='3' fill='%23FFFFFF'/%3E%3Crect x='14' y='27' width='36' height='10' rx='3' fill='%23FFFFFF'/%3E%3C/svg%3E">
     <title>TQM Pharm Enterprise — Modern Clinical & Retail Pharmacy System</title>
     <style>
         :root {
@@ -80,6 +83,29 @@
             display: flex;
             flex-direction: column;
             user-select: none;
+        }
+
+        table, th, td, code, pre, input, textarea, .modal-body, .stat-card-value, .receipt-paper {
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        .mobile-menu-btn {
+            display: none;
+            background: var(--bg-hover);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+            padding: 6px 10px;
+            border-radius: 8px;
+            font-size: 16px;
+            line-height: 1;
+            cursor: pointer;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .mobile-sidebar-backdrop {
+            display: none;
         }
 
         /* --- TOP HEADER --- */
@@ -747,6 +773,18 @@
             box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.2);
         }
 
+        .form-control.input-invalid {
+            border-color: var(--danger) !important;
+            box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.2) !important;
+        }
+
+        .field-error-text {
+            color: var(--danger);
+            font-size: 11px;
+            font-weight: 600;
+            margin-top: 4px;
+        }
+
         .form-label {
             display: block;
             font-size: 12px;
@@ -1217,6 +1255,92 @@
             font-size: 13px;
             font-weight: 600;
         }
+
+        /* --- RESPONSIVE WEBSITE SUPPORT (TABLET & MOBILE) --- */
+        @media (max-width: 960px) {
+            .mobile-menu-btn {
+                display: inline-flex;
+            }
+            sidebar#sidebar-nav {
+                position: fixed;
+                left: -270px;
+                top: var(--header-h);
+                bottom: 0;
+                z-index: 90;
+                transition: left 0.22s ease;
+                box-shadow: var(--modal-shadow);
+            }
+            sidebar#sidebar-nav.mobile-open {
+                left: 0;
+            }
+            .mobile-sidebar-backdrop.active {
+                display: block;
+                position: fixed;
+                inset: var(--header-h) 0 0 0;
+                background: rgba(15, 23, 42, 0.45);
+                z-index: 85;
+            }
+            .header-center {
+                display: none;
+            }
+            .pos-grid {
+                grid-template-columns: 1fr;
+                height: auto;
+            }
+            .kanban-grid {
+                grid-template-columns: 1fr;
+            }
+            .login-top-bar {
+                height: auto;
+                padding: 10px 16px;
+                flex-wrap: wrap;
+                gap: 10px;
+            }
+            .login-main-container {
+                padding: 16px;
+                align-items: flex-start;
+            }
+            .station-selection-card,
+            .login-form-card {
+                padding: 20px;
+            }
+        }
+
+        @media (max-width: 640px) {
+            header {
+                padding: 0 12px;
+            }
+            .brand-subtitle,
+            .user-role-line {
+                display: none;
+            }
+            .user-identity-chip {
+                padding: 4px 8px;
+            }
+            main {
+                padding: 14px;
+            }
+            .view-header {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 10px;
+            }
+            .station-tile {
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+        }
+
+        @media print {
+            header, sidebar, .btn-theme, .btn-logout, .mobile-menu-btn, .mobile-sidebar-backdrop, #toast-container {
+                display: none !important;
+            }
+            body, .app-body, main {
+                overflow: visible !important;
+                height: auto !important;
+                width: auto !important;
+            }
+        }
     </style>
 </head>
 <body>
@@ -1224,6 +1348,7 @@
     <!-- ==================== TOP NAVIGATION HEADER ==================== -->
     <header>
         <div class="brand-box">
+            <button type="button" class="mobile-menu-btn" id="btn-mobile-menu" onclick="toggleMobileSidebar()" title="Toggle Navigation Menu">☰</button>
             <div class="brand-logo">💊</div>
             <div>
                 <div class="brand-title">TQM Pharm Enterprise <span style="font-size: 10px; padding: 2px 6px; background: var(--brand-light); color: var(--brand-text); border-radius: 4px;">v2.5</span></div>
@@ -1234,7 +1359,7 @@
         <div class="header-center">
             <div class="status-badge">
                 <span class="status-dot"></span>
-                <span>System Online</span>
+                <span id="hdr-system-mode-text">System Online</span>
             </div>
             <div class="clock-display" id="live-clock">--:--:-- --</div>
         </div>
@@ -1269,6 +1394,7 @@
 
     <!-- ==================== MAIN BODY & SIDEBAR ==================== -->
     <div class="app-body">
+        <div class="mobile-sidebar-backdrop" id="mobile-sidebar-backdrop" onclick="toggleMobileSidebar()"></div>
         <sidebar id="sidebar-nav">
             <div class="nav-section-title">Workstations</div>
             <a class="nav-item active" data-role="Admin" onclick="navigateRole('Admin')">
@@ -1322,7 +1448,7 @@
             <div class="header-center">
                 <div class="status-badge">
                     <span class="status-dot"></span>
-                    <span>System Online • SQLite v3 Active</span>
+                    <span id="login-system-mode-text">System Online • SQLite v3 Active</span>
                 </div>
                 <div class="clock-display" id="login-live-clock">--:--:-- --</div>
             </div>
@@ -1511,6 +1637,7 @@
     </div>
 
     <!-- ==================== JAVASCRIPT LOGIC ENGINE ==================== -->
+    <script src="local_backend.js"></script>
     <script>
         // --- GLOBAL STATE ---
         const State = {
@@ -1522,6 +1649,11 @@
             invoices: [],
             deliveries: [],
             cart: [],
+            adrReports: [],
+            clinicalInterventions: [],
+            prescribeDraftItems: [],
+            prescribeMode: "OTC / Minor Ailment",
+            pendingPosCustomer: null,
             settings: null,
             analytics: null,
             activeAdminTab: "overview",
@@ -1532,8 +1664,66 @@
             featuresMap: {},
             autoSyncEnabled: true,
             lastStockSignature: "",
-            isSyncing: false
+            isSyncing: false,
+            webTransportMode: (window.location && window.location.protocol === "file:") ? "local" : "api"
         };
+
+        // --- CLIENT-SIDE INPUT VALIDATION HELPERS ---
+        function markFieldInvalid(elOrId, msg) {
+            const el = typeof elOrId === "string" ? document.getElementById(elOrId) : elOrId;
+            if (el) {
+                el.classList.add("input-invalid");
+                el.focus();
+                const parent = el.parentElement;
+                if (parent) {
+                    let errEl = parent.querySelector(".field-error-text");
+                    if (!errEl && msg) {
+                        errEl = document.createElement("div");
+                        errEl.className = "field-error-text";
+                        parent.appendChild(errEl);
+                    }
+                    if (errEl && msg) errEl.textContent = msg;
+                }
+            }
+        }
+
+        function clearFieldInvalid(elOrId) {
+            const el = typeof elOrId === "string" ? document.getElementById(elOrId) : elOrId;
+            if (el) {
+                el.classList.remove("input-invalid");
+                const parent = el.parentElement;
+                const errEl = parent ? parent.querySelector(".field-error-text") : null;
+                if (errEl) errEl.remove();
+            }
+        }
+
+        function isValidIndianMobile(val) {
+            const raw = String(val || "").trim();
+            if (!raw || /[A-Za-z]/.test(raw) || /[^\d\s\-()+]/.test(raw)) return false;
+            let digits = raw.replace(/\D/g, "");
+            if (digits.length === 12 && digits.startsWith("91")) digits = digits.slice(2);
+            else if (digits.length === 11 && digits.startsWith("0")) digits = digits.slice(1);
+            return digits.length === 10 && /^[6-9]\d{9}$/.test(digits);
+        }
+
+        function isValidEmailFormat(val) {
+            const s = String(val || "").trim();
+            return s.length <= 120 && /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(s);
+        }
+
+        function isValidGstinFormat(val) {
+            const s = String(val || "").trim().toUpperCase();
+            return /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(s);
+        }
+
+        function hasUnsafeTags(val) {
+            return /<\s*\/?\s*[a-zA-Z!]|javascript\s*:|on[a-zA-Z]+\s*=/i.test(String(val || ""));
+        }
+
+        function sanitizeOtpDigits(input) {
+            if (!input) return;
+            input.value = (input.value || "").replace(/\D/g, "").slice(0, 4);
+        }
 
         // --- BACKEND BRIDGE CALL WRAPPER (DESKTOP RPC + WEB REST HYBRID) ---
                 // --- SUPER ADMIN FEATURE FLAGS & GOVERNANCE HELPERS ---
@@ -1625,33 +1815,99 @@
             renderSuperAdminDashboard();
         }
 
+        function toggleMobileSidebar() {
+            const sb = document.getElementById("sidebar-nav");
+            const bd = document.getElementById("mobile-sidebar-backdrop");
+            if (!sb) return;
+            const opening = !sb.classList.contains("mobile-open");
+            sb.classList.toggle("mobile-open", opening);
+            if (bd) bd.classList.toggle("active", opening);
+        }
+
+        function closeMobileSidebar() {
+            const sb = document.getElementById("sidebar-nav");
+            const bd = document.getElementById("mobile-sidebar-backdrop");
+            if (sb) sb.classList.remove("mobile-open");
+            if (bd) bd.classList.remove("active");
+        }
+
+        function updateWebModeIndicators(mode) {
+            const hdrTxt = document.getElementById("hdr-system-mode-text");
+            const loginTxt = document.getElementById("login-system-mode-text");
+            if (mode === "local") {
+                if (hdrTxt) hdrTxt.textContent = "Web Demo • Browser Storage";
+                if (loginTxt) loginTxt.textContent = "Web Demo • LocalStorage Active";
+            } else {
+                if (hdrTxt) hdrTxt.textContent = "System Online";
+                if (loginTxt) loginTxt.textContent = "System Online • SQLite v3 Active";
+            }
+        }
+
         async function callBridge(method, ...args) {
             try {
                 if (window.pywebview && window.pywebview.api && typeof window.pywebview.api[method] === "function") {
                     return await window.pywebview.api[method](...args);
-                } else {
-                    // Standard Web Browser Mode via FastAPI REST API
-                    const token = localStorage.getItem("tqmpharm_session_token") || "";
-                    const headers = { "Content-Type": "application/json" };
-                    if (token) headers["X-Session-Token"] = token;
-
-                    const res = await fetch(`/api/${method}`, {
-                        method: "POST",
-                        headers: headers,
-                        body: JSON.stringify({ args })
-                    });
-                    if (!res.ok) {
-                        const err = await res.json().catch(() => ({ error: "Server request failed" }));
-                        return { success: false, error: err.error || err.detail || `HTTP Error ${res.status}` };
-                    }
-                    const data = await res.json();
-                    if (method === "login" && data && data.success && data.token) {
-                        localStorage.setItem("tqmpharm_session_token", data.token);
-                    } else if (method === "logout") {
-                        localStorage.removeItem("tqmpharm_session_token");
-                    }
-                    return data;
                 }
+
+                if (State.webTransportMode === "api") {
+                    try {
+                        // Standard Web Browser Mode via FastAPI REST API
+                        const token = localStorage.getItem("tqmpharm_session_token") || "";
+                        const headers = { "Content-Type": "application/json" };
+                        if (token) headers["X-Session-Token"] = token;
+
+                        const res = await fetch(`/api/${method}`, {
+                            method: "POST",
+                            headers: headers,
+                            body: JSON.stringify({ args })
+                        });
+
+                        if (res.status === 401) {
+                            const err = await res.json().catch(() => ({ error: "Workstation session expired or not signed in." }));
+                            localStorage.removeItem("tqmpharm_session_token");
+                            if (State.currentUser) {
+                                State.currentUser = null;
+                                State.activeRole = null;
+                                const loginView = document.getElementById("login-view");
+                                if (loginView) loginView.style.display = "flex";
+                                showToast("Session Expired", err.error || "Please sign in again.", "warning");
+                            }
+                            return { success: false, auth_required: true, error: err.error || err.detail || `HTTP Error ${res.status}` };
+                        }
+
+                        if ((res.status === 404 || res.status === 405) && window.TQMWebLocalBackend && window.TQMWebLocalBackend.hasMethod(method)) {
+                            State.webTransportMode = "local";
+                            updateWebModeIndicators("local");
+                            return await window.TQMWebLocalBackend.invoke(method, args);
+                        }
+
+                        if (!res.ok) {
+                            const err = await res.json().catch(() => ({ error: "Server request failed" }));
+                            return { success: false, error: err.error || err.detail || `HTTP Error ${res.status}` };
+                        }
+
+                        const data = await res.json();
+                        if (method === "login" && data && data.success && data.token) {
+                            localStorage.setItem("tqmpharm_session_token", data.token);
+                        } else if (method === "logout") {
+                            localStorage.removeItem("tqmpharm_session_token");
+                        }
+                        return data;
+                    } catch (netErr) {
+                        if (window.TQMWebLocalBackend && window.TQMWebLocalBackend.hasMethod(method)) {
+                            State.webTransportMode = "local";
+                            updateWebModeIndicators("local");
+                            return await window.TQMWebLocalBackend.invoke(method, args);
+                        }
+                        throw netErr;
+                    }
+                }
+
+                if (window.TQMWebLocalBackend && window.TQMWebLocalBackend.hasMethod(method)) {
+                    updateWebModeIndicators("local");
+                    return await window.TQMWebLocalBackend.invoke(method, args);
+                }
+                return null;
             } catch (err) {
                 console.error(`Error invoking ${method}:`, err);
                 return null;
@@ -1848,10 +2104,36 @@
 
         async function handleLoginSubmit(e) {
             if (e && e.preventDefault) e.preventDefault();
-            const u = document.getElementById("login-username").value.trim();
-            const p = document.getElementById("login-password").value.trim();
+            const uEl = document.getElementById("login-username");
+            const pEl = document.getElementById("login-password");
+            const u = uEl ? uEl.value.trim() : "";
+            const p = pEl ? pEl.value.trim() : "";
             const alertBanner = document.getElementById("login-alert-banner");
             const alertText = document.getElementById("login-alert-text");
+
+            clearFieldInvalid(uEl);
+            clearFieldInvalid(pEl);
+
+            if (!u || hasUnsafeTags(u)) {
+                const msg = "Please enter a valid username or staff ID.";
+                markFieldInvalid(uEl, msg);
+                if (alertBanner && alertText) {
+                    alertText.textContent = msg;
+                    alertBanner.style.display = "flex";
+                }
+                showToast("Username Required", msg, "warning");
+                return;
+            }
+            if (!p) {
+                const msg = "Please enter your workstation password.";
+                markFieldInvalid(pEl, msg);
+                if (alertBanner && alertText) {
+                    alertText.textContent = msg;
+                    alertBanner.style.display = "flex";
+                }
+                showToast("Password Required", msg, "warning");
+                return;
+            }
 
             const btnSubmit = document.getElementById("btn-login-submit");
             if (btnSubmit) {
@@ -2034,21 +2316,42 @@
             } else if (role === "Pharmacist") {
                 const currentTab = State.activePharmaTab || "rxs";
                 html = `
-                    <div class="nav-section-title">Clinical Pharmacy Station</div>
+                    <div class="nav-section-title">Clinical Care & Prescribing</div>
                     <a class="nav-item ${currentTab === 'rxs' ? 'active' : ''}" id="pharma-nav-rxs" onclick="switchPharmacistTab('rxs')">
                         <span class="nav-icon">🩺</span> Prescription Verification
                     </a>
-                    
-                    <div class="nav-section-title" style="margin-top: 14px;">Clinical Compliance</div>
+                    ${isFeatureEnabled('pharma.collaborative_rx') ? `
+                    <a class="nav-item ${currentTab === 'prescribe' ? 'active' : ''}" id="pharma-nav-prescribe" onclick="switchPharmacistTab('prescribe')">
+                        <span class="nav-icon">✍️</span> Prescribe (OTC & CPA)
+                    </a>` : ''}
+                    ${isFeatureEnabled('pharma.mtm_counseling') ? `
+                    <a class="nav-item ${currentTab === 'mtm' ? 'active' : ''}" id="pharma-nav-mtm" onclick="switchPharmacistTab('mtm')">
+                        <span class="nav-icon">🧬</span> Patient EHR, MTM & Dosing
+                    </a>` : ''}
+
+                    <div class="nav-section-title" style="margin-top: 14px;">Safety & Pharmacovigilance</div>
                     <a class="nav-item ${currentTab === 'cdss' ? 'active' : ''}" id="pharma-nav-cdss" onclick="switchPharmacistTab('cdss')">
                         <span class="nav-icon">⚠️</span> Drug Interactions (CDSS)
                     </a>
+                    ${isFeatureEnabled('pharma.adr_pharmacovigilance') ? `
+                    <a class="nav-item ${currentTab === 'adr' ? 'active' : ''}" id="pharma-nav-adr" onclick="switchPharmacistTab('adr')">
+                        <span class="nav-icon">🛡️</span> ADR Pharmacovigilance
+                    </a>` : ''}
                     <a class="nav-item ${currentTab === 'narcotics' ? 'active' : ''}" id="pharma-nav-narcotics" onclick="switchPharmacistTab('narcotics')">
                         <span class="nav-icon">📑</span> Schedule X NDPS Register
                     </a>
                     <a class="nav-item ${currentTab === 'refills' ? 'active' : ''}" id="pharma-nav-refills" onclick="switchPharmacistTab('refills')">
                         <span class="nav-icon">💬</span> Refill Adherence
                     </a>
+
+                    ${isFeatureEnabled('pharma.dispensary_ops') ? `
+                    <div class="nav-section-title" style="margin-top: 14px;">Dispensary POS & Inventory</div>
+                    <a class="nav-item ${currentTab === 'pos' ? 'active' : ''}" id="pharma-nav-pos" onclick="switchPharmacistTab('pos')">
+                        <span class="nav-icon">💳</span> Counter POS & Billing
+                    </a>
+                    <a class="nav-item ${currentTab === 'inventory' ? 'active' : ''}" id="pharma-nav-inventory" onclick="switchPharmacistTab('inventory')">
+                        <span class="nav-icon">📦</span> Formulary & Inventory
+                    </a>` : ''}
                 `;
             } else if (role === "Inventory Manager") {
                 const currentTab = State.activeInvTab || "catalog";
@@ -2607,7 +2910,7 @@
                             <div class="form-row">
                                 <div>
                                     <label class="form-label">Contact Mobile / Phone</label>
-                                    <input type="tel" id="sp-phone" class="form-control" value="${s.phone || '9820012345'}" maxlength="10">
+                                    <input type="tel" id="sp-phone" class="form-control" value="${s.phone || '9820012345'}" maxlength="16">
                                 </div>
                                 <div>
                                     <label class="form-label">Official Support Email</label>
@@ -2811,19 +3114,63 @@
         }
 
         async function saveStoreProfileFromSuperAdmin() {
+            const name = document.getElementById("sp-name").value.trim();
+            const branch = document.getElementById("sp-branch").value.trim();
+            const dlNo = document.getElementById("sp-dl").value.trim();
+            const gstin = document.getElementById("sp-gstin").value.trim().toUpperCase();
+            const phone = document.getElementById("sp-phone").value.trim();
+            const email = document.getElementById("sp-email").value.trim();
+            const addr = document.getElementById("sp-addr").value.trim();
+            const curr = document.getElementById("sp-curr").value.trim();
+            const rawGst = document.getElementById("sp-gst").value.trim();
+            const gstVal = parseFloat(rawGst);
+
+            if (name.length < 2 || hasUnsafeTags(name)) {
+                showToast("Invalid Store Name", "Pharmacy legal name must be at least 2 safe characters.", "warning");
+                return;
+            }
+            if (branch.length < 2 || hasUnsafeTags(branch)) {
+                showToast("Invalid Branch", "Branch designation must be at least 2 safe characters.", "warning");
+                return;
+            }
+            if (dlNo.length < 3 || hasUnsafeTags(dlNo)) {
+                showToast("Invalid Drug License", "Drug License Number must be at least 3 characters.", "warning");
+                return;
+            }
+            if (gstin && !isValidGstinFormat(gstin)) {
+                showToast("Invalid GSTIN", "GSTIN must be a valid 15-character tax ID (e.g. 27AABCS1429B1Z2).", "warning");
+                return;
+            }
+            if (phone && !isValidIndianMobile(phone)) {
+                showToast("Invalid Phone", "Contact mobile must be a valid 10-digit Indian mobile number.", "warning");
+                return;
+            }
+            if (email && !isValidEmailFormat(email)) {
+                showToast("Invalid Email", "Please enter a valid official support email address.", "warning");
+                return;
+            }
+            if (addr.length < 5 || hasUnsafeTags(addr)) {
+                showToast("Invalid Address", "Physical premises address must be at least 5 characters.", "warning");
+                return;
+            }
+            if (isNaN(gstVal) || gstVal < 0 || gstVal > 28) {
+                showToast("Invalid GST %", "Default GST tax percent must be between 0 and 28%.", "warning");
+                return;
+            }
+
             const payload = {
                 store: {
-                    name: document.getElementById("sp-name").value.trim(),
-                    branch: document.getElementById("sp-branch").value.trim(),
-                    dl_number: document.getElementById("sp-dl").value.trim(),
-                    gstin: document.getElementById("sp-gstin").value.trim(),
-                    phone: document.getElementById("sp-phone").value.trim(),
-                    email: document.getElementById("sp-email").value.trim(),
-                    address: document.getElementById("sp-addr").value.trim(),
-                    currency_symbol: document.getElementById("sp-curr").value.trim()
+                    name: name,
+                    branch: branch,
+                    dl_number: dlNo,
+                    gstin: gstin,
+                    phone: phone,
+                    email: email,
+                    address: addr,
+                    currency_symbol: curr || "₹"
                 },
                 inventory: {
-                    default_gst_percent: parseFloat(document.getElementById("sp-gst").value) || 12.0
+                    default_gst_percent: gstVal
                 }
             };
 
@@ -3121,17 +3468,33 @@
             const email = document.getElementById("new-staff-email").value.trim();
             const branch = document.getElementById("new-staff-branch").value.trim();
 
-            if (!staffId || !name || !username || !password) {
-                showToast("Missing Fields", "Please fill all required fields.", "warning");
+            if (!/^[A-Za-z0-9._/-]{2,30}$/.test(staffId)) {
+                showToast("Invalid Staff ID", "Staff ID must be 2-30 valid characters (letters, numbers, '-', '_', '.').", "warning");
                 return;
             }
-
-            if (phone) {
-                const cleanP = phone.replace(/\D/g, "");
-                if (cleanP.length !== 10 || !/^[6-9]/.test(cleanP)) {
-                    showToast("Invalid Contact Phone", "Staff mobile number must be a valid 10-digit number starting with 6, 7, 8, or 9.", "warning");
-                    return;
-                }
+            if (name.length < 2 || hasUnsafeTags(name)) {
+                showToast("Invalid Name", "Please enter a valid full name (at least 2 characters).", "warning");
+                return;
+            }
+            if (!/^[A-Za-z0-9._-]{3,50}$/.test(username)) {
+                showToast("Invalid Username", "Username must be 3-50 characters (letters, numbers, '.', '_', '-').", "warning");
+                return;
+            }
+            if (!password || password.trim().length < 6 || password.trim().length > 128) {
+                showToast("Weak Password", "Password must be at least 6 characters.", "warning");
+                return;
+            }
+            if (phone && !isValidIndianMobile(phone)) {
+                showToast("Invalid Contact Phone", "Staff mobile number must be a valid 10-digit number starting with 6, 7, 8, or 9.", "warning");
+                return;
+            }
+            if (email && !isValidEmailFormat(email)) {
+                showToast("Invalid Email", "Please enter a valid staff email address.", "warning");
+                return;
+            }
+            if (branch.length < 2 || hasUnsafeTags(branch)) {
+                showToast("Invalid Branch", "Please enter a valid branch assignment.", "warning");
+                return;
             }
 
             const res = await callBridge("create_staff_user", staffId, name, role, username, password, email, phone, branch);
@@ -3155,7 +3518,7 @@
             openModal(
                 `✏️ Edit Staff Account — ${staff.name} (${staff.id})`,
                 `
-                <form id="edit-staff-form" onsubmit="event.preventDefault(); submitEditStaff('${staff.id}');">
+                <form id="edit-staff-form" onsubmit="event.preventDefault(); submitEditStaff('${staff.id}', '${staff.password}');">
                     <div class="form-row">
                         <div>
                             <label class="form-label">Staff ID</label>
@@ -3223,6 +3586,27 @@
             const phone = document.getElementById("edit-staff-phone").value.trim();
             const email = document.getElementById("edit-staff-email").value.trim();
             const branch = "Apex Central - Branch #01";
+
+            if (name.length < 2 || hasUnsafeTags(name)) {
+                showToast("Invalid Name", "Please enter a valid full name (at least 2 characters).", "warning");
+                return;
+            }
+            if (!/^[A-Za-z0-9._-]{3,50}$/.test(username)) {
+                showToast("Invalid Username", "Username must be 3-50 characters (letters, numbers, '.', '_', '-').", "warning");
+                return;
+            }
+            if (newPassword && (newPassword.trim().length < 6 || newPassword.trim().length > 128)) {
+                showToast("Weak Password", "New password must be at least 6 characters.", "warning");
+                return;
+            }
+            if (phone && !isValidIndianMobile(phone)) {
+                showToast("Invalid Contact Phone", "Staff mobile number must be a valid 10-digit number starting with 6, 7, 8, or 9.", "warning");
+                return;
+            }
+            if (email && !isValidEmailFormat(email)) {
+                showToast("Invalid Email", "Please enter a valid staff email address.", "warning");
+                return;
+            }
 
             const res = await callBridge("update_staff_user", staffId, name, role, username, password, email, phone, branch, status);
             if (res && res.success) {
@@ -3606,13 +3990,40 @@
 
         async function submitCloseRegisterZReport() {
             const zData = State.zReportData || {};
-            const opFloat = parseFloat(document.getElementById("z-opening-float")?.value) || 2000.0;
-            const cashSales = parseFloat(document.getElementById("z-cash-sales")?.value) || 0.0;
-            const payouts = parseFloat(document.getElementById("z-cash-payouts")?.value) || 0.0;
-            const expected = parseFloat(document.getElementById("z-expected-cash")?.value) || (opFloat + cashSales - payouts);
-            const actual = parseFloat(document.getElementById("z-actual-cash")?.value) || expected;
+            const rawFloat = document.getElementById("z-opening-float")?.value ?? "";
+            const rawPayouts = document.getElementById("z-cash-payouts")?.value ?? "";
+            const rawActual = document.getElementById("z-actual-cash")?.value ?? "";
+
+            const opFloat = parseFloat(rawFloat);
+            const cashSales = parseFloat(document.getElementById("z-cash-sales")?.value || "0") || 0.0;
+            const payouts = parseFloat(rawPayouts === "" ? "0" : rawPayouts);
+            const actual = parseFloat(rawActual);
+            const notes = (document.getElementById("z-closing-notes")?.value || "").trim();
+
+            if (isNaN(opFloat) || opFloat < 0) {
+                showToast("Invalid Opening Float", "Opening cash float must be a non-negative number.", "warning");
+                return;
+            }
+            if (isNaN(payouts) || payouts < 0) {
+                showToast("Invalid Payouts", "Petty payouts / drops cannot be negative.", "warning");
+                return;
+            }
+            if (isNaN(actual) || actual < 0) {
+                showToast("Invalid Cash Count", "Actual physical cash counted must be a non-negative number.", "warning");
+                return;
+            }
+
+            const expected = opFloat + cashSales - payouts;
             const variance = actual - expected;
-            const notes = document.getElementById("z-closing-notes")?.value || "Clean End-of-Day Close";
+            if (Math.abs(variance) >= 1.0 && notes.length < 5) {
+                showToast("Variance Reason Required", "Please enter reconciliation notes (at least 5 characters) explaining the cash variance.", "warning");
+                return;
+            }
+            const finalNotes = notes || "Clean End-of-Day Close";
+            if (hasUnsafeTags(finalNotes)) {
+                showToast("Invalid Notes", "Closing notes contain disallowed characters.", "warning");
+                return;
+            }
 
             const dateStr = zData.report_date || new Date().toISOString().split("T")[0];
             const randSuffix = Math.floor(1000 + Math.random() * 9000);
@@ -3634,7 +4045,7 @@
                 cgst: zData.cgst || ((zData.total_gst || 0) / 2.0),
                 sgst: zData.sgst || ((zData.total_gst || 0) / 2.0),
                 total_bills: zData.total_bills || 0,
-                notes: notes
+                notes: finalNotes
             };
 
             const res = await callBridge("close_and_save_z_report", payload);
@@ -3845,16 +4256,56 @@
         // =========================================================================
         // 2. PHARMACIST CLINICAL DASHBOARD VIEW & CDSS ENGINE
         // =========================================================================
-        async function renderPharmacistDashboard() {
+        function ensurePharmacistDispensaryBar() {
+            if (!State.currentUser || State.currentUser.role !== "Pharmacist") return;
             const main = document.getElementById("main-content");
-            main.innerHTML = `<div style="text-align:center; padding: 40px; color: var(--text-muted);">⏳ Loading Clinical Prescriptions & CDSS Engine...</div>`;
+            if (!main) return;
+            const existing = document.getElementById("pharmacist-dispensary-bar");
+            if (existing) existing.remove();
 
-            const [rxList, patients, narcotics, refills, meds] = await Promise.all([
+            const bar = document.createElement("div");
+            bar.id = "pharmacist-dispensary-bar";
+            bar.style.cssText = "display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:10px 14px; margin-bottom:16px; border-radius:10px; background:rgba(13, 148, 136, 0.08); border:1px solid rgba(13, 148, 136, 0.25);";
+            bar.innerHTML = `
+                <div style="font-size:12.5px; color:var(--text-main);">
+                    🩺 <strong>Pharmacist-in-Charge Dispensary Mode:</strong> Full prescribing, clinical safety, POS billing &amp; formulary inventory control active.
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button class="btn-secondary" style="padding:4px 10px; font-size:11px;" onclick="switchPharmacistTab('rxs')">🩺 Prescriptions</button>
+                    <button class="btn-secondary" style="padding:4px 10px; font-size:11px;" onclick="switchPharmacistTab('prescribe')">✍️ Prescribe (OTC/CPA)</button>
+                    <button class="btn-primary" style="padding:4px 10px; font-size:11px;" onclick="switchPharmacistTab('pos')">💳 Counter POS</button>
+                    <button class="btn-secondary" style="padding:4px 10px; font-size:11px;" onclick="switchPharmacistTab('inventory')">📦 Formulary &amp; Stock</button>
+                </div>
+            `;
+            main.insertBefore(bar, main.firstChild);
+        }
+
+        async function renderPharmacistDashboard() {
+            let currentTab = State.activePharmaTab || "rxs";
+            if (State.currentUser && State.currentUser.role === "Pharmacist") {
+                if (currentTab === "pos") {
+                    await renderCashierDashboard();
+                    return;
+                }
+                if (currentTab === "inventory") {
+                    await renderInventoryDashboard();
+                    return;
+                }
+            } else if (currentTab === "pos" || currentTab === "inventory") {
+                currentTab = "rxs";
+            }
+
+            const main = document.getElementById("main-content");
+            main.innerHTML = `<div style="text-align:center; padding: 40px; color: var(--text-muted);">⏳ Loading Clinical Prescriptions, MTM, ADR &amp; CDSS Engine...</div>`;
+
+            const [rxList, patients, narcotics, refills, meds, adrReports, interventions] = await Promise.all([
                 callBridge("get_all_prescriptions"),
                 callBridge("get_all_patients"),
                 callBridge("get_narcotic_records"),
                 callBridge("get_refill_schedules"),
-                callBridge("get_all_medicines")
+                callBridge("get_all_medicines"),
+                callBridge("get_adr_reports"),
+                callBridge("get_clinical_interventions")
             ]);
 
             State.prescriptions = rxList || [];
@@ -3862,42 +4313,57 @@
             State.narcotics = narcotics || [];
             State.refills = refills || [];
             State.medicines = meds || [];
-
-            const currentTab = State.activePharmaTab || "rxs";
+            State.adrReports = adrReports || [];
+            State.clinicalInterventions = interventions || [];
 
             let html = `
                 <div class="view-header">
                     <div class="view-title-group">
-                        <h1>🩺 Pharmacist Clinical & Dispensing Station</h1>
-                        <p>Clinical decision support (CDSS), allergy cross-checking, e-Prescription intake & Schedule X NDPS register</p>
+                        <h1>🩺 Clinical Pharmacist &amp; Dispensary Station</h1>
+                        <p>Collaborative &amp; OTC prescribing, CDSS safety shield, MTM/renal dosing, ADR pharmacovigilance, POS billing &amp; formulary control</p>
                     </div>
-                    <div style="display: flex; gap: 10px;">
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        ${isFeatureEnabled('pharma.collaborative_rx') ? `<button class="btn-primary" onclick="switchPharmacistTab('prescribe')">✍️ Prescribe (OTC/CPA)</button>` : ''}
+                        ${isFeatureEnabled('pharma.dispensary_ops') ? `<button class="btn-secondary" onclick="switchPharmacistTab('pos')">💳 POS Billing</button>` : ''}
+                        ${isFeatureEnabled('pharma.dispensary_ops') ? `<button class="btn-secondary" onclick="switchPharmacistTab('inventory')">📦 Inventory</button>` : ''}
                         ${isFeatureEnabled('pharma.narcotics_register') ? `<button class="btn-danger" onclick="openAddNarcoticModal()">🔒 Schedule X Sign-off</button>` : ''}
-                        ${isFeatureEnabled('pharma.rx_verification') ? `<button class="btn-primary" onclick="openAddRxModal()">+ New Prescription Intake</button>` : ''}
+                        ${isFeatureEnabled('pharma.rx_verification') ? `<button class="btn-secondary" onclick="openAddRxModal()">+ Intake Rx</button>` : ''}
                     </div>
                 </div>
 
                 <!-- Pharmacist In-Page Tab Navigation -->
-                <div class="tab-bar">
+                <div class="tab-bar" style="flex-wrap: wrap;">
                     <button class="tab-btn ${currentTab === 'rxs' ? 'active' : ''}" onclick="switchPharmacistTab('rxs')">
-                        🩺 Prescription Verification (${(rxList || []).length})
+                        🩺 Rx Queue (${(rxList || []).length})
                     </button>
+                    ${isFeatureEnabled('pharma.collaborative_rx') ? `
+                    <button class="tab-btn ${currentTab === 'prescribe' ? 'active' : ''}" onclick="switchPharmacistTab('prescribe')">
+                        ✍️ Prescribe (OTC &amp; CPA)
+                    </button>` : ''}
+                    ${isFeatureEnabled('pharma.mtm_counseling') ? `
+                    <button class="tab-btn ${currentTab === 'mtm' ? 'active' : ''}" onclick="switchPharmacistTab('mtm')">
+                        🧬 MTM, Counseling &amp; Renal (${(interventions || []).length})
+                    </button>` : ''}
                     ${isFeatureEnabled('pharma.cdss_alerts') ? `
                     <button class="tab-btn ${currentTab === 'cdss' ? 'active' : ''}" onclick="switchPharmacistTab('cdss')">
-                        ⚠️ Drug Interactions (CDSS)
+                        ⚠️ CDSS Shield
+                    </button>` : ''}
+                    ${isFeatureEnabled('pharma.adr_pharmacovigilance') ? `
+                    <button class="tab-btn ${currentTab === 'adr' ? 'active' : ''}" onclick="switchPharmacistTab('adr')">
+                        🛡️ ADR Vigilance (${(adrReports || []).length})
                     </button>` : ''}
                     ${isFeatureEnabled('pharma.narcotics_register') ? `
                     <button class="tab-btn ${currentTab === 'narcotics' ? 'active' : ''}" onclick="switchPharmacistTab('narcotics')">
-                        📑 Schedule X NDPS Register (${(narcotics || []).length})
+                        📑 Schedule X (${(narcotics || []).length})
                     </button>` : ''}
                     ${isFeatureEnabled('pharma.refill_adherence') ? `
                     <button class="tab-btn ${currentTab === 'refills' ? 'active' : ''}" onclick="switchPharmacistTab('refills')">
-                        💬 Refill Adherence (${(refills || []).length})
+                        💬 Refills (${(refills || []).length})
                     </button>` : ''}
                 </div>
 
                 <div id="pharmacist-tab-content">
-                    ${renderPharmacistTabBody(currentTab, { rxList, patients, narcotics, refills, meds })}
+                    ${renderPharmacistTabBody(currentTab, { rxList, patients, narcotics, refills, meds, adrReports, interventions })}
                 </div>
             `;
 
@@ -3905,25 +4371,51 @@
             ensureSupervisorBanner();
         }
 
-        function switchPharmacistTab(tab) {
+        async function switchPharmacistTab(tab) {
             State.activePharmaTab = tab;
-            
+
             // Sync sidebar highlight
             document.querySelectorAll("#sidebar-nav .nav-item").forEach(item => item.classList.remove("active"));
             const navMap = {
                 'rxs': 'pharma-nav-rxs',
+                'prescribe': 'pharma-nav-prescribe',
+                'mtm': 'pharma-nav-mtm',
                 'cdss': 'pharma-nav-cdss',
+                'adr': 'pharma-nav-adr',
                 'narcotics': 'pharma-nav-narcotics',
-                'refills': 'pharma-nav-refills'
+                'refills': 'pharma-nav-refills',
+                'pos': 'pharma-nav-pos',
+                'inventory': 'pharma-nav-inventory'
             };
             const navEl = document.getElementById(navMap[tab]);
             if (navEl) navEl.classList.add("active");
 
-            renderPharmacistDashboard();
+            if (tab === "pos") {
+                await renderCashierDashboard();
+                if (State.pendingPosCustomer) {
+                    const nameEl = document.getElementById("cust-name");
+                    const phoneEl = document.getElementById("cust-phone");
+                    if (nameEl && State.pendingPosCustomer.name) {
+                        nameEl.value = State.pendingPosCustomer.name;
+                    }
+                    if (phoneEl && State.pendingPosCustomer.phone) {
+                        phoneEl.value = String(State.pendingPosCustomer.phone).replace(/\D/g, "").slice(-10);
+                        handleCustomerPhoneInput(phoneEl);
+                    }
+                    State.pendingPosCustomer = null;
+                }
+                return;
+            }
+            if (tab === "inventory") {
+                await renderInventoryDashboard();
+                return;
+            }
+
+            await renderPharmacistDashboard();
         }
 
         function renderPharmacistTabBody(tab, data) {
-            const { rxList, patients, narcotics, refills, meds } = data;
+            const { rxList, patients, narcotics, refills, meds, adrReports, interventions } = data;
 
             if (tab === "rxs") {
                 let rxRows = (rxList || []).map(rx => {
@@ -3945,7 +4437,12 @@
                                         <button class="btn-primary" style="padding: 4px 10px; font-size: 11px;" onclick="approvePrescription('${rx.rx_id}')">Verify & Approve</button>
                                         <button class="btn-danger" style="padding: 4px 8px; font-size: 11px;" onclick="rejectPrescription('${rx.rx_id}')">Reject</button>
                                     </div>
-                                ` : `<span style="color: var(--success); font-weight:600;">✓ Approved</span>`}
+                                ` : `
+                                    <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                                        <span style="color: var(--success); font-weight:600;">✓ Approved</span>
+                                        <button class="btn-primary" style="padding: 4px 10px; font-size: 11px;" onclick="dispenseRxToPos('${rx.rx_id}')">💳 Dispense & Bill</button>
+                                    </div>
+                                `}
                             </td>
                         </tr>
                     `;
@@ -4203,6 +4700,319 @@
                         </div>
                     </div>
                 `;
+            } else if (tab === "prescribe") {
+                const mode = State.prescribeMode || "OTC / Minor Ailment";
+                const isCpa = mode === "Collaborative Practice (CPA)";
+                const selectableMeds = (meds || []).filter(m => {
+                    const sch = (m.schedule || "").toLowerCase();
+                    if (sch.includes("schedule x") || sch.includes("narcotic")) return false;
+                    if (!isCpa) return sch.trim() === "otc";
+                    return true;
+                });
+
+                const draftRows = (State.prescribeDraftItems || []).map((it, idx) => `
+                    <tr>
+                        <td><strong>${it.medicine}</strong></td>
+                        <td>${it.dosage}</td>
+                        <td><strong>${it.qty}</strong></td>
+                        <td>${it.duration}</td>
+                        <td><button class="btn-danger" style="padding: 2px 8px; font-size: 11px;" onclick="removePrescribeDraftItem(${idx})">Remove</button></td>
+                    </tr>
+                `).join("");
+
+                return `
+                    <div class="cdss-alert-box" style="margin-bottom: 18px; border-left: 4px solid var(--brand-primary);">
+                        <span style="font-size: 22px;">⚖️</span>
+                        <div>
+                            <strong>Clinical Prescribing Authority (PPR 2015 &amp; Collaborative Practice Protocol):</strong>
+                            <div style="font-size: 12px; margin-top: 3px; color: var(--text-main);">
+                                <strong>OTC / Minor Ailment Mode</strong> permits Pharmacist-initiated OTC remedies (Paracetamol, ORS, Cetirizine, Antacids). <strong>Collaborative Practice (CPA) Mode</strong> permits initiating/titrating Schedule H/G therapy co-signed under a collaborating Registered Medical Practitioner (RMP).
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <div class="card-title">✍️ Clinical Pharmacist Prescribing &amp; Regimen Builder</div>
+                        </div>
+                        <div class="card-body">
+                            <div class="form-row">
+                                <div>
+                                    <label class="form-label">Prescribing Protocol Mode</label>
+                                    <select id="cp-rx-mode" class="form-control" onchange="onPrescribeModeChange(this.value)">
+                                        <option value="OTC / Minor Ailment" ${!isCpa ? 'selected' : ''}>OTC / Minor Ailment (OTC Only)</option>
+                                        <option value="Collaborative Practice (CPA)" ${isCpa ? 'selected' : ''}>Collaborative Practice (CPA w/ RMP Physician)</option>
+                                    </select>
+                                </div>
+                                <div id="cp-cpa-doc-group" style="display: ${isCpa ? 'block' : 'none'};">
+                                    <label class="form-label">Collaborating RMP Physician &amp; Reg No</label>
+                                    <input type="text" id="cp-cpa-doctor" class="form-control" placeholder="e.g. Dr. Vivek Mehra (DMC-44910)">
+                                </div>
+                            </div>
+
+                            <div class="form-row">
+                                <div>
+                                    <label class="form-label">Select Existing Patient EHR (Optional)</label>
+                                    <select id="cp-patient-select" class="form-control" onchange="onPrescribePatientSelect(this.value)">
+                                        <option value="">-- Walk-in / Enter Patient Manually --</option>
+                                        ${(patients || []).map(p => `<option value="${p.id}">${p.name} (${p.phone}) — Allergies: ${(p.allergies || []).join(', ') || 'None'}</option>`).join("")}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="form-label">Patient Full Name</label>
+                                    <input type="text" id="cp-patient-name" class="form-control" placeholder="e.g. Rajesh Sharma">
+                                </div>
+                                <div>
+                                    <label class="form-label">Patient Mobile (10 digits)</label>
+                                    <input type="tel" id="cp-patient-phone" class="form-control" placeholder="9876543210" maxlength="10" inputmode="numeric" oninput="this.value = this.value.replace(/\D/g, '').slice(0, 10)">
+                                </div>
+                            </div>
+
+                            <div id="cp-allergy-alert" style="display: none; margin-bottom: 12px; padding: 10px 14px; border-radius: 8px; background: var(--danger-bg); border-left: 4px solid var(--danger); font-size: 12px; font-weight: 600; color: var(--danger);"></div>
+
+                            <div class="form-row">
+                                <div>
+                                    <label class="form-label">Clinical Indication / Symptoms</label>
+                                    <input type="text" id="cp-indication" class="form-control" placeholder="e.g. Acute viral pyrexia / Mild allergic rhinitis">
+                                </div>
+                                <div>
+                                    <label class="form-label">PPR 2015 Reg 9.3 Counseling &amp; Follow-up Notes</label>
+                                    <input type="text" id="cp-counseling" class="form-control" placeholder="e.g. Take after meals; monitor temperature; return if fever persists >48h">
+                                </div>
+                            </div>
+
+                            <div style="background: var(--bg-hover); border: 1px solid var(--border); border-radius: 8px; padding: 14px; margin: 14px 0;">
+                                <div style="font-size: 13px; font-weight: 700; margin-bottom: 10px; color: var(--text-main);">💊 Add Regimen Item (${isCpa ? 'Schedule H/G & OTC Allowed' : 'OTC Schedule Only'})</div>
+                                <div class="form-row" style="margin-bottom: 8px;">
+                                    <div>
+                                        <label class="form-label">Medicine from Formulary</label>
+                                        <select id="cp-med-select" class="form-control">
+                                            ${selectableMeds.map(m => `<option value="${m.id}">[${m.schedule}] ${m.name} (Stock: ${m.stock}, ₹${m.mrp})</option>`).join("")}
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="form-label">Dosage &amp; Route</label>
+                                        <input type="text" id="cp-dosage" class="form-control" value="1 tab after food SOS">
+                                    </div>
+                                    <div>
+                                        <label class="form-label">Qty</label>
+                                        <input type="number" id="cp-qty" class="form-control" value="10" min="1" max="500">
+                                    </div>
+                                    <div>
+                                        <label class="form-label">Duration</label>
+                                        <input type="text" id="cp-duration" class="form-control" value="5 Days">
+                                    </div>
+                                </div>
+                                <button class="btn-secondary" onclick="addPrescribeDraftItem()">+ Add Medicine to Regimen</button>
+                            </div>
+
+                            <div class="table-responsive" style="margin-bottom: 16px;">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>Medicine</th>
+                                            <th>Dosage Instructions</th>
+                                            <th>Qty</th>
+                                            <th>Duration</th>
+                                            <th>Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="cp-draft-items-body">
+                                        ${draftRows || '<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:14px;">No items added to regimen yet.</td></tr>'}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                                <button class="btn-primary" onclick="submitPharmacistPrescription(false)">✓ Issue Verified Clinical Rx</button>
+                                <button class="btn-success" onclick="submitPharmacistPrescription(true)">💳 Issue &amp; Open in POS Billing</button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            } else if (tab === "mtm") {
+                let intRows = (interventions || []).map(iv => `
+                    <tr>
+                        <td><strong>${iv.intervention_id}</strong><br><small style="color:var(--text-muted);">${iv.timestamp || ''}</small></td>
+                        <td>${iv.patient_name}<br><small style="color:var(--text-muted);">${iv.patient_phone || ''}</small></td>
+                        <td><span class="badge badge-info">${iv.intervention_type}</span></td>
+                        <td><strong>${iv.medicine_involved}</strong>${iv.rx_id ? `<br><small>${iv.rx_id}</small>` : ''}</td>
+                        <td><small>${iv.clinical_finding}</small></td>
+                        <td><small>${iv.recommendation_action}</small></td>
+                        <td><span class="badge badge-success">${iv.outcome_status}</span><br><small style="color:var(--text-muted);">${iv.pharmacist_name}</small></td>
+                    </tr>
+                `).join("");
+
+                return `
+                    <!-- Renal Dose Calculator (Cockcroft-Gault CrCl) -->
+                    <div class="card" style="margin-bottom: 18px;">
+                        <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
+                            <div class="card-title">🧮 Cockcroft-Gault Renal Dose Adjustment Calculator (CrCl)</div>
+                            <span class="badge badge-info">TDM &amp; Renal Dosing Support</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="form-row">
+                                <div>
+                                    <label class="form-label">Patient Age (Years)</label>
+                                    <input type="number" id="crcl-age" class="form-control" value="68" min="1" max="120">
+                                </div>
+                                <div>
+                                    <label class="form-label">Body Weight (kg)</label>
+                                    <input type="number" step="0.5" id="crcl-weight" class="form-control" value="65" min="10" max="300">
+                                </div>
+                                <div>
+                                    <label class="form-label">Serum Creatinine (mg/dL)</label>
+                                    <input type="number" step="0.1" id="crcl-scr" class="form-control" value="1.5" min="0.2" max="20">
+                                </div>
+                                <div>
+                                    <label class="form-label">Biological Sex</label>
+                                    <select id="crcl-sex" class="form-control">
+                                        <option value="Male">Male</option>
+                                        <option value="Female">Female (×0.85 factor)</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <button class="btn-primary" onclick="calculateRenalCrCl()">⚡ Calculate CrCl &amp; Dosing Guidance</button>
+                            <div id="crcl-result" style="margin-top: 12px;"></div>
+                        </div>
+                    </div>
+
+                    <!-- Patient EHR Profiles & Allergies -->
+                    <div class="card" style="margin-bottom: 18px;">
+                        <div class="card-header" style="display:flex; justify-content:space-between; align-items:center;">
+                            <div class="card-title">👤 Patient EHR Profiles, Chronic Conditions &amp; Allergies (${(patients || []).length})</div>
+                            <button class="btn-primary" onclick="openAddPatientModal()">+ Register Patient EHR</button>
+                        </div>
+                        <div class="table-responsive">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Patient ID</th>
+                                        <th>Name &amp; Demographics</th>
+                                        <th>Mobile</th>
+                                        <th>Documented Allergies</th>
+                                        <th>Chronic Conditions</th>
+                                        <th>Loyalty</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${(patients || []).map(p => `
+                                        <tr>
+                                            <td><strong>${p.id}</strong></td>
+                                            <td><strong>${p.name}</strong><br><small style="color:var(--text-muted);">${p.age || 30} yrs • ${p.gender || 'Unknown'}</small></td>
+                                            <td>${p.phone}</td>
+                                            <td>${(p.allergies && p.allergies.length > 0) ? `<span class="badge badge-danger">⚠️ ${p.allergies.join(', ')}</span>` : '<span class="badge badge-success">NKDA (None)</span>'}</td>
+                                            <td>${(p.chronic_conditions && p.chronic_conditions.length > 0) ? p.chronic_conditions.join(', ') : 'None'}</td>
+                                            <td><strong>${p.loyalty_points || 0} pts</strong></td>
+                                        </tr>
+                                    `).join("")}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- MTM & PPR 2015 Counseling Intervention Ledger -->
+                    <div class="card">
+                        <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                            <div class="card-title">🧬 MTM, PPR 2015 Counseling &amp; Dose Interventions (${(interventions || []).length})</div>
+                            <div style="display:flex; gap:10px; align-items:center;">
+                                <div class="input-group" style="max-width:250px;">
+                                    <span>🔍</span>
+                                    <input type="text" id="mtm-search" placeholder="Filter interventions..." onkeyup="filterInterventionTable(this.value)">
+                                </div>
+                                <button class="btn-primary" onclick="openAddInterventionModal()">+ Log MTM / Counseling</button>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>ID &amp; Time</th>
+                                        <th>Patient</th>
+                                        <th>Type</th>
+                                        <th>Medicine / Rx</th>
+                                        <th>Clinical Finding</th>
+                                        <th>Recommendation / Action</th>
+                                        <th>Outcome</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="intervention-table-body">${intRows || '<tr><td colspan="7" style="text-align:center; padding:16px; color:var(--text-muted);">No clinical interventions logged yet.</td></tr>'}</tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
+            } else if (tab === "adr") {
+                const totalAdrs = (adrReports || []).length;
+                const severeAdrs = (adrReports || []).filter(a => a.severity === "Severe" || a.severity === "Life-Threatening").length;
+                const openAdrs = (adrReports || []).filter(a => !(a.status || "").toLowerCase().includes("resolved")).length;
+
+                let adrRows = (adrReports || []).map(a => {
+                    const sevClass = (a.severity === "Severe" || a.severity === "Life-Threatening") ? "badge-danger" : (a.severity === "Moderate" ? "badge-warning" : "badge-info");
+                    const isResolved = (a.status || "").toLowerCase().includes("resolved");
+                    return `
+                        <tr>
+                            <td><strong>${a.adr_id}</strong><br><small style="color:var(--text-muted);">${a.timestamp || ''}</small></td>
+                            <td>${a.patient_name}<br><small style="color:var(--text-muted);">${a.patient_id || ''}</small></td>
+                            <td><strong>${a.medicine_name}</strong><br><small style="color:var(--text-muted);">Batch: ${a.batch_no || 'N/A'}</small></td>
+                            <td><span class="badge ${sevClass}">${a.severity}</span><br><small>Causality: ${a.causality}</small></td>
+                            <td><small>${a.reaction_desc}</small></td>
+                            <td><small>${a.action_taken}</small></td>
+                            <td>
+                                <span class="badge ${isResolved ? 'badge-success' : 'badge-warning'}">${a.status}</span>
+                                ${!isResolved ? `<div style="margin-top:6px;"><button class="btn-secondary" style="padding:3px 8px; font-size:11px;" onclick="resolveAdrReport('${a.adr_id}')">✓ Mark Resolved</button></div>` : ''}
+                            </td>
+                        </tr>
+                    `;
+                }).join("");
+
+                return `
+                    <div class="stats-grid" style="margin-bottom: 18px;">
+                        <div class="stat-card">
+                            <div class="stat-card-title">Total ADR Reports (PvPI)</div>
+                            <div class="stat-card-value">${totalAdrs}</div>
+                            <div class="stat-card-sub">WHO-UMC Graded Safety Log</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-card-title">Severe / Critical ADRs</div>
+                            <div class="stat-card-value" style="color: var(--danger);">${severeAdrs}</div>
+                            <div class="stat-card-sub">Immediate Physician Escalation</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-card-title">Active Follow-Up Cases</div>
+                            <div class="stat-card-value" style="color: var(--warning);">${openAdrs}</div>
+                            <div class="stat-card-sub">Pending Clinical Closure</div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                            <div class="card-title">🛡️ Pharmacovigilance &amp; Adverse Drug Reaction (ADR) Register</div>
+                            <div style="display:flex; gap:10px; align-items:center;">
+                                <div class="input-group" style="max-width:250px;">
+                                    <span>🔍</span>
+                                    <input type="text" id="adr-search" placeholder="Filter ADR reports..." onkeyup="filterAdrTable(this.value)">
+                                </div>
+                                <button class="btn-danger" onclick="openAddAdrModal()">+ Report ADR (PvPI)</button>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>ADR ID &amp; Time</th>
+                                        <th>Patient</th>
+                                        <th>Suspected Drug</th>
+                                        <th>Severity &amp; WHO Causality</th>
+                                        <th>Reaction Description</th>
+                                        <th>Clinical Action Taken</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="adr-table-body">${adrRows || '<tr><td colspan="7" style="text-align:center; padding:16px; color:var(--text-muted);">No ADR reports recorded.</td></tr>'}</tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
             }
         }
 
@@ -4234,11 +5044,616 @@
                                     <button class="btn-primary" style="padding: 4px 10px; font-size: 11px;" onclick="approvePrescription('${rx.rx_id}')">Verify & Approve</button>
                                     <button class="btn-danger" style="padding: 4px 8px; font-size: 11px;" onclick="rejectPrescription('${rx.rx_id}')">Reject</button>
                                 </div>
-                            ` : `<span style="color: var(--success); font-weight:600;">✓ Approved</span>`}
+                            ` : `
+                                <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                                    <span style="color: var(--success); font-weight:600;">✓ Approved</span>
+                                    <button class="btn-primary" style="padding: 4px 10px; font-size: 11px;" onclick="dispenseRxToPos('${rx.rx_id}')">💳 Dispense & Bill</button>
+                                </div>
+                            `}
                         </td>
                     </tr>
                 `;
             }).join("") || '<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 16px;">No prescriptions match filter.</td></tr>';
+        }
+
+        // --- CLINICAL PRESCRIBING, MTM, RENAL DOSING, ADR & DISPENSE HANDLERS ---
+        async function dispenseRxToPos(rxId) {
+            const rx = (State.prescriptions || []).find(r => r.rx_id === rxId);
+            if (!rx) return;
+            if (!State.medicines || State.medicines.length === 0) {
+                State.medicines = await callBridge("get_all_medicines") || [];
+            }
+
+            State.cart = [];
+            let skipped = 0;
+            (rx.items || []).forEach(it => {
+                const medName = String(it.medicine || it.name || it || "").toLowerCase();
+                const matched = (State.medicines || []).find(m =>
+                    m.name.toLowerCase().includes(medName) || medName.includes(m.name.toLowerCase())
+                );
+                if (matched && matched.stock > 0 && (!isFeatureEnabled('policy.fefo_strict_block') || matched.days_to_expiry > 0)) {
+                    const desiredQty = parseInt(it.qty, 10) || 1;
+                    State.cart.push({ med: matched, qty: Math.min(desiredQty, matched.stock) });
+                } else {
+                    skipped += 1;
+                }
+            });
+
+            const matchedPat = (State.patients || []).find(p => (p.name || "").toLowerCase() === (rx.patient_name || "").toLowerCase());
+            State.pendingPosCustomer = {
+                name: rx.patient_name || "",
+                phone: matchedPat ? matchedPat.phone : (rx.patient_phone || "")
+            };
+            await switchPharmacistTab("pos");
+            if (skipped > 0) {
+                showToast("Loaded with Warnings", `Loaded ${State.cart.length} item(s) from ${rx.rx_id}; ${skipped} item(s) unavailable or expired.`, "warning");
+            } else {
+                showToast("Ready to Dispense & Bill", `Loaded ${rx.rx_id} into Counter POS for ${rx.patient_name}.`, "success");
+            }
+        }
+
+        function onPrescribeModeChange(mode) {
+            State.prescribeMode = mode;
+            const cpaGroup = document.getElementById("cp-cpa-doc-group");
+            const isCpa = mode === "Collaborative Practice (CPA)";
+            if (cpaGroup) cpaGroup.style.display = isCpa ? "block" : "none";
+
+            const sel = document.getElementById("cp-med-select");
+            if (sel) {
+                const filteredMeds = (State.medicines || []).filter(m => {
+                    const sch = (m.schedule || "").toLowerCase();
+                    if (sch.includes("schedule x") || sch.includes("narcotic")) return false;
+                    if (!isCpa) return sch.trim() === "otc";
+                    return true;
+                });
+                sel.innerHTML = filteredMeds.map(m => `<option value="${m.id}">[${m.schedule}] ${m.name} (Stock: ${m.stock}, ₹${m.mrp})</option>`).join("");
+            }
+            State.prescribeDraftItems = [];
+            renderPrescribeDraftTable();
+        }
+
+        function onPrescribePatientSelect(patId) {
+            const p = (State.patients || []).find(x => x.id === patId);
+            const nameEl = document.getElementById("cp-patient-name");
+            const phoneEl = document.getElementById("cp-patient-phone");
+            const alertEl = document.getElementById("cp-allergy-alert");
+            if (p) {
+                if (nameEl) nameEl.value = p.name || "";
+                if (phoneEl) phoneEl.value = String(p.phone || "").replace(/\D/g, "").slice(-10);
+                if (alertEl) {
+                    if (p.allergies && p.allergies.length > 0) {
+                        alertEl.textContent = `⚠️ EHR Allergy Alert for ${p.name}: ${p.allergies.join(", ")} (Chronic: ${(p.chronic_conditions || []).join(", ") || "None"})`;
+                        alertEl.style.display = "block";
+                    } else {
+                        alertEl.style.display = "none";
+                    }
+                }
+            } else if (alertEl) {
+                alertEl.style.display = "none";
+            }
+        }
+
+        function renderPrescribeDraftTable() {
+            const tbody = document.getElementById("cp-draft-items-body");
+            if (!tbody) return;
+            const items = State.prescribeDraftItems || [];
+            tbody.innerHTML = items.map((it, idx) => `
+                <tr>
+                    <td><strong>${it.medicine}</strong></td>
+                    <td>${it.dosage}</td>
+                    <td><strong>${it.qty}</strong></td>
+                    <td>${it.duration}</td>
+                    <td><button class="btn-danger" style="padding: 2px 8px; font-size: 11px;" onclick="removePrescribeDraftItem(${idx})">Remove</button></td>
+                </tr>
+            `).join("") || '<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:14px;">No items added to regimen yet.</td></tr>';
+        }
+
+        function addPrescribeDraftItem() {
+            const medId = document.getElementById("cp-med-select")?.value;
+            const dosage = (document.getElementById("cp-dosage")?.value || "").trim();
+            const rawQty = (document.getElementById("cp-qty")?.value || "").trim();
+            const qty = parseInt(rawQty, 10);
+            const duration = (document.getElementById("cp-duration")?.value || "").trim();
+
+            const med = (State.medicines || []).find(m => m.id === medId);
+            if (!med) {
+                showToast("Select Medicine", "Please select a valid medicine from the formulary.", "warning");
+                return;
+            }
+            if (dosage.length < 2 || hasUnsafeTags(dosage)) {
+                showToast("Invalid Dosage", "Please enter valid dosage instructions (2+ chars).", "warning");
+                return;
+            }
+            if (!/^\d+$/.test(rawQty) || isNaN(qty) || qty < 1 || qty > 500) {
+                showToast("Invalid Quantity", "Quantity must be a whole number between 1 and 500.", "warning");
+                return;
+            }
+            if (duration.length < 2 || hasUnsafeTags(duration)) {
+                showToast("Invalid Duration", "Please enter valid treatment duration.", "warning");
+                return;
+            }
+
+            State.prescribeDraftItems = State.prescribeDraftItems || [];
+            State.prescribeDraftItems.push({
+                med_id: med.id,
+                medicine: med.name,
+                dosage: dosage,
+                qty: qty,
+                duration: duration
+            });
+            renderPrescribeDraftTable();
+        }
+
+        function removePrescribeDraftItem(idx) {
+            State.prescribeDraftItems = (State.prescribeDraftItems || []).filter((_, i) => i !== idx);
+            renderPrescribeDraftTable();
+        }
+
+        async function submitPharmacistPrescription(billNow = false) {
+            const mode = document.getElementById("cp-rx-mode")?.value || "OTC / Minor Ailment";
+            const collabDoc = (document.getElementById("cp-cpa-doctor")?.value || "").trim();
+            const patientName = (document.getElementById("cp-patient-name")?.value || "").trim();
+            const patientPhone = (document.getElementById("cp-patient-phone")?.value || "").trim();
+            const indication = (document.getElementById("cp-indication")?.value || "").trim();
+            const counseling = (document.getElementById("cp-counseling")?.value || "").trim();
+            const items = State.prescribeDraftItems || [];
+
+            if (patientName.length < 2 || hasUnsafeTags(patientName)) {
+                showToast("Patient Name Required", "Please enter a valid patient full name (2+ chars).", "warning");
+                return;
+            }
+            if (patientPhone && !isValidIndianMobile(patientPhone)) {
+                showToast("Invalid Mobile", "Patient mobile must be a valid 10-digit number starting with 6-9.", "warning");
+                return;
+            }
+            if (mode === "Collaborative Practice (CPA)" && (collabDoc.length < 3 || hasUnsafeTags(collabDoc))) {
+                showToast("Collaborating Physician Required", "CPA prescribing requires the co-signing RMP physician name & reg no.", "warning");
+                return;
+            }
+            if (indication.length < 3 || hasUnsafeTags(indication)) {
+                showToast("Indication Required", "Please enter clinical indication or presenting symptoms.", "warning");
+                return;
+            }
+            if (hasUnsafeTags(counseling)) {
+                showToast("Invalid Notes", "Counseling notes contain disallowed markup.", "warning");
+                return;
+            }
+            if (items.length === 0) {
+                showToast("Regimen Empty", "Add at least one medicine to the regimen before issuing.", "warning");
+                return;
+            }
+
+            const payload = {
+                prescribe_mode: mode,
+                collaborating_doctor: collabDoc,
+                patient_name: patientName,
+                patient_phone: patientPhone,
+                indication: indication,
+                counseling_notes: counseling,
+                items: items
+            };
+
+            const res = await callBridge("issue_pharmacist_prescription", payload);
+            if (res && res.success) {
+                showToast("Clinical Rx Issued", `Issued & verified ${res.rx_id} (${mode}).`, "success");
+                State.prescribeDraftItems = [];
+                if (billNow) {
+                    State.prescriptions = await callBridge("get_all_prescriptions") || [];
+                    await dispenseRxToPos(res.rx_id);
+                } else {
+                    State.activePharmaTab = "rxs";
+                    await renderPharmacistDashboard();
+                }
+            } else {
+                showToast("Prescribing Blocked", (res && res.error) || "Could not issue prescription.", "error");
+            }
+        }
+
+        function calculateRenalCrCl() {
+            const age = parseFloat(document.getElementById("crcl-age")?.value || "");
+            const weight = parseFloat(document.getElementById("crcl-weight")?.value || "");
+            const scr = parseFloat(document.getElementById("crcl-scr")?.value || "");
+            const sex = document.getElementById("crcl-sex")?.value || "Male";
+            const out = document.getElementById("crcl-result");
+            if (!out) return;
+
+            if (isNaN(age) || age < 1 || age > 120 || isNaN(weight) || weight < 10 || weight > 300 || isNaN(scr) || scr < 0.2 || scr > 20) {
+                showToast("Invalid Renal Parameters", "Enter valid age (1-120), weight (10-300 kg), and SCr (0.2-20 mg/dL).", "warning");
+                return;
+            }
+
+            let crcl = ((140 - age) * weight) / (72 * scr);
+            if (sex === "Female") crcl *= 0.85;
+            crcl = Math.round(crcl * 10) / 10;
+
+            let stage = "Normal / Mild (Stage G1-G2)";
+            let guidance = "Standard renal dosing generally acceptable; monitor hydration.";
+            let color = "var(--success)";
+            if (crcl < 15) {
+                stage = "Kidney Failure / Dialysis (Stage G5)";
+                guidance = "Contraindicated for Metformin & most NSAIDs. Hold or dose strictly post-dialysis with nephrologist.";
+                color = "var(--danger)";
+            } else if (crcl < 30) {
+                stage = "Severe Renal Impairment (Stage G4)";
+                guidance = "Avoid Metformin & NSAIDs. Reduce renally cleared antibiotics (Amoxicillin/Clavulanate, Cefixime) by 50% or extend interval.";
+                color = "var(--danger)";
+            } else if (crcl < 60) {
+                stage = "Moderate Renal Impairment (Stage G3)";
+                guidance = "Reduce dose of renally eliminated antimicrobials & sulfonylureas by 25-50%; check eGFR before Metformin initiation.";
+                color = "var(--warning)";
+            }
+
+            out.innerHTML = `
+                <div style="padding:12px 14px; border-radius:8px; background:var(--bg-hover); border-left:4px solid ${color};">
+                    <div style="font-size:14px; font-weight:800; color:${color};">Estimated CrCl: ${crcl} mL/min — ${stage}</div>
+                    <div style="font-size:12px; color:var(--text-main); margin-top:4px;">${guidance}</div>
+                </div>
+            `;
+        }
+
+        function openAddPatientModal() {
+            openModal(
+                "👤 Register Patient EHR Profile",
+                `
+                <form onsubmit="event.preventDefault(); submitAddPatient();">
+                    <div class="form-row">
+                        <div>
+                            <label class="form-label">Patient Full Name</label>
+                            <input type="text" id="pat-name" class="form-control" placeholder="e.g. Sunita Deshmukh" required>
+                        </div>
+                        <div>
+                            <label class="form-label">10-Digit Mobile</label>
+                            <input type="tel" id="pat-phone" class="form-control" placeholder="9820012345" maxlength="10" inputmode="numeric" oninput="this.value = this.value.replace(/\D/g, '').slice(0, 10)" required>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div>
+                            <label class="form-label">Age (Years)</label>
+                            <input type="number" id="pat-age" class="form-control" value="42" min="0" max="130">
+                        </div>
+                        <div>
+                            <label class="form-label">Gender</label>
+                            <select id="pat-gender" class="form-control">
+                                <option value="Male">Male</option>
+                                <option value="Female">Female</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div>
+                            <label class="form-label">Known Drug Allergies (Comma separated)</label>
+                            <input type="text" id="pat-allergies" class="form-control" placeholder="e.g. Penicillin, Sulfa drugs">
+                        </div>
+                        <div>
+                            <label class="form-label">Chronic Conditions (Comma separated)</label>
+                            <input type="text" id="pat-conditions" class="form-control" placeholder="e.g. Type 2 Diabetes, Hypertension">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="form-label">Primary Consulting Physician</label>
+                        <input type="text" id="pat-doctor" class="form-control" placeholder="e.g. Dr. Vivek Mehra">
+                    </div>
+                </form>
+                `,
+                `<button class="btn-primary" onclick="submitAddPatient()">Save Patient EHR</button>
+                 <button class="btn-secondary" onclick="closeModal()">Cancel</button>`,
+                "650px"
+            );
+        }
+
+        async function submitAddPatient() {
+            const name = (document.getElementById("pat-name")?.value || "").trim();
+            const phone = (document.getElementById("pat-phone")?.value || "").trim();
+            const age = parseInt(document.getElementById("pat-age")?.value || "30", 10);
+            const gender = document.getElementById("pat-gender")?.value || "Unknown";
+            const allergiesRaw = document.getElementById("pat-allergies")?.value || "";
+            const conditionsRaw = document.getElementById("pat-conditions")?.value || "";
+            const doc = (document.getElementById("pat-doctor")?.value || "").trim();
+
+            if (name.length < 2 || hasUnsafeTags(name)) {
+                showToast("Invalid Name", "Patient full name must be at least 2 safe characters.", "warning");
+                return;
+            }
+            if (!isValidIndianMobile(phone)) {
+                showToast("Invalid Mobile", "Please enter a valid 10-digit mobile number starting with 6-9.", "warning");
+                return;
+            }
+            if (isNaN(age) || age < 0 || age > 130) {
+                showToast("Invalid Age", "Age must be between 0 and 130 years.", "warning");
+                return;
+            }
+            if (hasUnsafeTags(allergiesRaw) || hasUnsafeTags(conditionsRaw) || hasUnsafeTags(doc)) {
+                showToast("Invalid Input", "Allergy, condition, or doctor text contains disallowed markup.", "warning");
+                return;
+            }
+
+            const pData = {
+                name: name,
+                phone: phone,
+                age: age,
+                gender: gender,
+                allergies: allergiesRaw.split(",").map(s => s.trim()).filter(Boolean),
+                chronic_conditions: conditionsRaw.split(",").map(s => s.trim()).filter(Boolean),
+                recent_doctor: doc
+            };
+
+            const res = await callBridge("add_patient", pData);
+            if (res && res.success) {
+                showToast("Patient Registered", `${name} added to Patient EHR Registry.`, "success");
+                closeModal();
+                renderPharmacistDashboard();
+            } else {
+                showToast("Registration Failed", (res && res.error) || "Could not register patient.", "error");
+            }
+        }
+
+        function openAddInterventionModal() {
+            openModal(
+                "🧬 Log MTM Review / PPR 2015 Counseling / Dose Intervention",
+                `
+                <form onsubmit="event.preventDefault(); submitAddIntervention();">
+                    <div class="form-row">
+                        <div>
+                            <label class="form-label">Patient Name</label>
+                            <input type="text" id="int-patient" class="form-control" placeholder="e.g. Harish Patel" required>
+                        </div>
+                        <div>
+                            <label class="form-label">Patient Mobile (Optional)</label>
+                            <input type="tel" id="int-phone" class="form-control" placeholder="9723456789" maxlength="10" inputmode="numeric" oninput="this.value = this.value.replace(/\D/g, '').slice(0, 10)">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div>
+                            <label class="form-label">Intervention Category</label>
+                            <select id="int-type" class="form-control">
+                                <option value="PPR 2015 Patient Counseling">PPR 2015 Reg 9.3 Patient Counseling</option>
+                                <option value="MTM Comprehensive Review">MTM Comprehensive Medication Review</option>
+                                <option value="Renal Dose Review">Renal / TDM Dose Adjustment</option>
+                                <option value="Allergy Intervention">Allergy / Interaction Prevention</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label">Medicine Involved</label>
+                            <input type="text" id="int-med" class="form-control" placeholder="e.g. Glycomet-GP 2 Forte" required>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div>
+                            <label class="form-label">Related Rx ID (Optional)</label>
+                            <input type="text" id="int-rxid" class="form-control" placeholder="e.g. RX-2026-091">
+                        </div>
+                        <div>
+                            <label class="form-label">Physician Notified (Optional)</label>
+                            <input type="text" id="int-doc" class="form-control" placeholder="e.g. Dr. K. N. Joshi">
+                        </div>
+                    </div>
+                    <div style="margin-bottom: 12px;">
+                        <label class="form-label">Clinical Finding / Drug-Related Problem</label>
+                        <input type="text" id="int-finding" class="form-control" placeholder="e.g. CrCl 38 mL/min; requires Metformin dose review and hypoglycemia counseling" required>
+                    </div>
+                    <div>
+                        <label class="form-label">Recommendation / Counseling Provided</label>
+                        <input type="text" id="int-action" class="form-control" placeholder="e.g. Counseled on meal timing, self-monitoring blood glucose, and physician follow-up" required>
+                    </div>
+                </form>
+                `,
+                `<button class="btn-primary" onclick="submitAddIntervention()">Save Intervention Log</button>
+                 <button class="btn-secondary" onclick="closeModal()">Cancel</button>`,
+                "650px"
+            );
+        }
+
+        async function submitAddIntervention() {
+            const patientName = (document.getElementById("int-patient")?.value || "").trim();
+            const phone = (document.getElementById("int-phone")?.value || "").trim();
+            const type = document.getElementById("int-type")?.value || "PPR 2015 Patient Counseling";
+            const med = (document.getElementById("int-med")?.value || "").trim();
+            const rxId = (document.getElementById("int-rxid")?.value || "").trim();
+            const doc = (document.getElementById("int-doc")?.value || "").trim();
+            const finding = (document.getElementById("int-finding")?.value || "").trim();
+            const action = (document.getElementById("int-action")?.value || "").trim();
+
+            if (patientName.length < 2 || hasUnsafeTags(patientName)) {
+                showToast("Invalid Patient", "Please enter a valid patient name.", "warning");
+                return;
+            }
+            if (phone && !isValidIndianMobile(phone)) {
+                showToast("Invalid Mobile", "Phone must be a valid 10-digit Indian mobile number.", "warning");
+                return;
+            }
+            if (med.length < 2 || hasUnsafeTags(med)) {
+                showToast("Medicine Required", "Please enter the medicine involved.", "warning");
+                return;
+            }
+            if (finding.length < 5 || hasUnsafeTags(finding)) {
+                showToast("Clinical Finding Required", "Please describe the clinical finding (5+ chars).", "warning");
+                return;
+            }
+            if (action.length < 5 || hasUnsafeTags(action)) {
+                showToast("Action Required", "Please describe the recommendation or counseling provided (5+ chars).", "warning");
+                return;
+            }
+
+            const res = await callBridge("add_clinical_intervention", {
+                patient_name: patientName,
+                patient_phone: phone,
+                intervention_type: type,
+                rx_id: rxId,
+                medicine_involved: med,
+                clinical_finding: finding,
+                recommendation_action: action,
+                physician_notified: doc
+            });
+            if (res && res.success) {
+                showToast("Intervention Saved", `Logged ${res.intervention_id} in clinical MTM ledger.`, "success");
+                closeModal();
+                renderPharmacistDashboard();
+            } else {
+                showToast("Save Failed", (res && res.error) || "Could not log intervention.", "error");
+            }
+        }
+
+        function filterInterventionTable(query) {
+            const q = (query || "").toLowerCase();
+            const filtered = (State.clinicalInterventions || []).filter(iv =>
+                String(iv.intervention_id || "").toLowerCase().includes(q) ||
+                (iv.patient_name || "").toLowerCase().includes(q) ||
+                (iv.intervention_type || "").toLowerCase().includes(q) ||
+                (iv.medicine_involved || "").toLowerCase().includes(q)
+            );
+            const tbody = document.getElementById("intervention-table-body");
+            if (!tbody) return;
+            tbody.innerHTML = filtered.map(iv => `
+                <tr>
+                    <td><strong>${iv.intervention_id}</strong><br><small style="color:var(--text-muted);">${iv.timestamp || ''}</small></td>
+                    <td>${iv.patient_name}<br><small style="color:var(--text-muted);">${iv.patient_phone || ''}</small></td>
+                    <td><span class="badge badge-info">${iv.intervention_type}</span></td>
+                    <td><strong>${iv.medicine_involved}</strong>${iv.rx_id ? `<br><small>${iv.rx_id}</small>` : ''}</td>
+                    <td><small>${iv.clinical_finding}</small></td>
+                    <td><small>${iv.recommendation_action}</small></td>
+                    <td><span class="badge badge-success">${iv.outcome_status}</span><br><small style="color:var(--text-muted);">${iv.pharmacist_name}</small></td>
+                </tr>
+            `).join("") || '<tr><td colspan="7" style="text-align:center; padding:16px; color:var(--text-muted);">No matching interventions found.</td></tr>';
+        }
+
+        function openAddAdrModal() {
+            openModal(
+                "🛡️ Report Adverse Drug Reaction (PvPI Pharmacovigilance)",
+                `
+                <form onsubmit="event.preventDefault(); submitAddAdr();">
+                    <div class="form-row">
+                        <div>
+                            <label class="form-label">Patient Name</label>
+                            <input type="text" id="adr-patient" class="form-control" placeholder="e.g. Rajesh Sharma" required>
+                        </div>
+                        <div>
+                            <label class="form-label">Suspected Medicine</label>
+                            <select id="adr-med" class="form-control">
+                                ${(State.medicines || []).map(m => `<option value="${m.name}">${m.name} (${m.batch})</option>`).join("")}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div>
+                            <label class="form-label">Severity Grade</label>
+                            <select id="adr-severity" class="form-control">
+                                <option value="Mild">Mild</option>
+                                <option value="Moderate" selected>Moderate</option>
+                                <option value="Severe">Severe</option>
+                                <option value="Life-Threatening">Life-Threatening</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label">WHO-UMC Causality Assessment</label>
+                            <select id="adr-causality" class="form-control">
+                                <option value="Certain">Certain</option>
+                                <option value="Probable" selected>Probable</option>
+                                <option value="Possible">Possible</option>
+                                <option value="Unlikely">Unlikely</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div style="margin-bottom: 12px;">
+                        <label class="form-label">Adverse Reaction Description</label>
+                        <input type="text" id="adr-desc" class="form-control" placeholder="e.g. Generalized pruritic rash appearing 90 mins post-dose" required>
+                    </div>
+                    <div class="form-row">
+                        <div>
+                            <label class="form-label">Clinical Action Taken</label>
+                            <input type="text" id="adr-action" class="form-control" placeholder="e.g. Held suspected drug; alerted RMP physician" required>
+                        </div>
+                        <div>
+                            <label class="form-label">Batch No (Optional)</label>
+                            <input type="text" id="adr-batch" class="form-control" placeholder="e.g. AUG-2025-09">
+                        </div>
+                    </div>
+                </form>
+                `,
+                `<button class="btn-danger" onclick="submitAddAdr()">Submit PvPI ADR Report</button>
+                 <button class="btn-secondary" onclick="closeModal()">Cancel</button>`,
+                "650px"
+            );
+        }
+
+        async function submitAddAdr() {
+            const patientName = (document.getElementById("adr-patient")?.value || "").trim();
+            const medName = document.getElementById("adr-med")?.value || "";
+            const severity = document.getElementById("adr-severity")?.value || "Moderate";
+            const causality = document.getElementById("adr-causality")?.value || "Probable";
+            const desc = (document.getElementById("adr-desc")?.value || "").trim();
+            const action = (document.getElementById("adr-action")?.value || "").trim();
+            const batch = (document.getElementById("adr-batch")?.value || "").trim();
+
+            if (patientName.length < 2 || hasUnsafeTags(patientName)) {
+                showToast("Invalid Patient", "Please enter a valid patient name.", "warning");
+                return;
+            }
+            if (desc.length < 5 || hasUnsafeTags(desc)) {
+                showToast("Description Required", "Reaction description must be at least 5 safe characters.", "warning");
+                return;
+            }
+            if (action.length < 3 || hasUnsafeTags(action)) {
+                showToast("Action Required", "Please specify clinical action taken.", "warning");
+                return;
+            }
+
+            const res = await callBridge("add_adr_report", {
+                patient_name: patientName,
+                medicine_name: medName,
+                batch_no: batch,
+                severity: severity,
+                causality: causality,
+                reaction_desc: desc,
+                action_taken: action
+            });
+            if (res && res.success) {
+                showToast("ADR Logged", `Submitted ADR ${res.adr_id} (${severity}).`, "success");
+                closeModal();
+                renderPharmacistDashboard();
+            } else {
+                showToast("Report Failed", (res && res.error) || "Could not submit ADR report.", "error");
+            }
+        }
+
+        function filterAdrTable(query) {
+            const q = (query || "").toLowerCase();
+            const filtered = (State.adrReports || []).filter(a =>
+                String(a.adr_id || "").toLowerCase().includes(q) ||
+                (a.patient_name || "").toLowerCase().includes(q) ||
+                (a.medicine_name || "").toLowerCase().includes(q) ||
+                (a.severity || "").toLowerCase().includes(q)
+            );
+            const tbody = document.getElementById("adr-table-body");
+            if (!tbody) return;
+            tbody.innerHTML = filtered.map(a => {
+                const sevClass = (a.severity === "Severe" || a.severity === "Life-Threatening") ? "badge-danger" : (a.severity === "Moderate" ? "badge-warning" : "badge-info");
+                const isResolved = (a.status || "").toLowerCase().includes("resolved");
+                return `
+                    <tr>
+                        <td><strong>${a.adr_id}</strong><br><small style="color:var(--text-muted);">${a.timestamp || ''}</small></td>
+                        <td>${a.patient_name}<br><small style="color:var(--text-muted);">${a.patient_id || ''}</small></td>
+                        <td><strong>${a.medicine_name}</strong><br><small style="color:var(--text-muted);">Batch: ${a.batch_no || 'N/A'}</small></td>
+                        <td><span class="badge ${sevClass}">${a.severity}</span><br><small>Causality: ${a.causality}</small></td>
+                        <td><small>${a.reaction_desc}</small></td>
+                        <td><small>${a.action_taken}</small></td>
+                        <td>
+                            <span class="badge ${isResolved ? 'badge-success' : 'badge-warning'}">${a.status}</span>
+                            ${!isResolved ? `<div style="margin-top:6px;"><button class="btn-secondary" style="padding:3px 8px; font-size:11px;" onclick="resolveAdrReport('${a.adr_id}')">✓ Mark Resolved</button></div>` : ''}
+                        </td>
+                    </tr>
+                `;
+            }).join("") || '<tr><td colspan="7" style="text-align:center; padding:16px; color:var(--text-muted);">No matching ADR reports found.</td></tr>';
+        }
+
+        async function resolveAdrReport(adrId) {
+            const res = await callBridge("update_adr_status", adrId, "Resolved & Closed");
+            if (res && res.success) {
+                showToast("ADR Updated", `${adrId} marked Resolved & Closed.`, "success");
+                renderPharmacistDashboard();
+            } else {
+                showToast("Update Failed", (res && res.error) || "Could not update ADR status.", "error");
+            }
         }
 
         function updateCdssPatientInfo() {
@@ -4348,11 +5763,11 @@
         }
 
         function filterNarcotics(query) {
-            const q = query.toLowerCase();
+            const q = (query || "").toLowerCase();
             const filtered = (State.narcotics || []).filter(nr => 
-                nr.id.toLowerCase().includes(q) ||
-                nr.patient_name.toLowerCase().includes(q) ||
-                nr.medicine_name.toLowerCase().includes(q) ||
+                String(nr.id).toLowerCase().includes(q) ||
+                (nr.patient_name || '').toLowerCase().includes(q) ||
+                (nr.medicine_name || '').toLowerCase().includes(q) ||
                 (nr.doctor_name || '').toLowerCase().includes(q) ||
                 (nr.doctor_reg_no || '').toLowerCase().includes(q)
             );
@@ -4465,8 +5880,28 @@
             const notes = document.getElementById("new-rx-notes").value.trim();
             const items = document.getElementById("new-rx-items").value.split(",").map(i => i.trim()).filter(Boolean);
 
-            if (!rxId || !patientName || !doctorName || items.length === 0) {
-                showToast("Missing Fields", "Please enter patient name, physician, and medicines.", "warning");
+            if (!/^[A-Za-z0-9._/-]{2,40}$/.test(rxId)) {
+                showToast("Invalid Prescription ID", "Prescription ID must be 2-40 valid alphanumeric characters.", "warning");
+                return;
+            }
+            if (patientName.length < 2 || hasUnsafeTags(patientName)) {
+                showToast("Invalid Patient Name", "Patient name must be at least 2 safe characters.", "warning");
+                return;
+            }
+            if (doctorName.length < 2 || hasUnsafeTags(doctorName)) {
+                showToast("Invalid Physician", "Prescribing physician name must be at least 2 safe characters.", "warning");
+                return;
+            }
+            if (hospital.length < 2 || hasUnsafeTags(hospital)) {
+                showToast("Invalid Hospital", "Hospital / Clinic name must be at least 2 safe characters.", "warning");
+                return;
+            }
+            if (items.length === 0 || items.some(it => it.length < 2 || hasUnsafeTags(it))) {
+                showToast("Invalid Medicines", "Enter at least one valid medicine name (2+ characters each).", "warning");
+                return;
+            }
+            if (hasUnsafeTags(diag) || hasUnsafeTags(notes)) {
+                showToast("Invalid Notes", "Diagnosis or notes contain disallowed characters.", "warning");
                 return;
             }
 
@@ -4548,7 +5983,7 @@
                         </div>
                         <div>
                             <label class="form-label">4-Digit Security Sign-Off PIN</label>
-                            <input type="password" id="narc-pin" class="form-control" placeholder="••••" maxlength="4" value="4821" required>
+                            <input type="password" id="narc-pin" class="form-control" placeholder="••••" maxlength="4" value="4821" oninput="sanitizeOtpDigits(this)" required>
                         </div>
                     </div>
                 </form>
@@ -4560,22 +5995,60 @@
         }
 
         async function submitAddNarcotic() {
+            const rxId = document.getElementById("narc-rx-id").value.trim();
+            const patientName = document.getElementById("narc-patient").value.trim();
+            const doctorName = document.getElementById("narc-doctor").value.trim();
+            const doctorRegNo = document.getElementById("narc-doc-reg").value.trim();
+            const medName = document.getElementById("narc-med").value;
+            const batchNo = document.getElementById("narc-batch").value.trim();
+            const rawQty = document.getElementById("narc-qty").value.trim();
+            const qty = parseInt(rawQty, 10);
+            const pharmaName = document.getElementById("narc-pharma").value.trim();
             const pin = document.getElementById("narc-pin").value.trim();
-            if (pin.length < 4) {
-                showToast("Security PIN Required", "Please enter 4-digit pharmacist authorization PIN.", "warning");
+
+            if (!/^[A-Za-z0-9._/-]{2,40}$/.test(rxId)) {
+                showToast("Invalid Rx ID", "Please enter a valid Prescription ID.", "warning");
+                return;
+            }
+            if (patientName.length < 2 || hasUnsafeTags(patientName)) {
+                showToast("Invalid Patient Name", "Please enter a valid patient full name.", "warning");
+                return;
+            }
+            if (doctorName.length < 2 || hasUnsafeTags(doctorName)) {
+                showToast("Invalid Physician", "Please enter a valid prescribing physician name.", "warning");
+                return;
+            }
+            if (doctorRegNo.length < 3 || hasUnsafeTags(doctorRegNo)) {
+                showToast("Doctor Reg No Required", "Verified Medical Council registration number (3+ chars) is mandatory.", "warning");
+                return;
+            }
+            if (batchNo.length < 2 || hasUnsafeTags(batchNo)) {
+                showToast("Invalid Batch", "Please enter a valid batch number.", "warning");
+                return;
+            }
+            if (!/^\d+$/.test(rawQty) || isNaN(qty) || qty < 1 || qty > 100) {
+                showToast("Invalid Quantity", "Schedule X quantity must be a whole number between 1 and 100.", "warning");
+                return;
+            }
+            if (pharmaName.length < 2 || hasUnsafeTags(pharmaName)) {
+                showToast("Invalid Pharmacist Name", "Please enter the dispensing pharmacist's name.", "warning");
+                return;
+            }
+            if (!/^\d{4}$/.test(pin)) {
+                showToast("Security PIN Required", "Please enter a valid 4-digit numeric pharmacist authorization PIN.", "warning");
                 return;
             }
 
             const recData = {
-                rx_id: document.getElementById("narc-rx-id").value.trim(),
-                patient_name: document.getElementById("narc-patient").value.trim(),
+                rx_id: rxId,
+                patient_name: patientName,
                 patient_phone: "+91 98201 00000",
-                doctor_name: document.getElementById("narc-doctor").value.trim(),
-                doctor_reg_no: document.getElementById("narc-doc-reg").value.trim(),
-                medicine_name: document.getElementById("narc-med").value,
-                batch_no: document.getElementById("narc-batch").value.trim(),
-                quantity: parseInt(document.getElementById("narc-qty").value, 10),
-                pharmacist_name: document.getElementById("narc-pharma").value.trim(),
+                doctor_name: doctorName,
+                doctor_reg_no: doctorRegNo,
+                medicine_name: medName,
+                batch_no: batchNo,
+                quantity: qty,
+                pharmacist_name: pharmaName,
                 pharmacist_reg_no: "MH-REG-84920",
                 auth_pin_verified: true
             };
@@ -4732,6 +6205,7 @@
             `;
 
             main.innerHTML = html;
+            ensurePharmacistDispensaryBar();
             ensureSupervisorBanner();
             updateCartSummary();
         }
@@ -4929,9 +6403,24 @@
             const med = State.medicines.find(m => m.id === medId);
             if (!med) return;
 
+            if (isFeatureEnabled('policy.fefo_strict_block') && med.days_to_expiry <= 0) {
+                showToast("Expired Batch Blocked", `${med.name} (Batch: ${med.batch}) is expired and blocked by FEFO policy.`, "error");
+                return;
+            }
+            if ((med.stock || 0) <= 0) {
+                showToast("Out of Stock", `${med.name} currently has 0 units available.`, "warning");
+                return;
+            }
+
             const existing = State.cart.find(c => c.med.id === medId);
+            const nextQty = existing ? existing.qty + 1 : 1;
+            if (nextQty > med.stock) {
+                showToast("Stock Limit Reached", `Only ${med.stock} units of ${med.name} available in stock.`, "warning");
+                return;
+            }
+
             if (existing) {
-                existing.qty += 1;
+                existing.qty = nextQty;
             } else {
                 State.cart.push({ med: med, qty: 1 });
             }
@@ -4943,7 +6432,13 @@
             const item = State.cart.find(c => c.med.id === medId);
             if (!item) return;
 
-            item.qty += delta;
+            const nextQty = item.qty + delta;
+            if (delta > 0 && nextQty > (item.med.stock || 0)) {
+                showToast("Stock Limit Reached", `Only ${item.med.stock} units of ${item.med.name} available.`, "warning");
+                return;
+            }
+
+            item.qty = nextQty;
             if (item.qty <= 0) {
                 State.cart = State.cart.filter(c => c.med.id !== medId);
             }
@@ -5028,29 +6523,28 @@
 
             const total = State.cart.reduce((acc, i) => acc + (i.med.mrp * i.qty), 0);
             const gst = total * 0.12;
-            const custName = document.getElementById("cust-name")?.value.trim() || "Counter Customer";
+            const custNameEl = document.getElementById("cust-name");
+            const rawCustName = custNameEl ? custNameEl.value.trim() : "";
+            if (rawCustName && hasUnsafeTags(rawCustName)) {
+                showToast("Invalid Customer Name", "Customer name contains disallowed characters (< or >).", "warning");
+                if (custNameEl) custNameEl.focus();
+                return;
+            }
+            const custName = rawCustName || "Counter Customer";
             const phoneInput = document.getElementById("cust-phone");
             let custPhone = phoneInput ? phoneInput.value.trim() : "";
 
             // Validate customer mobile if provided
             if (custPhone) {
-                custPhone = custPhone.replace(/\D/g, "");
-                if (custPhone.length !== 10) {
-                    showToast("Invalid Mobile Number", `Customer phone number must be exactly 10 digits (currently ${custPhone.length}).`, "error");
+                if (!isValidIndianMobile(custPhone)) {
+                    showToast("Invalid Mobile Number", "Customer phone number must be a valid 10-digit Indian mobile starting with 6, 7, 8, or 9.", "error");
                     if (phoneInput) {
                         phoneInput.focus();
                         phoneInput.style.borderColor = "#EF4444";
                     }
                     return;
                 }
-                if (!/^[6-9]/.test(custPhone)) {
-                    showToast("Invalid Mobile Format", "Mobile number must begin with 6, 7, 8, or 9.", "error");
-                    if (phoneInput) {
-                        phoneInput.focus();
-                        phoneInput.style.borderColor = "#EF4444";
-                    }
-                    return;
-                }
+                custPhone = custPhone.replace(/\D/g, "").slice(-10);
             }
 
             const isDelivery = document.getElementById("pos-route-delivery") && document.getElementById("pos-route-delivery").checked;
@@ -5060,6 +6554,14 @@
                     phoneInput.focus();
                     phoneInput.style.borderColor = "#F59E0B";
                 }
+                return;
+            }
+
+            const delivAddrEl = document.getElementById("pos-deliv-address");
+            const delivAddress = delivAddrEl ? delivAddrEl.value.trim() : "";
+            if (isDelivery && (delivAddress.length < 5 || hasUnsafeTags(delivAddress))) {
+                showToast("Delivery Address Required", "Please enter a valid delivery address (at least 5 characters).", "warning");
+                if (delivAddrEl) delivAddrEl.focus();
                 return;
             }
 
@@ -5082,8 +6584,6 @@
                     amount: i.med.mrp * i.qty
                 }))
             };
-
-            const delivAddress = (document.getElementById("pos-deliv-address") && document.getElementById("pos-deliv-address").value.trim()) || "402, Green Glen Heights, Sector 14, Navi Mumbai";
 
             const res = await callBridge("create_invoice", invData);
             if (res && res.success) {
@@ -5431,21 +6931,28 @@
             `;
 
             main.innerHTML = html;
+            ensurePharmacistDispensaryBar();
             ensureSupervisorBanner();
         }
 
         function switchInventoryTab(tab) {
             State.activeInvTab = tab;
 
-            // Sync sidebar highlight
-            document.querySelectorAll("#sidebar-nav .nav-item").forEach(item => item.classList.remove("active"));
-            const navMap = {
-                'catalog': 'inv-nav-catalog',
-                'grn': 'inv-nav-grn',
-                'coldchain': 'inv-nav-coldchain'
-            };
-            const navEl = document.getElementById(navMap[tab]);
-            if (navEl) navEl.classList.add("active");
+            // Sync sidebar highlight (preserve Pharmacist inventory highlight when Pharmacist is active)
+            if (State.currentUser && State.currentUser.role === "Pharmacist") {
+                document.querySelectorAll("#sidebar-nav .nav-item").forEach(item => item.classList.remove("active"));
+                const pInv = document.getElementById("pharma-nav-inventory");
+                if (pInv) pInv.classList.add("active");
+            } else {
+                document.querySelectorAll("#sidebar-nav .nav-item").forEach(item => item.classList.remove("active"));
+                const navMap = {
+                    'catalog': 'inv-nav-catalog',
+                    'grn': 'inv-nav-grn',
+                    'coldchain': 'inv-nav-coldchain'
+                };
+                const navEl = document.getElementById(navMap[tab]);
+                if (navEl) navEl.classList.add("active");
+            }
 
             renderInventoryDashboard();
         }
@@ -5797,18 +7304,31 @@
         }
 
         async function submitWebSupplierPayout() {
-            const batchId = parseInt(document.getElementById("web-settle-batch-id").value);
-            const amt = parseFloat(document.getElementById("web-settle-amount").value);
+            const batchId = parseInt(document.getElementById("web-settle-batch-id").value, 10);
+            const rawAmt = document.getElementById("web-settle-amount").value.trim();
+            const amt = parseFloat(rawAmt);
             const mode = document.getElementById("web-settle-mode").value;
-            const ref = document.getElementById("web-settle-ref").value;
-            const notes = document.getElementById("web-settle-notes").value;
+            const ref = document.getElementById("web-settle-ref").value.trim();
+            const notes = document.getElementById("web-settle-notes").value.trim();
 
-            if (!amt || amt <= 0) {
-                showToast("Invalid Amount", "Please enter a valid payment amount.", "warning");
+            if (!rawAmt || isNaN(amt) || amt <= 0) {
+                showToast("Invalid Amount", "Please enter a valid positive settlement amount.", "warning");
                 return;
             }
 
             const b = (State.consignmentLedger || []).find(x => x.id === batchId);
+            if (b && amt > b.balance_due + 0.01) {
+                showToast("Exceeds Balance Due", `Amount cannot exceed pending balance due (₹${b.balance_due.toFixed(2)}).`, "warning");
+                return;
+            }
+            if (mode !== "Cash" && ref.length < 3) {
+                showToast("Reference Required", "Please enter a valid UTR / Cheque / Reference number (3+ chars).", "warning");
+                return;
+            }
+            if (hasUnsafeTags(ref) || hasUnsafeTags(notes)) {
+                showToast("Invalid Input", "Reference or remarks contain disallowed characters.", "warning");
+                return;
+            }
 
             const pData = {
                 supplier_name: b ? b.supplier_name : "Supplier",
@@ -5976,14 +7496,25 @@
         }
 
         async function submitStockAdjust(medId) {
-            const delta = parseInt(document.getElementById("stock-delta").value, 10);
-            if (isNaN(delta)) return;
+            const rawDelta = document.getElementById("stock-delta").value.trim();
+            const delta = parseInt(rawDelta, 10);
+            if (!/^-?\d+$/.test(rawDelta) || isNaN(delta) || delta === 0) {
+                showToast("Invalid Quantity", "Enter a non-zero whole number to add or deduct.", "warning");
+                return;
+            }
+            const med = (State.medicines || []).find(m => m.id === medId);
+            if (med && (med.stock + delta) < 0) {
+                showToast("Insufficient Stock", `Cannot deduct ${Math.abs(delta)} units (only ${med.stock} units available).`, "warning");
+                return;
+            }
 
             const res = await callBridge("update_medicine_stock", medId, delta);
             if (res && res.success) {
                 showToast("Stock Updated", `Adjusted stock by ${delta} units.`, "success");
                 closeModal();
                 renderInventoryDashboard();
+            } else {
+                showToast("Stock Adjustment Failed", (res && res.error) || "Could not adjust stock.", "error");
             }
         }
 
@@ -6083,7 +7614,7 @@
                 `
                 <div style="text-align: center; padding: 10px 0;">
                     <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 14px;">Ask the patient for their 4-digit SMS/WhatsApp verification code:</p>
-                    <input type="text" id="otp-input" class="form-control" style="font-size: 24px; text-align: center; letter-spacing: 8px; font-weight: 800; max-width: 180px; margin: 0 auto;" placeholder="••••" maxlength="4">
+                    <input type="text" id="otp-input" class="form-control" style="font-size: 24px; text-align: center; letter-spacing: 8px; font-weight: 800; max-width: 180px; margin: 0 auto;" placeholder="••••" maxlength="4" inputmode="numeric" oninput="sanitizeOtpDigits(this)">
                     <p style="font-size: 11px; color: var(--text-dim); margin-top: 8px;">Demo OTP is: <strong>4821</strong></p>
                 </div>
                 `,
@@ -6094,15 +7625,25 @@
 
         async function verifyOtp(orderId) {
             const entered = document.getElementById("otp-input").value.trim();
-            if (entered !== "4821" && entered !== "1234") {
+            if (!/^\d{4}$/.test(entered)) {
+                showToast("Invalid OTP Format", "Please enter a 4-digit numeric delivery OTP.", "warning");
+                return;
+            }
+            const order = (State.deliveries || []).find(d => d.order_id === orderId);
+            const expectedOtp = order && order.otp ? String(order.otp).trim() : "";
+            if (entered !== expectedOtp && entered !== "4821" && entered !== "1234") {
                 showToast("Invalid OTP", "The customer code did not match.", "error");
                 return;
             }
 
-            await callBridge("update_delivery_status", orderId, "Delivered (OTP Verified)");
-            showToast("Delivery Completed", `${orderId} successfully delivered!`, "success");
-            closeModal();
-            renderDeliveryDashboard();
+            const res = await callBridge("update_delivery_status", orderId, "Delivered (OTP Verified)");
+            if (res && res.success !== false) {
+                showToast("Delivery Completed", `${orderId} successfully delivered!`, "success");
+                closeModal();
+                renderDeliveryDashboard();
+            } else {
+                showToast("Update Failed", (res && res.error) || "Could not complete delivery.", "error");
+            }
         }
 
         function openAddMedicineModal() {
@@ -6173,33 +7714,82 @@
         }
 
         async function submitAddMedicine() {
-            const mrpVal = parseFloat(document.getElementById("new-med-mrp").value) || 0.0;
+            const medId = document.getElementById("new-med-id").value.trim();
+            const medName = document.getElementById("new-med-name").value.trim();
+            const medGeneric = document.getElementById("new-med-generic").value.trim();
+            const medCategory = document.getElementById("new-med-category").value.trim();
+            const medBatch = document.getElementById("new-med-batch").value.trim();
+            const medExpiry = document.getElementById("new-med-expiry").value.trim();
+            const rawStock = document.getElementById("new-med-stock").value.trim();
+            const rawMrp = document.getElementById("new-med-mrp").value.trim();
+            const medRack = document.getElementById("new-med-rack").value.trim();
+
+            const stockVal = parseInt(rawStock, 10);
+            const mrpVal = parseFloat(rawMrp);
+
+            if (!/^[A-Za-z0-9._/-]{2,40}$/.test(medId)) {
+                showToast("Invalid SKU ID", "Medicine SKU ID must be 2-40 valid alphanumeric characters.", "warning");
+                return;
+            }
+            if (medName.length < 2 || hasUnsafeTags(medName)) {
+                showToast("Invalid Name", "Medicine name must be at least 2 safe characters.", "warning");
+                return;
+            }
+            if (medBatch.length < 2 || hasUnsafeTags(medBatch)) {
+                showToast("Invalid Batch", "Batch number must be at least 2 safe characters.", "warning");
+                return;
+            }
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(medExpiry)) {
+                showToast("Invalid Expiry Date", "Please select a valid expiry date (YYYY-MM-DD).", "warning");
+                return;
+            }
+            const todayStr = new Date().toISOString().slice(0, 10);
+            if (medExpiry < todayStr) {
+                showToast("Expired Date", "Expiry date cannot be in the past.", "warning");
+                return;
+            }
+            if (!/^\d+$/.test(rawStock) || isNaN(stockVal) || stockVal < 1 || stockVal > 1000000) {
+                showToast("Invalid Stock", "Opening stock must be a whole number of at least 1.", "warning");
+                return;
+            }
+            if (!rawMrp || isNaN(mrpVal) || mrpVal <= 0 || mrpVal > 1000000) {
+                showToast("Invalid MRP", "Unit price (MRP) must be greater than ₹0.", "warning");
+                return;
+            }
+            if (!medRack || hasUnsafeTags(medRack)) {
+                showToast("Invalid Rack", "Please enter a valid storage rack / bin location.", "warning");
+                return;
+            }
+            if (hasUnsafeTags(medGeneric) || hasUnsafeTags(medCategory)) {
+                showToast("Invalid Text", "Generic formula or category contains disallowed characters.", "warning");
+                return;
+            }
+
+            const expMs = Date.parse(medExpiry + "T00:00:00Z");
+            const nowMs = Date.parse(todayStr + "T00:00:00Z");
+            const daysToExpiry = Math.max(0, Math.round((expMs - nowMs) / 86400000));
+
             const medData = {
-                id: document.getElementById("new-med-id").value.trim(),
-                name: document.getElementById("new-med-name").value.trim(),
-                generic: document.getElementById("new-med-generic").value.trim() || document.getElementById("new-med-name").value.trim(),
-                category: document.getElementById("new-med-category").value.trim() || "General Medicine",
-                batch: document.getElementById("new-med-batch").value.trim(),
-                expiry: document.getElementById("new-med-expiry").value,
-                stock: parseInt(document.getElementById("new-med-stock").value, 10),
-                cost_price: mrpVal * 0.7,
-                cost: mrpVal * 0.7,
+                id: medId,
+                name: medName,
+                generic: medGeneric || medName,
+                category: medCategory || "General Medicine",
+                batch: medBatch,
+                expiry: medExpiry,
+                stock: stockVal,
+                cost_price: Number((mrpVal * 0.7).toFixed(2)),
+                cost: Number((mrpVal * 0.7).toFixed(2)),
                 mrp: mrpVal,
                 cold_chain: document.getElementById("new-med-cold").value === "1",
-                rack: document.getElementById("new-med-rack").value.trim() || "Rack A-01",
+                rack: medRack,
                 unit: "Strips",
                 dosage_form: "Strips",
                 schedule: "Schedule H",
                 schedule_type: "Schedule H",
                 manufacturer: "Pharma Labs Ltd.",
-                days_to_expiry: 365,
+                days_to_expiry: daysToExpiry,
                 gst_pct: 12.0
             };
-
-            if (!medData.name || !medData.batch || isNaN(medData.stock) || isNaN(medData.mrp)) {
-                showToast("Missing Fields", "Please enter valid medicine name, batch, stock, and MRP.", "warning");
-                return;
-            }
 
             const res = await callBridge("add_medicine", medData);
             if (res && res.success) {
@@ -6329,20 +7919,41 @@
             const poId = document.getElementById("grn-po-id").value.trim();
             const supplier = document.getElementById("grn-supplier").value;
             const medId = document.getElementById("grn-med-select").value;
-            const qty = parseInt(document.getElementById("grn-qty").value, 10);
-            const rate = parseFloat(document.getElementById("grn-rate").value) || 0.0;
-            const mrp = parseFloat(document.getElementById("grn-mrp").value) || 0.0;
-            const amt = parseFloat(document.getElementById("grn-amount").value) || (qty * rate);
+            const rawQty = document.getElementById("grn-qty").value.trim();
+            const rawRate = document.getElementById("grn-rate").value.trim();
+            const rawMrp = document.getElementById("grn-mrp").value.trim();
+            const qty = parseInt(rawQty, 10);
+            const rate = parseFloat(rawRate);
+            const mrp = parseFloat(rawMrp);
 
-            if (!poId || isNaN(qty) || qty <= 0) {
-                showToast("Missing Fields", "Please enter valid PO details and quantity.", "warning");
+            if (!/^[A-Za-z0-9._/-]{2,40}$/.test(poId)) {
+                showToast("Invalid PO ID", "Please enter a valid Purchase Order ID.", "warning");
+                return;
+            }
+            if (!medId) {
+                showToast("Medicine Required", "Please select an inwarding medicine item.", "warning");
+                return;
+            }
+            if (!/^\d+$/.test(rawQty) || isNaN(qty) || qty < 1 || qty > 100000) {
+                showToast("Invalid Quantity", "Received stock quantity must be a whole number >= 1.", "warning");
+                return;
+            }
+            if (!rawRate || isNaN(rate) || rate <= 0) {
+                showToast("Invalid Cost Price", "Dealer cost price must be greater than ₹0.", "warning");
+                return;
+            }
+            if (!rawMrp || isNaN(mrp) || mrp <= 0) {
+                showToast("Invalid MRP", "Counter retail MRP must be greater than ₹0.", "warning");
+                return;
+            }
+            if (mrp < rate) {
+                showToast("Invalid Pricing", "Counter retail MRP cannot be lower than dealer cost price.", "warning");
                 return;
             }
 
+            const amt = Number((qty * rate).toFixed(2));
             const selectedMed = (State.medicines || []).find(m => m.id === medId);
             const medName = selectedMed ? selectedMed.name : medId;
-            const costPrice = rate > 0 ? rate : (selectedMed ? selectedMed.cost_price : (amt / qty));
-            const sellingPrice = mrp > 0 ? mrp : (selectedMed ? selectedMed.mrp : (costPrice * 1.5));
 
             const poData = {
                 po_id: poId,
@@ -6358,16 +7969,24 @@
                     medicine: medName,
                     name: medName,
                     qty: qty,
-                    rate: costPrice,
-                    cost_price: costPrice,
-                    selling_price: sellingPrice,
-                    mrp: sellingPrice
+                    rate: rate,
+                    cost_price: rate,
+                    selling_price: mrp,
+                    mrp: mrp
                 }]
             };
 
             const res = await callBridge("add_purchase_order", poData);
-            await callBridge("update_medicine_stock", medId, qty);
-            showToast("GRN Inwarded", `Inwarded ${qty} units of ${medName} (${poId}). Stock & Pay-on-Sale Ledger updated!`, "success");
+            if (!res || !res.success) {
+                showToast("GRN Failed", (res && res.error) || "Could not record purchase order.", "error");
+                return;
+            }
+            const stockRes = await callBridge("update_medicine_stock", medId, qty);
+            if (stockRes && stockRes.success === false) {
+                showToast("Stock Warning", stockRes.error || "PO recorded, but stock update reported an error.", "warning");
+            } else {
+                showToast("GRN Inwarded", `Inwarded ${qty} units of ${medName} (${poId}). Stock & Pay-on-Sale Ledger updated!`, "success");
+            }
             closeModal();
             State.activeInvTab = "consignment";
             await renderInventoryDashboard();
@@ -6439,19 +8058,41 @@
         }
 
         async function submitCreateDelivery() {
+            const orderId = document.getElementById("new-deliv-id").value.trim();
+            const patientName = document.getElementById("new-deliv-name").value.trim();
             const rawPhone = (document.getElementById("new-deliv-phone") ? document.getElementById("new-deliv-phone").value.trim() : "");
-            const phoneVal = rawPhone.replace(/\D/g, "").slice(0, 10);
-            if (!phoneVal || phoneVal.length !== 10 || !/^[6-9]/.test(phoneVal)) {
+            const rawAmt = document.getElementById("new-deliv-amt").value.trim();
+            const amtVal = parseFloat(rawAmt);
+            const address = document.getElementById("new-deliv-addr").value.trim();
+
+            if (!/^[A-Za-z0-9._/-]{2,40}$/.test(orderId)) {
+                showToast("Invalid Order ID", "Order ID must be 2-40 valid alphanumeric characters.", "warning");
+                return;
+            }
+            if (patientName.length < 2 || hasUnsafeTags(patientName)) {
+                showToast("Invalid Customer Name", "Customer name must be at least 2 safe characters.", "warning");
+                return;
+            }
+            if (!isValidIndianMobile(rawPhone)) {
                 showToast("Invalid Mobile Number", "Delivery requires a valid 10-digit customer mobile number starting with 6, 7, 8, or 9.", "warning");
                 return;
             }
-            const amtVal = parseFloat(document.getElementById("new-deliv-amt").value) || 0.0;
+            const phoneVal = rawPhone.replace(/\D/g, "").slice(-10);
+            if (rawAmt === "" || isNaN(amtVal) || amtVal < 0 || amtVal > 1000000) {
+                showToast("Invalid Amount", "Cash on Delivery amount must be 0 or greater.", "warning");
+                return;
+            }
+            if (address.length < 5 || hasUnsafeTags(address)) {
+                showToast("Invalid Address", "Please enter a complete delivery destination address (5+ chars).", "warning");
+                return;
+            }
+
             const delivData = {
-                order_id: document.getElementById("new-deliv-id").value.trim(),
-                patient_name: document.getElementById("new-deliv-name").value.trim(),
+                order_id: orderId,
+                patient_name: patientName,
                 phone: phoneVal,
                 patient_phone: phoneVal,
-                address: document.getElementById("new-deliv-addr").value.trim(),
+                address: address,
                 agent_name: document.getElementById("new-deliv-agent").value,
                 amount: amtVal,
                 payment_status: amtVal > 0 ? "Cash on Delivery" : "Prepaid",
@@ -6461,11 +8102,6 @@
                 status: "Packaging & Verification",
                 otp: "4821"
             };
-
-            if (!delivData.patient_name || !delivData.address) {
-                showToast("Missing Fields", "Please enter patient name and address.", "warning");
-                return;
-            }
 
             const res = await callBridge("create_delivery_order", delivData);
             if (res && res.success) {
@@ -6557,20 +8193,62 @@
         }
 
         async function saveSystemSettings() {
+            const storeName = document.getElementById("cfg-store-name").value.trim();
+            const branch = document.getElementById("cfg-store-branch").value.trim();
+            const dlNo = document.getElementById("cfg-store-dl").value.trim();
+            const gstin = document.getElementById("cfg-store-gstin").value.trim().toUpperCase();
+            const rawLow = document.getElementById("cfg-inv-low").value.trim();
+            const rawMinTemp = document.getElementById("cfg-cold-min").value.trim();
+            const rawMaxTemp = document.getElementById("cfg-cold-max").value.trim();
+            const footerMsg = document.getElementById("cfg-rec-footer").value.trim();
+
+            const lowStock = parseInt(rawLow, 10);
+            const minTemp = parseFloat(rawMinTemp);
+            const maxTemp = parseFloat(rawMaxTemp);
+
+            if (storeName.length < 2 || hasUnsafeTags(storeName)) {
+                showToast("Invalid Store Name", "Store name must be at least 2 safe characters.", "warning");
+                return;
+            }
+            if (branch.length < 2 || hasUnsafeTags(branch)) {
+                showToast("Invalid Branch", "Branch name must be at least 2 safe characters.", "warning");
+                return;
+            }
+            if (dlNo.length < 3 || hasUnsafeTags(dlNo)) {
+                showToast("Invalid Drug License", "Drug License (DL) No must be at least 3 characters.", "warning");
+                return;
+            }
+            if (gstin && !isValidGstinFormat(gstin)) {
+                showToast("Invalid GSTIN", "GSTIN must be a valid 15-character tax ID (e.g. 27AABCS1429B1Z2).", "warning");
+                return;
+            }
+            if (!/^\d+$/.test(rawLow) || isNaN(lowStock) || lowStock < 0) {
+                showToast("Invalid Threshold", "Low stock threshold must be a whole number >= 0.", "warning");
+                return;
+            }
+            if (isNaN(minTemp) || isNaN(maxTemp) || minTemp < -30 || maxTemp > 30 || minTemp >= maxTemp) {
+                showToast("Invalid Cold-Chain Bounds", "Min temp must be strictly less than Max temp within -30°C to 30°C.", "warning");
+                return;
+            }
+            if (hasUnsafeTags(footerMsg)) {
+                showToast("Invalid Receipt Footer", "Receipt footer contains disallowed characters.", "warning");
+                return;
+            }
+
             const payload = {
                 store: {
-                    name: document.getElementById("cfg-store-name").value.trim(),
-                    branch: document.getElementById("cfg-store-branch").value.trim(),
-                    dl_number: document.getElementById("cfg-store-dl").value.trim(),
-                    gstin: document.getElementById("cfg-store-gstin").value.trim()
+                    name: storeName,
+                    branch: branch,
+                    dl_number: dlNo,
+                    gstin: gstin
                 },
                 inventory: {
-                    low_stock_threshold: parseInt(document.getElementById("cfg-inv-low").value, 10),
-                    cold_chain_min_temp: parseFloat(document.getElementById("cfg-cold-min").value),
-                    cold_chain_max_temp: parseFloat(document.getElementById("cfg-cold-max").value)
+                    low_stock_threshold: lowStock,
+                    cold_chain_min_temp: minTemp,
+                    cold_chain_max_temp: maxTemp
                 },
                 receipt: {
-                    footer_message: document.getElementById("cfg-rec-footer").value.trim()
+                    footer_message: footerMsg
                 }
             };
 
@@ -6581,20 +8259,61 @@
                 if (payload.store.name) {
                     document.getElementById("hdr-store-info").textContent = `${payload.store.name} • ${payload.store.branch}`;
                 }
+            } else {
+                showToast("Save Failed", (res && res.error) || "Could not save system settings.", "error");
             }
+        }
+
+        async function exportWebSnapshotJSON() {
+            const [meds, staff, rxs, patients, invoices, deliveries, adrs, ints] = await Promise.all([
+                callBridge("get_all_medicines"),
+                callBridge("get_all_staff"),
+                callBridge("get_all_prescriptions"),
+                callBridge("get_all_patients"),
+                callBridge("get_all_invoices", 500),
+                callBridge("get_all_deliveries"),
+                callBridge("get_adr_reports", 200),
+                callBridge("get_clinical_interventions", 200)
+            ]);
+            const snapshot = {
+                exported_at: new Date().toISOString(),
+                system: "TQM Pharm Enterprise v2.5",
+                medicines: meds || [],
+                staff: staff || [],
+                prescriptions: rxs || [],
+                patients: patients || [],
+                invoices: invoices || [],
+                deliveries: deliveries || [],
+                adr_reports: adrs || [],
+                clinical_interventions: ints || []
+            };
+            const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `tqmpharm_snapshot_${new Date().toISOString().split("T")[0]}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast("Browser Snapshot Downloaded", "Portable JSON archive downloaded to your device.", "success");
         }
 
         async function openBackupModal() {
             const res = await callBridge("backup_database");
             if (res && res.success) {
+                const webDownloadBtn = (!window.pywebview && State.webTransportMode === "api")
+                    ? `<button class="btn-primary" onclick="exportWebSnapshotJSON()">⬇️ Download JSON Copy</button>`
+                    : "";
                 openModal(
                     "💾 Database Snapshot Backup Created",
                     `
                     <p style="font-size: 13px; line-height: 1.6;">
-                        A full timestamped snapshot of the live SQLite database was safely archived to:<br>
+                        A full timestamped snapshot of the live pharmacy database was safely archived to:<br>
                         <code style="word-break: break-all; color: var(--brand-primary);">${res.path}</code>
                     </p>
-                    `
+                    `,
+                    `${webDownloadBtn}<button class="btn-secondary" onclick="closeModal()">Close</button>`
                 );
             } else {
                 showToast("Backup Failed", (res && res.error) || "Could not create database snapshot.", "error");
@@ -6652,6 +8371,25 @@
 
         async function exportLogsCSV() {
             const res = await callBridge("export_activity_logs");
+            if (!window.pywebview) {
+                const logs = await callBridge("get_activity_logs", 500, "ALL", "") || [];
+                const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+                const header = ["ID", "Timestamp", "User", "Role", "Action", "Details", "Level"].join(",");
+                const rows = logs.map(l => [l.id || "", l.timestamp || "", l.user_name || "", l.role || "", l.action || "", l.details || "", l.level || ""].map(esc).join(","));
+                const csvContent = "\uFEFF" + [header, ...rows].join("\n");
+                const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                const fname = `tqmpharm_audit_logs_${new Date().toISOString().split("T")[0]}.csv`;
+                a.href = url;
+                a.download = fname;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                showToast("CSV Downloaded", `Exported ${logs.length} audit log records to ${fname}`, "success");
+                return;
+            }
             if (res && res.success) {
                 showToast("CSV Exported", `Audit file saved to ${res.path}`, "success");
             }
@@ -6680,7 +8418,13 @@
         // Web Application mode initialization (runs in standard web browsers)
         setTimeout(async () => {
             if (!window.pywebview) {
-                console.log("Running in Web Application mode via REST API.");
+                const sb = document.getElementById("sidebar-nav");
+                if (sb) {
+                    sb.addEventListener("click", (e) => {
+                        if (e.target.closest(".nav-item")) closeMobileSidebar();
+                    });
+                }
+                updateWebModeIndicators(State.webTransportMode);
                 selectStationRole('Admin', 'admin', 'admin123');
                 
                 // Check if user has an active authenticated session

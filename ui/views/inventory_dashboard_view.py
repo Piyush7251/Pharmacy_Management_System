@@ -24,11 +24,12 @@ from ui.components.toast import show_toast
 from ui.components.chart_canvas import ColdChainChartCanvas
 from core.db import (
     get_all_medicines, add_medicine, update_medicine_stock, delete_medicine,
-    get_all_suppliers, get_all_purchase_orders, add_purchase_order,
+    get_all_suppliers, add_supplier, get_all_purchase_orders, add_purchase_order,
     get_temperature_logs, add_temperature_log, get_connection,
     get_supplier_consignment_ledger, get_supplier_consignment_summary,
     settle_supplier_payment, get_supplier_payouts
 )
+from core.validators import validate_purchase_order_data
 
 class InventoryDashboardView(ctk.CTkFrame):
     def __init__(self, parent, user_data, connector=None):
@@ -502,10 +503,13 @@ class InventoryDashboardView(ctk.CTkFrame):
         
         def save():
             try:
-                qty_val = int(ent_qty.get().strip() or "100")
-                rate_val = float(ent_rate.get().strip() or "145.00")
+                qty_val = int(ent_qty.get().strip())
+                rate_val = float(ent_rate.get().strip())
             except ValueError:
-                messagebox.showwarning("Invalid", "Check quantity and rate numbers.", parent=win)
+                messagebox.showwarning("Invalid", "Enter valid numeric quantity and unit purchase price.", parent=win)
+                return
+            if qty_val < 1 or rate_val <= 0:
+                messagebox.showwarning("Invalid", "Quantity must be >= 1 and unit purchase price must be > 0.", parent=win)
                 return
                 
             po_id = ent_po.get().strip() or f"PO-{datetime.now().strftime('%M%S')}"
@@ -535,7 +539,13 @@ class InventoryDashboardView(ctk.CTkFrame):
                 "created_by": self.user_data["name"],
                 "auto_increment_stock": False
             }
-            add_purchase_order(po_obj)
+            ok, _, err = validate_purchase_order_data(po_obj)
+            if not ok:
+                messagebox.showerror("Validation Error", err, parent=win)
+                return
+            if not add_purchase_order(po_obj):
+                messagebox.showerror("Validation Error", "Failed to record purchase order.", parent=win)
+                return
             
             # Increment stock in DB
             if match_med:
@@ -735,20 +745,23 @@ class InventoryDashboardView(ctk.CTkFrame):
                 messagebox.showwarning("Incomplete", "Supplier Name is required.", parent=win)
                 return
             s_id = f"SUP-{len(get_all_suppliers())+1:02d}"
-            try:
-                conn = get_connection()
-                cur = conn.cursor()
-                cur.execute("INSERT INTO suppliers VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                            (s_id, name, ents["contact"].get().strip(), ents["phone"].get().strip(),
-                             ents["email"].get().strip(), ents["gstin"].get().strip(),
-                             ents["address"].get().strip(), "30 Days Net"))
-                conn.commit()
-                conn.close()
-                win.destroy()
-                self.render_suppliers()
-                show_toast(self, "Supplier Registered", f"{name} ({s_id}) added to suppliers.", "success")
-            except Exception as e:
-                messagebox.showerror("Error", str(e), parent=win)
+            sup_data = {
+                "id": s_id,
+                "name": name,
+                "contact_person": ents["contact"].get().strip(),
+                "phone": ents["phone"].get().strip(),
+                "email": ents["email"].get().strip(),
+                "gstin": ents["gstin"].get().strip(),
+                "address": ents["address"].get().strip(),
+                "payment_terms": "30 Days Net",
+            }
+            success, err = add_supplier(sup_data)
+            if not success:
+                messagebox.showerror("Validation Error", err or "Could not register supplier.", parent=win)
+                return
+            win.destroy()
+            self.render_suppliers()
+            show_toast(self, "Supplier Registered", f"{name} ({s_id}) added to suppliers.", "success")
                 
         ctk.CTkButton(win, text="Save Supplier", height=38, font=FONTS["body_bold"], fg_color=COLORS["inventory"], hover_color=COLORS["inventory_hover"], text_color="#FFFFFF", command=save).pack(fill="x", padx=24, pady=16)
 

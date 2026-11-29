@@ -23,9 +23,9 @@
         "loyalty_rate": 1.0
     },
     "system": {
-        "db_path": "C:\\Users\\piyush/.tqmpharm/pharmacy_system.db",
-        "log_dir": "C:\\Users\\piyush\\Documents\\Pharmacy_Management_System\\logs",
-        "backup_dir": "C:\\Users\\piyush\\Documents\\Pharmacy_Management_System\\backups",
+        "db_path": "~/.tqmpharm/pharmacy_system.db",
+        "log_dir": "logs",
+        "backup_dir": "backups",
         "server_url": "http://127.0.0.1:8000",
         "auto_refresh_interval_ms": 4000,
         "default_theme": "light",

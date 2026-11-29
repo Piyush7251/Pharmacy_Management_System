@@ -20,13 +20,15 @@ else:
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
-from fastapi import FastAPI, Request, HTTPException, Header, Response, status
+from fastapi import FastAPI, Request, HTTPException, Header, Query, Response, status
 from fastapi.responses import HTMLResponse, FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from core.db import init_db
 from core.bridge import PharmacyBridge
+from core.validators import validate_iso_date
 from config.settings import get_settings
 from core.logger import log_activity
 
@@ -53,9 +55,28 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Mount static directories if present
+_assets_dir = os.path.join(BASE_DIR, "assets")
+if os.path.isdir(_assets_dir):
+    app.mount("/assets", StaticFiles(directory=_assets_dir), name="assets")
+
+_website_dir = os.path.join(BASE_DIR, "website")
+if os.path.isdir(_website_dir):
+    app.mount("/website", StaticFiles(directory=_website_dir, html=True), name="website")
+
 # In-Memory Active Web Sessions Store: token -> {"user": user, "bridge": PharmacyBridge, "last_active": datetime}
 ACTIVE_SESSIONS: Dict[str, Dict[str, Any]] = {}
 DEFAULT_BRIDGE = PharmacyBridge()
+
+PUBLIC_RPC_METHODS = {
+    "login",
+    "logout",
+    "get_current_user",
+    "get_system_features",
+    "get_settings",
+    "get_system_settings",
+    "init_db",
+}
 
 
 class RPCRequest(BaseModel):
@@ -86,7 +107,38 @@ async def serve_web_app():
     return FileResponse(web_file, media_type="text/html")
 
 
+@app.get("/local_backend.js", tags=["Web Application"])
+async def serve_local_backend_js():
+    """Serve the standalone client-side fallback engine script."""
+    candidates = [
+        os.path.join(BASE_DIR, "ui", "web", "local_backend.js"),
+        os.path.join(BASE_DIR, "ui", "desktop", "local_backend.js"),
+        os.path.join(BASE_DIR, "website", "local_backend.js"),
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            return FileResponse(path, media_type="application/javascript")
+    raise HTTPException(status_code=404, detail="local_backend.js not found.")
+
+
+@app.get("/favicon.ico", tags=["Web Application"])
+async def favicon():
+    """Serve application favicon or a compact SVG fallback so browsers never 404."""
+    icon_path = os.path.join(BASE_DIR, "assets", "app_icon.ico")
+    if os.path.exists(icon_path):
+        return FileResponse(icon_path, media_type="image/x-icon")
+    svg_icon = (
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>"
+        "<rect width='64' height='64' rx='14' fill='#0D9488'/>"
+        "<rect x='27' y='14' width='10' height='36' rx='3' fill='#FFFFFF'/>"
+        "<rect x='14' y='27' width='36' height='10' rx='3' fill='#FFFFFF'/>"
+        "</svg>"
+    )
+    return Response(content=svg_icon, media_type="image/svg+xml")
+
+
 @app.get("/health", tags=["System Health"])
+@app.get("/api/health", tags=["System Health"])
 async def health_check():
     """Uptime health check and system diagnostic status."""
     return {
@@ -154,6 +206,17 @@ async def dispatch_rpc_method(
     elif method == "get_current_user":
         return user
 
+    # Require authenticated session for non-public RPC calls
+    if user is None and method not in PUBLIC_RPC_METHODS:
+        return JSONResponse(
+            status_code=401,
+            content={
+                "success": False,
+                "auth_required": True,
+                "error": "Workstation session expired or not signed in. Please sign in again."
+            }
+        )
+
     # 2. Universal method invocation on active bridge
     if not hasattr(bridge, method):
         raise HTTPException(
@@ -220,11 +283,20 @@ async def get_system_settings():
 @app.get("/api/zreport", tags=["Financial Z-Report"])
 async def get_z_report(target_date: Optional[str] = None):
     """Compile End-of-Day Z-Report financial reconciliation and payment breakdown."""
+    if target_date is not None and target_date.strip():
+        clean_date = target_date.strip()
+        if clean_date.lower() != "all":
+            ok, valid_date, err = validate_iso_date(clean_date, "target_date", must_be_future_or_today=False)
+            if not ok:
+                raise HTTPException(status_code=422, detail=err)
+            target_date = valid_date
+        else:
+            target_date = "all"
     return DEFAULT_BRIDGE.get_daily_z_report(target_date)
 
 
 @app.get("/api/zreports/history", tags=["Financial Z-Report"])
-async def get_z_reports_history(limit: int = 50):
+async def get_z_reports_history(limit: int = Query(default=50, ge=1, le=500)):
     """Retrieve history of closed end-of-day Z-Reports."""
     return DEFAULT_BRIDGE.get_z_reports_history(limit)
 
@@ -236,7 +308,6 @@ async def get_z_reports_history(limit: int = 50):
 def run_web_server(host: str = "127.0.0.1", port: int = 8000, auto_open: bool = True):
     """Launch the modern TQM Pharm web application server with Uvicorn."""
     import uvicorn
-    import sys
 
     try:
         if hasattr(sys.stdout, "reconfigure"):
@@ -244,9 +315,11 @@ def run_web_server(host: str = "127.0.0.1", port: int = 8000, auto_open: bool = 
     except Exception:
         pass
 
-    server_url = f"http://{host}:{port}"
+    browser_host = "127.0.0.1" if host in ("0.0.0.0", "::", "") else host
+    server_url = f"http://{browser_host}:{port}"
     print("\n" + "=" * 68)
     print("  [TQM Pharm Enterprise] Web Application Server Online")
+    print(f"  Listening Interface:  http://{host}:{port}")
     print(f"  Web Browser Access:   {server_url}")
     print(f"  API Documentation:    {server_url}/docs")
     print(f"  Store Location:       {cfg.store.name} ({cfg.store.branch})")
@@ -261,6 +334,16 @@ def run_web_server(host: str = "127.0.0.1", port: int = 8000, auto_open: bool = 
     uvicorn.run(app, host=host, port=port, log_level="info")
 
 
+def _parse_cli_args(argv: Optional[List[str]] = None):
+    import argparse
+    parser = argparse.ArgumentParser(description="TQM Pharm Enterprise Web Application Server")
+    parser.add_argument("--host", default="127.0.0.1", help="Bind host address (default: 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8000, help="Bind port number (default: 8000)")
+    parser.add_argument("--no-browser", action="store_true", help="Do not automatically open the browser")
+    args, _unknown = parser.parse_known_args(argv)
+    return args
+
+
 if __name__ == "__main__":
-    auto_open = "--no-browser" not in sys.argv
-    run_web_server(auto_open=auto_open)
+    cli_args = _parse_cli_args(sys.argv[1:])
+    run_web_server(host=cli_args.host, port=cli_args.port, auto_open=not cli_args.no_browser)

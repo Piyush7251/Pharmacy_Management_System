@@ -823,6 +823,443 @@ class TestTQMPharmFeatures(unittest.TestCase):
             self.assertIn('data-role="Inventory Manager"', h_content)
             self.assertIn('data-role="Delivery Agent"', h_content)
 
+    # --- 15. COMPREHENSIVE INPUT VALIDATION & SANITIZATION ---
+    def test_22_comprehensive_input_validation(self):
+        from core.validators import (
+            contains_unsafe_markup,
+            validate_required_text,
+            validate_indian_phone,
+            validate_email,
+            validate_gstin,
+            validate_iso_date,
+            parse_bounded_int,
+            parse_bounded_float,
+        )
+        from core.db import add_supplier, get_supplier_consignment_ledger
+        from core.bridge import PharmacyBridge
+
+        # 1. Primitive validator checks
+        self.assertTrue(contains_unsafe_markup("<script>alert(1)</script>"))
+        self.assertFalse(validate_required_text("<script>bad</script>", "Name")[0])
+        self.assertTrue(validate_indian_phone("9876543210", required=True)[0])
+        self.assertTrue(validate_indian_phone("+91 98765 43210", required=True)[0])
+        self.assertFalse(validate_indian_phone("98765", required=True)[0])
+        self.assertFalse(validate_indian_phone("987654321099", required=True)[0])
+        self.assertFalse(validate_indian_phone("5876543210", required=True)[0])
+        self.assertFalse(validate_indian_phone("98765abcde", required=True)[0])
+        self.assertTrue(validate_email("pharmacist@tqmpharm.com", required=True)[0])
+        self.assertFalse(validate_email("not-an-email", required=True)[0])
+        self.assertTrue(validate_gstin("27AABCS1429B1Z2", required=True)[0])
+        self.assertFalse(validate_gstin("INVALIDGSTIN", required=True)[0])
+        self.assertTrue(validate_iso_date("2028-12-31", "Expiry", must_be_future_or_today=True)[0])
+        self.assertFalse(validate_iso_date("2020-01-01", "Expiry", must_be_future_or_today=True)[0])
+        self.assertFalse(validate_iso_date("2026-02-30", "Date")[0])
+        self.assertFalse(parse_bounded_int(True, "Qty", 1, 10)[0])
+        self.assertFalse(parse_bounded_int(1.5, "Qty", 1, 10)[0])
+        self.assertFalse(parse_bounded_int(0, "Qty", 1, 10)[0])
+        self.assertFalse(parse_bounded_float(float("nan"), "MRP", strictly_positive=True)[0])
+        self.assertFalse(parse_bounded_float(0, "MRP", strictly_positive=True)[0])
+
+        bridge = PharmacyBridge()
+
+        # 2. Login validation
+        empty_login = bridge.login("", "")
+        self.assertFalse(empty_login["success"])
+
+        # 3. Admin-authenticated domain validation checks
+        self.assertTrue(bridge.login("admin", "admin123")["success"])
+
+        # Staff validation
+        self.assertFalse(bridge.create_staff_user("STF-BAD1", "Bad User", "Cashier", "baduser1", "123", "a@b.com", "9876543210", "HQ")["success"])
+        self.assertFalse(bridge.create_staff_user("STF-BAD2", "Bad User", "InvalidRole", "baduser2", "secret12", "a@b.com", "9876543210", "HQ")["success"])
+        self.assertFalse(bridge.create_staff_user("STF-BAD3", "Bad User", "Cashier", "baduser3", "secret12", "bad-email", "9876543210", "HQ")["success"])
+        self.assertFalse(bridge.delete_staff_user("STF-00")["success"])
+
+        # Medicine validation
+        self.assertFalse(bridge.add_medicine({"name": "", "batch": "B1", "expiry": "2028-12-31", "stock": 10, "mrp": 50})["success"])
+        self.assertFalse(bridge.add_medicine({"name": "Valid Med", "batch": "B1", "expiry": "2028-12-31", "stock": 10, "mrp": -5})["success"])
+        self.assertFalse(bridge.add_medicine({"name": "Valid Med", "batch": "B1", "expiry": "2028-12-31", "stock": 10, "mrp": 50, "cost_price": 60})["success"])
+        self.assertFalse(bridge.add_medicine({"name": "Valid Med", "batch": "B1", "expiry": "2020-01-01", "stock": 10, "mrp": 50})["success"])
+
+        # Stock adjustment validation
+        meds = get_all_medicines()
+        first_med = meds[0]
+        self.assertFalse(bridge.update_medicine_stock(first_med["id"], 0)["success"])
+        self.assertFalse(bridge.update_medicine_stock(first_med["id"], -(first_med["stock"] + 500))["success"])
+
+        # Patient validation
+        self.assertFalse(bridge.add_patient({"name": "John Doe", "age": 30, "phone": "12345"})["success"])
+        self.assertFalse(bridge.add_patient({"name": "John Doe", "age": 200, "phone": "9876543210"})["success"])
+
+        # Prescription validation
+        self.assertFalse(bridge.add_prescription({"patient_name": "John Doe", "doctor_name": "Dr. Rao", "items": []})["success"])
+
+        # Narcotic validation
+        self.assertFalse(bridge.add_narcotic_record({
+            "rx_id": "RX-BAD-1",
+            "patient_name": "Test Patient",
+            "doctor_name": "Dr. Rao",
+            "doctor_reg_no": "",
+            "medicine_name": "Alprax 0.5mg",
+            "batch_no": "ALP-01",
+            "quantity": 5,
+            "pharmacist_name": "Pooja Sharma",
+            "pharmacist_reg_no": "PH-MH-44102",
+        })["success"])
+        self.assertFalse(bridge.add_narcotic_record({
+            "rx_id": "RX-BAD-2",
+            "patient_name": "Test Patient",
+            "doctor_name": "Dr. Rao",
+            "doctor_reg_no": "MCI-1234",
+            "medicine_name": "Alprax 0.5mg",
+            "batch_no": "ALP-01",
+            "quantity": 0,
+            "pharmacist_name": "Pooja Sharma",
+            "pharmacist_reg_no": "PH-MH-44102",
+        })["success"])
+
+        # Invoice validation
+        self.assertFalse(bridge.create_invoice({"items": [], "total_amount": 100, "payment_method": "Cash"})["success"])
+        self.assertFalse(bridge.create_invoice({
+            "patient_name": "Test",
+            "patient_phone": "12345",
+            "payment_method": "Cash",
+            "subtotal": 100,
+            "gst_amount": 12,
+            "total_amount": 112,
+            "items": [{"med_id": first_med["id"], "name": first_med["name"], "qty": 1, "rate": first_med["mrp"], "amount": first_med["mrp"]}],
+        })["success"])
+        self.assertFalse(bridge.create_invoice({
+            "patient_name": "Test",
+            "payment_method": "Cash",
+            "subtotal": 100,
+            "gst_amount": 12,
+            "total_amount": 112,
+            "items": [{"med_id": first_med["id"], "name": first_med["name"], "qty": first_med["stock"] + 500, "rate": first_med["mrp"], "amount": first_med["mrp"]}],
+        })["success"])
+
+        # Delivery validation
+        self.assertFalse(bridge.create_delivery_order({"patient_name": "Test", "address": "ab", "phone": "9876543210", "amount": 100, "otp": "4821"})["success"])
+        self.assertFalse(bridge.create_delivery_order({"patient_name": "Test", "address": "101 MG Road", "phone": "12345", "amount": 100, "otp": "4821"})["success"])
+        self.assertFalse(bridge.create_delivery_order({"patient_name": "Test", "address": "101 MG Road", "phone": "9876543210", "amount": -10, "otp": "4821"})["success"])
+        self.assertFalse(bridge.create_delivery_order({"patient_name": "Test", "address": "101 MG Road", "phone": "9876543210", "amount": 100, "otp": "ABCD"})["success"])
+
+        # Purchase order & supplier validation
+        self.assertFalse(bridge.add_purchase_order({"supplier_name": "MedLife", "items": [], "total_amount": 0})["success"])
+        self.assertFalse(bridge.add_purchase_order({"supplier_name": "MedLife", "items": [{"medicine": "Dolo", "qty": 0, "rate": 10}], "total_amount": 0})["success"])
+        self.assertFalse(add_supplier({"name": "Valid Supplier", "gstin": "BADGSTIN"})[0])
+
+        # Supplier payout validation
+        self.assertFalse(bridge.settle_supplier_payment({"supplier_name": "MedLife", "amount_paid": 0})["success"])
+        ledger = get_supplier_consignment_ledger()
+        due_batch = next((b for b in ledger if b["balance_due"] > 0), None)
+        if due_batch:
+            self.assertFalse(bridge.settle_supplier_payment({
+                "supplier_name": due_batch["supplier_name"],
+                "batch_id": due_batch["id"],
+                "amount_paid": due_batch["balance_due"] + 5000.0,
+            })["success"])
+
+        # Cold-chain temperature validation
+        self.assertFalse(bridge.add_temperature_log("SENSOR-FRIDGE-01", 999.0)["success"])
+
+        # Z-report validation
+        self.assertFalse(bridge.close_and_save_z_report({"opening_float": -100.0, "actual_cash": 100.0})["success"])
+
+        # Settings validation
+        self.assertFalse(bridge.save_settings({"store": {"name": ""}})["success"])
+        self.assertFalse(bridge.save_settings({"store": {"gstin": "INVALID"}})["success"])
+        self.assertFalse(bridge.save_settings({"inventory": {"cold_chain_min_temp": 10.0, "cold_chain_max_temp": 5.0}})["success"])
+
+        bridge.logout()
+
+    # --- 16. CLINICAL PHARMACIST PRESCRIBING, MTM, ADR, POS & INVENTORY ---
+    def test_23_clinical_pharmacist_expanded_capabilities(self):
+        from core.db import get_all_system_features
+        from core.bridge import PharmacyBridge
+
+        # 1. Feature flags and OTC seed SKUs exist
+        feature_keys = {f["feature_key"] for f in get_all_system_features()}
+        for expected_key in (
+            "pharma.collaborative_rx",
+            "pharma.mtm_counseling",
+            "pharma.adr_pharmacovigilance",
+            "pharma.dispensary_ops",
+        ):
+            self.assertIn(expected_key, feature_keys)
+
+        meds = get_all_medicines()
+        med_ids = {m["id"] for m in meds}
+        for otc_id in ("MED-009", "MED-010", "MED-011"):
+            self.assertIn(otc_id, med_ids)
+
+        bridge = PharmacyBridge()
+        login_res = bridge.login("pharmacist", "pharma123")
+        self.assertTrue(login_res["success"])
+        self.assertEqual(login_res["user"]["role"], "Pharmacist")
+
+        ts = int(time.time())
+
+        # 2. OTC Prescribing succeeds for OTC medicine and creates prescription + intervention
+        otc_ok = bridge.issue_pharmacist_prescription({
+            "rx_id": f"RX-OTC-{ts}",
+            "prescribe_mode": "OTC / Minor Ailment",
+            "patient_name": "Sunil Deshmukh",
+            "patient_phone": "9876543210",
+            "indication": "Mild fever and body ache",
+            "counseling_notes": "Take after food with water",
+            "items": [{"medicine": "Dolo 650 Tablet", "dosage": "1 tab SOS", "qty": 10, "duration": "3 Days"}],
+        })
+        self.assertTrue(otc_ok["success"], f"OTC prescribing failed: {otc_ok}")
+        rxs = bridge.get_all_prescriptions()
+        issued_rx = next((r for r in rxs if r["rx_id"] == otc_ok["rx_id"]), None)
+        self.assertIsNotNone(issued_rx)
+        self.assertEqual(issued_rx["status"], "Verified & Approved")
+        interventions = bridge.get_clinical_interventions()
+        self.assertTrue(any(iv.get("rx_id") == otc_ok["rx_id"] for iv in interventions))
+
+        # 3. OTC Prescribing rejects Schedule H & Schedule X medicines
+        otc_bad_h = bridge.issue_pharmacist_prescription({
+            "prescribe_mode": "OTC / Minor Ailment",
+            "patient_name": "Sunil Deshmukh",
+            "indication": "Bacterial sinusitis",
+            "items": [{"medicine": "Augmentin 625 Duo Tablet", "dosage": "1 tab BD", "qty": 10, "duration": "5 Days"}],
+        })
+        self.assertFalse(otc_bad_h["success"])
+
+        otc_bad_x = bridge.issue_pharmacist_prescription({
+            "prescribe_mode": "OTC / Minor Ailment",
+            "patient_name": "Sunil Deshmukh",
+            "indication": "Insomnia",
+            "items": [{"medicine": "Alprax 0.5mg Tablet", "dosage": "1 tab HS", "qty": 10, "duration": "5 Days"}],
+        })
+        self.assertFalse(otc_bad_x["success"])
+
+        # 4. CPA Prescribing: rejects missing doctor, rejects Penicillin allergy, succeeds on safe Rx
+        cpa_no_doc = bridge.issue_pharmacist_prescription({
+            "prescribe_mode": "Collaborative Practice (CPA)",
+            "collaborating_doctor": "",
+            "patient_name": "Rajesh Sharma",
+            "indication": "Hypertension",
+            "items": [{"medicine": "Telma-H 40mg Tablet", "dosage": "1 tab OD", "qty": 15, "duration": "15 Days"}],
+        })
+        self.assertFalse(cpa_no_doc["success"])
+
+        cpa_allergy_block = bridge.issue_pharmacist_prescription({
+            "prescribe_mode": "Collaborative Practice (CPA)",
+            "collaborating_doctor": "Dr. Vivek Mehra",
+            "patient_name": "Rajesh Sharma",
+            "indication": "Upper respiratory infection",
+            "items": [{"medicine": "Augmentin 625 Duo Tablet", "dosage": "1 tab BD", "qty": 10, "duration": "5 Days"}],
+        })
+        self.assertFalse(cpa_allergy_block["success"])
+        self.assertIn("CDSS Contraindication", cpa_allergy_block["error"])
+
+        cpa_ok = bridge.issue_pharmacist_prescription({
+            "rx_id": f"RX-CPA-{ts}",
+            "prescribe_mode": "Collaborative Practice (CPA)",
+            "collaborating_doctor": "Dr. Vivek Mehra",
+            "patient_name": "Rajesh Sharma",
+            "patient_phone": "9876543210",
+            "indication": "Essential hypertension maintenance",
+            "counseling_notes": "Monitor BP daily morning",
+            "items": [{"medicine": "Telma-H 40mg Tablet", "dosage": "1 tab daily AM", "qty": 15, "duration": "15 Days"}],
+        })
+        self.assertTrue(cpa_ok["success"], f"Safe CPA Rx failed: {cpa_ok}")
+
+        # 5. ADR Pharmacovigilance validation & persistence
+        self.assertFalse(bridge.add_adr_report({
+            "patient_name": "Priya Verma",
+            "medicine_name": "Dolo 650 Tablet",
+            "severity": "Extreme",
+            "causality": "Probable",
+            "reaction_desc": "Short",
+            "action_taken": "Held",
+        })["success"])
+
+        adr_ok = bridge.add_adr_report({
+            "adr_id": f"ADR-TEST-{ts}",
+            "patient_name": "Priya Verma",
+            "medicine_name": "Pan-D Capsule",
+            "batch_no": "PAND-883",
+            "severity": "Moderate",
+            "causality": "Probable",
+            "reaction_desc": "Persistent headache and mild dry mouth reported after morning dose.",
+            "action_taken": "Advised hydration and notified physician.",
+        })
+        self.assertTrue(adr_ok["success"], f"ADR add failed: {adr_ok}")
+        adrs = bridge.get_adr_reports()
+        self.assertTrue(any(a["adr_id"] == adr_ok["adr_id"] for a in adrs))
+        self.assertTrue(bridge.update_adr_status(adr_ok["adr_id"], "Resolved & Closed")["success"])
+
+        # 6. MTM / Counseling intervention validation & persistence
+        self.assertFalse(bridge.add_clinical_intervention({
+            "patient_name": "Harish Patel",
+            "intervention_type": "MTM Review",
+            "medicine_involved": "Dolo 650",
+            "clinical_finding": "ok",
+            "recommendation_action": "ok",
+        })["success"])
+
+        int_ok = bridge.add_clinical_intervention({
+            "intervention_id": f"INT-TEST-{ts}",
+            "patient_name": "Harish Patel",
+            "patient_phone": "9723456789",
+            "intervention_type": "Renal Dose Review",
+            "medicine_involved": "Dolo 650 Tablet",
+            "clinical_finding": "Estimated CrCl 38 mL/min; keep daily paracetamol below 2g.",
+            "recommendation_action": "Counseled patient on dose spacing and avoiding OTC NSAIDs.",
+            "physician_notified": "Dr. K. N. Joshi",
+        })
+        self.assertTrue(int_ok["success"], f"MTM intervention failed: {int_ok}")
+        self.assertTrue(any(iv["intervention_id"] == int_ok["intervention_id"] for iv in bridge.get_clinical_interventions()))
+
+        # 7. Pharmacist POS & Inventory operations succeed while Cashier remains blocked from delete_medicine
+        dolo = next(m for m in meds if m["id"] == "MED-007")
+        inv_res = bridge.create_invoice({
+            "invoice_id": f"INV-PHARMA-{ts}",
+            "patient_name": "Sunil Deshmukh",
+            "patient_phone": "9876543210",
+            "cashier_name": "Pooja Sharma, R.Ph",
+            "payment_method": "UPI / QR",
+            "subtotal": dolo["mrp"],
+            "gst_amount": round(dolo["mrp"] * 0.12, 2),
+            "total_amount": dolo["mrp"],
+            "items": [{"med_id": dolo["id"], "name": dolo["name"], "batch": dolo["batch"], "qty": 1, "rate": dolo["mrp"], "amount": dolo["mrp"]}],
+        })
+        self.assertTrue(inv_res["success"], f"Pharmacist POS invoice failed: {inv_res}")
+        self.assertTrue(bridge.update_medicine_stock(dolo["id"], 1)["success"])
+
+        temp_med_id = f"MED-PHARMA-{ts}"
+        self.assertTrue(bridge.add_medicine({
+            "id": temp_med_id,
+            "name": "Pharmacist Test Zinc Tab",
+            "batch": "ZNC-01",
+            "expiry": "2028-12-31",
+            "stock": 25,
+            "mrp": 45.0,
+        })["success"])
+        self.assertTrue(bridge.update_medicine_stock(temp_med_id, 5)["success"])
+        self.assertTrue(bridge.delete_medicine(temp_med_id)["success"])
+
+        bridge.logout()
+
+        # Verify Cashier still cannot delete medicines
+        self.assertTrue(bridge.login("cashier", "cash123")["success"])
+        self.assertFalse(bridge.delete_medicine("MED-001")["success"])
+        bridge.logout()
+
+        # 8. Verify new Pharmacist HTML tabs & handlers exist in desktop and web UI
+        required_tokens = [
+            "pharma-nav-prescribe",
+            "pharma-nav-mtm",
+            "pharma-nav-adr",
+            "pharma-nav-pos",
+            "pharma-nav-inventory",
+            "submitPharmacistPrescription",
+            "calculateRenalCrCl",
+            "submitAddAdr",
+            "submitAddIntervention",
+            "dispenseRxToPos",
+        ]
+        for html_rel in [("ui", "desktop", "index.html"), ("ui", "web", "index.html")]:
+            html_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), *html_rel)
+            with open(html_path, "r", encoding="utf-8") as hf:
+                h_content = hf.read()
+            for tok in required_tokens:
+                self.assertIn(tok, h_content, f"Missing {tok} in {html_rel}")
+
+    # --- 24. WEBSITE EDITION PARITY, STANDALONE ENGINE & FASTAPI ENDPOINTS ---
+    def test_24_website_mode_and_parity(self):
+        import asyncio
+        import json
+        import re
+        import web_app
+
+        root_dir = os.path.dirname(os.path.dirname(__file__))
+
+        def _read_utf8(*parts):
+            with open(os.path.join(root_dir, *parts), "r", encoding="utf-8") as fh:
+                return fh.read()
+
+        # 1. Verify desktop, web, and standalone website files exist and match byte-for-byte
+        desktop_html = _read_utf8("ui", "desktop", "index.html")
+        web_html = _read_utf8("ui", "web", "index.html")
+        site_html = _read_utf8("website", "index.html")
+        self.assertEqual(desktop_html, web_html)
+        self.assertEqual(web_html, site_html)
+
+        desktop_js = _read_utf8("ui", "desktop", "local_backend.js")
+        web_js = _read_utf8("ui", "web", "local_backend.js")
+        site_js = _read_utf8("website", "local_backend.js")
+        self.assertEqual(desktop_js, web_js)
+        self.assertEqual(web_js, site_js)
+
+        self.assertTrue(os.path.exists(os.path.join(root_dir, "launch_website.bat")))
+        self.assertTrue(os.path.exists(os.path.join(root_dir, "website", "README.md")))
+
+        # 2. Verify responsive website markers & every callBridge method exists in local_backend.js
+        for marker in ["TQMWebLocalBackend", "toggleMobileSidebar", "@media (max-width: 960px)", "local_backend.js"]:
+            self.assertIn(marker, web_html, f"Missing website UI marker: {marker}")
+
+        called_methods = sorted(set(re.findall(r'callBridge\(\s*["\']([a-zA-Z0-9_]+)["\']', web_html)))
+        self.assertGreaterEqual(len(called_methods), 50)
+        for method_name in called_methods:
+            self.assertRegex(
+                web_js,
+                rf'\b{re.escape(method_name)}\s*\(',
+                f"Method '{method_name}' used by callBridge is missing from local_backend.js",
+            )
+
+        # 3. Exercise FastAPI route handlers & session RBAC directly
+        async def _verify_routes():
+            html_resp = await web_app.serve_web_app()
+            self.assertTrue(html_resp.path.endswith("index.html"))
+            js_resp = await web_app.serve_local_backend_js()
+            self.assertTrue(js_resp.path.endswith("local_backend.js"))
+            fav_resp = await web_app.favicon()
+            self.assertIsNotNone(fav_resp)
+
+            health = await web_app.health_check()
+            self.assertEqual(health["status"], "online")
+
+            unauth_resp = await web_app.dispatch_rpc_method(
+                "get_all_medicines", web_app.RPCRequest(args=[]), x_session_token=None
+            )
+            self.assertEqual(unauth_resp.status_code, 401)
+            unauth_body = json.loads(unauth_resp.body.decode("utf-8"))
+            self.assertTrue(unauth_body.get("auth_required"))
+
+            features = await web_app.dispatch_rpc_method(
+                "get_system_features", web_app.RPCRequest(args=[]), x_session_token=None
+            )
+            self.assertIsInstance(features, list)
+            self.assertGreaterEqual(len(features), 20)
+
+            login_res = await web_app.dispatch_rpc_method(
+                "login", web_app.RPCRequest(args=["pharmacist", "pharma123"]), x_session_token=None
+            )
+            self.assertTrue(login_res.get("success"), f"Web login failed: {login_res}")
+            token = login_res["token"]
+
+            meds = await web_app.dispatch_rpc_method(
+                "get_all_medicines", web_app.RPCRequest(args=[]), x_session_token=token
+            )
+            self.assertIsInstance(meds, list)
+            self.assertGreaterEqual(len(meds), 11)
+
+            logout_res = await web_app.dispatch_rpc_method(
+                "logout", web_app.RPCRequest(args=[]), x_session_token=token
+            )
+            self.assertTrue(logout_res.get("success"))
+
+            after_logout = await web_app.dispatch_rpc_method(
+                "get_all_medicines", web_app.RPCRequest(args=[]), x_session_token=token
+            )
+            self.assertEqual(after_logout.status_code, 401)
+
+        asyncio.run(_verify_routes())
+
 if __name__ == "__main__":
     unittest.main()
 

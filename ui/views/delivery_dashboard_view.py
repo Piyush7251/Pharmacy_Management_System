@@ -331,10 +331,15 @@ class DeliveryDashboardView(ctk.CTkFrame):
             if not o_id or not p_name or not addr:
                 messagebox.showwarning("Incomplete", "Order ID, Name, and Address are required.", parent=win)
                 return
+            raw_amt = ents["amt"].get().strip()
             try:
-                amt_v = float(ents["amt"].get().strip() or "0.0")
+                amt_v = float(raw_amt if raw_amt != "" else "0.0")
             except ValueError:
-                amt_v = 0.0
+                messagebox.showwarning("Invalid Amount", "Bill amount must be a valid number.", parent=win)
+                return
+            if amt_v < 0:
+                messagebox.showwarning("Invalid Amount", "Bill amount cannot be negative.", parent=win)
+                return
                 
             deliv_obj = {
                 "order_id": o_id,
@@ -350,7 +355,10 @@ class DeliveryDashboardView(ctk.CTkFrame):
                 "payment_status": "Prepaid (Online)",
                 "otp": "4821"
             }
-            create_delivery_order(deliv_obj)
+            success, err = create_delivery_order(deliv_obj)
+            if not success:
+                messagebox.showerror("Validation Error", err or "Failed to create delivery order.", parent=win)
+                return
             self.deliveries.insert(0, deliv_obj)
             win.destroy()
             self.render_deliveries()

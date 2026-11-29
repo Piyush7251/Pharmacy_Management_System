@@ -4,8 +4,8 @@ Connects all role-based applications, manages online presence & heartbeats,
 and coordinates distributed state across clinical, commerce, inventory, and operations.
 """
 
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from fastapi import FastAPI, HTTPException, Query
+from pydantic import BaseModel, Field
 from typing import Optional, List
 import uvicorn
 from datetime import datetime, timedelta
@@ -19,31 +19,31 @@ init_db()
 
 # Models
 class SessionRegister(BaseModel):
-    session_id: str
-    user_id: str
-    name: str
-    role: str
-    terminal_name: str
-    ip_address: str = "127.0.0.1"
-    status: str = "Online"
-    last_action: str = "Logged In"
-    login_time: str
-    last_heartbeat: str
+    session_id: str = Field(..., min_length=1, max_length=120)
+    user_id: str = Field(..., min_length=1, max_length=40)
+    name: str = Field(..., min_length=1, max_length=100)
+    role: str = Field(..., min_length=1, max_length=50)
+    terminal_name: str = Field(..., min_length=1, max_length=100)
+    ip_address: str = Field(default="127.0.0.1", min_length=1, max_length=45)
+    status: str = Field(default="Online", min_length=1, max_length=40)
+    last_action: str = Field(default="Logged In", min_length=1, max_length=200)
+    login_time: str = Field(..., min_length=1, max_length=40)
+    last_heartbeat: str = Field(..., min_length=1, max_length=40)
 
 class SessionHeartbeat(BaseModel):
-    session_id: str
-    last_action: Optional[str] = None
-    status: Optional[str] = "Online"
+    session_id: str = Field(..., min_length=1, max_length=120)
+    last_action: Optional[str] = Field(default=None, max_length=200)
+    status: Optional[str] = Field(default="Online", max_length=40)
 
 class SessionUnregister(BaseModel):
-    session_id: str
+    session_id: str = Field(..., min_length=1, max_length=120)
 
 class AuditEntry(BaseModel):
-    user_name: str
-    role: str
-    action: str
-    details: str
-    level: str = "INFO"
+    user_name: str = Field(..., min_length=1, max_length=100)
+    role: str = Field(..., min_length=1, max_length=50)
+    action: str = Field(..., min_length=1, max_length=120)
+    details: str = Field(..., min_length=1, max_length=500)
+    level: str = Field(default="INFO", min_length=1, max_length=20)
 
 @app.get("/")
 def root():
@@ -135,7 +135,7 @@ def get_active_users():
 # --- AUDIT & LOGS ---
 
 @app.get("/api/audit/logs")
-def get_audit_logs(limit: int = 50):
+def get_audit_logs(limit: int = Query(50, ge=1, le=500)):
     conn = get_connection()
     cur = conn.cursor()
     cur.execute("SELECT * FROM audit_logs ORDER BY id DESC LIMIT ?", (limit,))

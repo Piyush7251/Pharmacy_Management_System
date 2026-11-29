@@ -10,18 +10,62 @@ import os
 import json
 import secrets
 from datetime import datetime, timedelta
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Tuple
+from core.validators import (
+    validate_login_input,
+    validate_staff_input,
+    validate_identifier,
+    validate_required_text,
+    validate_medicine_data,
+    validate_stock_delta,
+    validate_patient_data,
+    validate_prescription_data,
+    validate_narcotic_data,
+    validate_invoice_data,
+    validate_delivery_data,
+    validate_purchase_order_data,
+    validate_supplier_payout_data,
+    validate_supplier_data,
+    validate_temperature_reading,
+    validate_z_report_data,
+    validate_adr_report_data,
+    validate_clinical_intervention_data,
+)
 
-try:
-    from config.settings import get_settings
-    _cfg_db = get_settings().system.db_path
-    DB_PATH = os.path.abspath(os.path.expanduser(_cfg_db))
-    DATA_DIR = os.path.dirname(DB_PATH)
-except Exception:
-    DATA_DIR = os.path.expanduser("~/.tqmpharm")
-    DB_PATH = os.path.join(DATA_DIR, "pharmacy_system.db")
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-os.makedirs(DATA_DIR, exist_ok=True)
+
+def _resolve_db_path() -> str:
+    """Resolve a writable SQLite database path with safe fallbacks."""
+    candidates: List[str] = []
+    try:
+        from config.settings import get_settings
+        _cfg_db = get_settings().system.db_path
+        if _cfg_db:
+            expanded = os.path.expanduser(_cfg_db)
+            if not os.path.isabs(expanded):
+                expanded = os.path.join(BASE_DIR, expanded)
+            candidates.append(os.path.abspath(expanded))
+    except Exception:
+        pass
+
+    candidates.append(os.path.abspath(os.path.expanduser("~/.tqmpharm/pharmacy_system.db")))
+    candidates.append(os.path.abspath(os.path.join(BASE_DIR, "data", "pharmacy_system.db")))
+
+    for candidate in candidates:
+        try:
+            os.makedirs(os.path.dirname(candidate), exist_ok=True)
+            conn = sqlite3.connect(candidate)
+            conn.close()
+            return candidate
+        except (OSError, sqlite3.Error):
+            continue
+
+    return candidates[-1]
+
+
+DB_PATH = _resolve_db_path()
+DATA_DIR = os.path.dirname(DB_PATH)
 
 def get_connection():
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
@@ -52,6 +96,10 @@ DEFAULT_SYSTEM_FEATURES = [
     ("pharma.narcotics_register", "pharma", "Schedule X / NDPS Narcotic Sign-Off", "Controlled substances physical register, tamper-proof sign-off and doctor council verification", 1, "pharmacist"),
     ("pharma.rx_verification", "pharma", "Digital Prescription Intake & Verification", "Full clinical review lifecycle: Pending -> Clinically Verified -> Dispensing Approval", 1, "pharmacist"),
     ("pharma.refill_adherence", "pharma", "Chronic Medication Refill Adherence", "Automatic refill scheduling and adherence alerts for diabetic & cardiac patients", 1, "pharmacist"),
+    ("pharma.collaborative_rx", "pharma", "OTC & Collaborative Prescribing", "Allows Clinical Pharmacist to issue OTC minor-ailment regimens and CPA collaborative prescriptions", 1, "pharmacist"),
+    ("pharma.mtm_counseling", "pharma", "MTM, Patient Counseling & Renal Dosing", "Medication Therapy Management reviews, PPR 2015 Reg 9.3 counseling logs, and CrCl renal dose calculator", 1, "pharmacist"),
+    ("pharma.adr_pharmacovigilance", "pharma", "ADR & Pharmacovigilance (PvPI)", "Adverse Drug Reaction surveillance, WHO-UMC causality grading, and PvPI safety reporting", 1, "pharmacist"),
+    ("pharma.dispensary_ops", "pharma", "Pharmacist-in-Charge POS & Inventory", "Direct counter dispensing POS billing and clinical formulary stock management from Pharmacist station", 1, "pharmacist"),
 
     # Inventory Features
     ("inventory.fefo_enforcement", "inventory", "FEFO Expiry Prioritization", "First-Expiry-First-Out automated batch sorting and near-expiry risk indicators", 1, "inventory"),
@@ -374,6 +422,43 @@ def init_db():
     );
     """)
 
+    # 18. Pharmacovigilance Adverse Drug Reaction (ADR) Reports
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS adr_reports (
+        adr_id TEXT PRIMARY KEY,
+        timestamp TEXT NOT NULL,
+        patient_name TEXT NOT NULL,
+        patient_id TEXT,
+        medicine_name TEXT NOT NULL,
+        batch_no TEXT,
+        severity TEXT NOT NULL,
+        causality TEXT NOT NULL,
+        reaction_desc TEXT NOT NULL,
+        action_taken TEXT NOT NULL,
+        outcome TEXT DEFAULT 'Recovering',
+        reported_by TEXT NOT NULL,
+        status TEXT DEFAULT 'Logged & Reported to PvPI'
+    );
+    """)
+
+    # 19. Clinical Pharmacist MTM, Counseling & Dose Interventions
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS clinical_interventions (
+        intervention_id TEXT PRIMARY KEY,
+        timestamp TEXT NOT NULL,
+        patient_name TEXT NOT NULL,
+        patient_phone TEXT,
+        intervention_type TEXT NOT NULL,
+        rx_id TEXT,
+        medicine_involved TEXT NOT NULL,
+        clinical_finding TEXT NOT NULL,
+        recommendation_action TEXT NOT NULL,
+        physician_notified TEXT,
+        outcome_status TEXT DEFAULT 'Accepted & Implemented',
+        pharmacist_name TEXT NOT NULL
+    );
+    """)
+
     # Seed initial default data
     seed_initial_data(cursor)
     
@@ -401,7 +486,7 @@ def seed_initial_data(cursor):
         """, (f[0], f[1], f[2], f[3], f[4], f[5], now_feature_str))
 
     # 1. Staff default users
-    cursor.execute("SELECT COUNT(*) as count FROM staff")
+    cursor.execute("SELECT COUNT(*) as count FROM staff WHERE username != 'superadmin'")
     if cursor.fetchone()["count"] == 0:
         sample_staff = [
             ("STF-01", "Dr. Rajesh Kulkarni", "Admin", "admin", "admin123", "admin@tqmpharm.com", "+91 98201 00001", "Apex Central - Branch #01", "Active"),
@@ -410,7 +495,7 @@ def seed_initial_data(cursor):
             ("STF-04", "Vikram Rathore", "Inventory Manager", "inventory", "inv123", "vikram.inv@tqmpharm.com", "+91 98201 00004", "Apex Central - Branch #01", "Active"),
             ("STF-05", "Ramesh Kumar", "Delivery Agent", "delivery", "deliv123", "ramesh.logistics@tqmpharm.com", "+91 98201 00005", "Apex Central - Branch #01", "Active"),
         ]
-        cursor.executemany("INSERT INTO staff VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", sample_staff)
+        cursor.executemany("INSERT OR IGNORE INTO staff VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", sample_staff)
 
     # 2. Medicines Catalog
     cursor.execute("SELECT COUNT(*) as count FROM medicines")
@@ -542,17 +627,58 @@ def seed_initial_data(cursor):
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, sample_consignments)
 
+    # 13. Ensure staple OTC medicines exist for Pharmacist Minor Ailment prescribing
+    otc_medicines = [
+        ("MED-009", "Electral WHO ORS Sachet", "Oral Rehydration Salts IP", "Electrolyte / GI", "OTC", "FDC Ltd", "ORS-2026-A", "2028-06-30", 580, 200, "Sachet (21.8g)", 22.00, 14.50, 12.0, "A-02-A", 0, "[]"),
+        ("MED-010", "Okacet (Cetirizine 10mg) Tablet", "Cetirizine Hydrochloride (10mg)", "Antiallergic / Antihistamine", "OTC", "Cipla Ltd", "OKA-4410", "2028-03-15", 470, 180, "Strip (10 tabs)", 21.00, 12.00, 12.0, "A-03-B", 0, '["Alcohol", "CNS Depressants"]'),
+        ("MED-011", "Digene Acidity & Gas Relief Gel", "Magnesium Hydroxide + Simethicone + Aluminium Hydroxide", "Antacid / GI", "OTC", "Abbott India", "DIG-8820", "2027-11-30", 365, 90, "Bottle (200ml)", 148.00, 102.00, 12.0, "B-01-A", 0, '["Tetracyclines", "Fluoroquinolones"]'),
+    ]
+    cursor.executemany("""
+    INSERT OR IGNORE INTO medicines (id, name, generic, category, schedule, manufacturer, batch, expiry, days_to_expiry, stock, unit, mrp, cost_price, gst_pct, rack, cold_chain, interactions)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, otc_medicines)
+
+    # 14. Sample ADR Pharmacovigilance Reports
+    cursor.execute("SELECT COUNT(*) as count FROM adr_reports")
+    if cursor.fetchone()["count"] == 0:
+        adr_ts = (datetime.now() - timedelta(days=2)).strftime("%Y-%m-%d %H:%M:%S")
+        sample_adrs = [
+            ("ADR-2026-001", adr_ts, "Rajesh Sharma", "PAT-1001", "Augmentin 625 Duo Tablet", "AUG-2025-09", "Severe", "Probable", "Maculopapular rash and urticaria reported within 2 hours of amoxicillin exposure.", "Discontinued drug; physician alerted for non-beta-lactam macrolide alternative.", "Recovering", "Pooja Sharma, R.Ph", "Logged & Reported to PvPI"),
+            ("ADR-2026-002", adr_ts, "Priya Verma", "PAT-1002", "Telma-H 40mg Tablet", "TLM-9912", "Mild", "Possible", "Mild postural dizziness and dry cough noted during morning antihypertensive check-in.", "Counseled on slow posture changes; scheduled BP & electrolyte review with physician.", "Recovered", "Pooja Sharma, R.Ph", "Resolved & Closed"),
+        ]
+        cursor.executemany("""
+        INSERT INTO adr_reports (adr_id, timestamp, patient_name, patient_id, medicine_name, batch_no, severity, causality, reaction_desc, action_taken, outcome, reported_by, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, sample_adrs)
+
+    # 15. Sample Clinical Interventions (MTM, Renal Dosing & PPR 2015 Counseling)
+    cursor.execute("SELECT COUNT(*) as count FROM clinical_interventions")
+    if cursor.fetchone()["count"] == 0:
+        int_ts = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")
+        sample_interventions = [
+            ("INT-2026-001", int_ts, "Rajesh Sharma", "+91 98765 43210", "Allergy Intervention", "RX-2026-089", "Augmentin 625 Duo Tablet", "Penicillin allergy documented in patient EHR conflicts with Amoxicillin/Clavulanate.", "Flagged Rx for physician substitution to Azithromycin 500mg.", "Dr. Vivek Mehra", "Accepted & Implemented", "Pooja Sharma, R.Ph"),
+            ("INT-2026-002", int_ts, "Harish Patel", "+91 97234 56789", "Renal Dose Review", "RX-2026-091", "Dolo 650 Tablet", "Stage 3 CKD (CrCl 42 mL/min); avoid nephrotoxic NSAIDs for analgesia.", "Counseled on paracetamol max 2g/day ceiling and renal hydration precautions.", "Dr. K. N. Joshi", "Accepted & Implemented", "Pooja Sharma, R.Ph"),
+            ("INT-2026-003", int_ts, "Priya Verma", "+91 98112 34567", "PPR 2015 Patient Counseling", "RX-2026-090", "Pan-D Capsule & Montair-LC", "Reviewed administration timing and asthma trigger avoidance during refill pickup.", "Instructed 30-min pre-breakfast Pan-D dosing and bedtime Montair-LC adherence.", "", "Completed & Documented", "Pooja Sharma, R.Ph"),
+        ]
+        cursor.executemany("""
+        INSERT INTO clinical_interventions (intervention_id, timestamp, patient_name, patient_phone, intervention_type, rx_id, medicine_involved, clinical_finding, recommendation_action, physician_notified, outcome_status, pharmacist_name)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, sample_interventions)
+
 
 
 # --- USER AUTHENTICATION & STAFF CRUD FUNCTIONS ---
 
 def authenticate_user(username, password):
+    ok, clean, _ = validate_login_input(username, password)
+    if not ok:
+        return None
     conn = get_connection()
     cur = conn.cursor()
-    cur.execute("SELECT * FROM staff WHERE (username = ? OR id = ?) AND status = 'Active'", (username.strip(), username.strip()))
+    cur.execute("SELECT * FROM staff WHERE (username = ? OR id = ?) AND status = 'Active'", (clean["username"], clean["username"]))
     user = cur.fetchone()
     conn.close()
-    if user and user["password"] == password.strip():
+    if user and user["password"] == clean["password"]:
         return dict(user)
     return None
 
@@ -565,13 +691,20 @@ def get_all_staff():
     return [dict(r) for r in rows]
 
 def create_staff_user(staff_id, name, role, username, password, email, phone, branch):
+    ok, clean, err = validate_staff_input(staff_id, name, role, username, password, email, phone, branch)
+    if not ok:
+        return False, err
+
     conn = get_connection()
     cur = conn.cursor()
     try:
         cur.execute("""
         INSERT INTO staff (id, name, role, username, password, email, phone, branch, status)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Active')
-        """, (staff_id.strip(), name.strip(), role.strip(), username.strip(), password.strip(), email.strip(), phone.strip(), branch.strip()))
+        """, (
+            clean["staff_id"], clean["name"], clean["role"], clean["username"],
+            clean["password"], clean["email"], clean["phone"], clean["branch"]
+        ))
         conn.commit()
         success, err = True, None
     except sqlite3.IntegrityError as e:
@@ -583,6 +716,10 @@ def create_staff_user(staff_id, name, role, username, password, email, phone, br
     return success, err
 
 def update_staff_user(staff_id, name, role, username, password, email, phone, branch, status="Active"):
+    ok, clean, err = validate_staff_input(staff_id, name, role, username, password, email, phone, branch, status)
+    if not ok:
+        return False, err
+
     conn = get_connection()
     cur = conn.cursor()
     try:
@@ -590,9 +727,17 @@ def update_staff_user(staff_id, name, role, username, password, email, phone, br
         UPDATE staff 
         SET name = ?, role = ?, username = ?, password = ?, email = ?, phone = ?, branch = ?, status = ?
         WHERE id = ?
-        """, (name.strip(), role.strip(), username.strip(), password.strip(), email.strip(), phone.strip(), branch.strip(), status.strip(), staff_id.strip()))
+        """, (
+            clean["name"], clean["role"], clean["username"], clean["password"],
+            clean["email"], clean["phone"], clean["branch"], clean["status"], clean["staff_id"]
+        ))
         conn.commit()
-        success, err = True, None
+        if cur.rowcount == 0:
+            success, err = False, "Staff user not found."
+        else:
+            success, err = True, None
+    except sqlite3.IntegrityError as e:
+        success, err = False, f"Username already exists ({e})"
     except Exception as e:
         success, err = False, str(e)
     finally:
@@ -600,12 +745,20 @@ def update_staff_user(staff_id, name, role, username, password, email, phone, br
     return success, err
 
 def delete_staff_user(staff_id):
+    ok, sid, _ = validate_identifier(staff_id, "Staff ID", 2, 30)
+    if not ok or sid.upper() == "STF-00":
+        return False
+
     conn = get_connection()
     cur = conn.cursor()
     try:
-        cur.execute("DELETE FROM staff WHERE id = ?", (staff_id,))
+        cur.execute("SELECT username FROM staff WHERE id = ?", (sid,))
+        row = cur.fetchone()
+        if row and row["username"] == "superadmin":
+            return False
+        cur.execute("DELETE FROM staff WHERE id = ?", (sid,))
         conn.commit()
-        success = True
+        success = cur.rowcount > 0
     except Exception:
         success = False
     finally:
@@ -630,37 +783,27 @@ def get_all_medicines():
     return res
 
 def add_medicine(med_data):
+    ok, clean, err = validate_medicine_data(med_data)
+    if not ok:
+        return False, err
+
     conn = get_connection()
     cur = conn.cursor()
     try:
-        med_id = med_data.get("id") or f"MED-{int(datetime.now().timestamp())}"
-        name = med_data.get("name") or "Unknown Medicine"
-        generic = med_data.get("generic") or name
-        category = med_data.get("category") or "General Medicine"
-        schedule = med_data.get("schedule") or med_data.get("schedule_type") or "Schedule H"
-        manufacturer = med_data.get("manufacturer") or "Pharma Labs Ltd."
-        batch = med_data.get("batch") or "BATCH-01"
-        expiry = med_data.get("expiry") or "2027-12-31"
-        days_to_expiry = int(med_data.get("days_to_expiry") or 365)
-        stock = int(med_data.get("stock") or 0)
-        unit = med_data.get("unit") or med_data.get("dosage_form") or "Strips"
-        mrp = float(med_data.get("mrp") or 0.0)
-        cost_price = float(med_data.get("cost_price") or med_data.get("cost") or (mrp * 0.7))
-        gst_pct = float(med_data.get("gst_pct") or 12.0)
-        rack = med_data.get("rack") or "Rack A-01"
-        cold_chain = 1 if med_data.get("cold_chain") else 0
-        interactions = json.dumps(med_data.get("interactions", []))
-
+        med_id = clean["id"] or f"MED-{int(datetime.now().timestamp())}"
         cur.execute("""
         INSERT INTO medicines (id, name, generic, category, schedule, manufacturer, batch, expiry, days_to_expiry, stock, unit, mrp, cost_price, gst_pct, rack, cold_chain, interactions)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
-            med_id, name, generic, category, schedule, manufacturer, batch,
-            expiry, days_to_expiry, stock, unit, mrp, cost_price, gst_pct, rack,
-            cold_chain, interactions
+            med_id, clean["name"], clean["generic"], clean["category"], clean["schedule"],
+            clean["manufacturer"], clean["batch"], clean["expiry"], clean["days_to_expiry"],
+            clean["stock"], clean["unit"], clean["mrp"], clean["cost_price"], clean["gst_pct"],
+            clean["rack"], 1 if clean["cold_chain"] else 0, json.dumps(clean["interactions"])
         ))
         conn.commit()
         success, err = True, None
+    except sqlite3.IntegrityError as e:
+        success, err = False, f"Medicine ID already exists ({e})"
     except Exception as e:
         success, err = False, str(e)
     finally:
@@ -668,12 +811,20 @@ def add_medicine(med_data):
     return success, err
 
 def update_medicine_stock(med_id, delta):
+    ok, clean, _ = validate_stock_delta(med_id, delta)
+    if not ok:
+        return False
+
     conn = get_connection()
     cur = conn.cursor()
     try:
-        cur.execute("UPDATE medicines SET stock = MAX(0, stock + ?) WHERE id = ?", (delta, med_id))
+        cur.execute("SELECT stock FROM medicines WHERE id = ?", (clean["med_id"],))
+        row = cur.fetchone()
+        if not row or (row["stock"] + clean["delta"]) < 0:
+            return False
+        cur.execute("UPDATE medicines SET stock = stock + ? WHERE id = ?", (clean["delta"], clean["med_id"]))
         conn.commit()
-        success = True
+        success = cur.rowcount > 0
     except Exception:
         success = False
     finally:
@@ -681,12 +832,15 @@ def update_medicine_stock(med_id, delta):
     return success
 
 def delete_medicine(med_id):
+    ok, clean_id, _ = validate_identifier(med_id, "Medicine ID", 2, 40)
+    if not ok:
+        return False
     conn = get_connection()
     cur = conn.cursor()
     try:
-        cur.execute("DELETE FROM medicines WHERE id = ?", (med_id,))
+        cur.execute("DELETE FROM medicines WHERE id = ?", (clean_id,))
         conn.commit()
-        success = True
+        success = cur.rowcount > 0
     except Exception:
         success = False
     finally:
@@ -730,13 +884,17 @@ def get_all_prescriptions():
     return res
 
 def add_prescription(rx_data):
+    ok, clean, err = validate_prescription_data(rx_data)
+    if not ok:
+        return False, err
+
     conn = get_connection()
     cur = conn.cursor()
     try:
-        rx_id = rx_data.get("rx_id") or f"RX-2026-{int(datetime.now().timestamp())}"
-        patient_name = rx_data.get("patient_name") or "Walk-in Patient"
-        patient_id = rx_data.get("patient_id")
-        
+        rx_id = clean["rx_id"] or f"RX-2026-{int(datetime.now().timestamp())}"
+        patient_name = clean["patient_name"]
+        patient_id = clean["patient_id"]
+
         # If patient_id was not provided, look up patient by name or auto-generate
         if not patient_id:
             cur.execute("SELECT id FROM patients WHERE LOWER(name) = LOWER(?)", (patient_name,))
@@ -748,28 +906,21 @@ def add_prescription(rx_data):
                 cur.execute("""
                 INSERT INTO patients (id, name, age, gender, phone, allergies, chronic_conditions, loyalty_points, recent_doctor)
                 VALUES (?, ?, 30, 'Unknown', '+91 98200 00000', '[]', '[]', 0, ?)
-                """, (patient_id, patient_name, rx_data.get("doctor_name", "Consulting Physician")))
-
-        doctor_name = rx_data.get("doctor_name") or "Consulting Physician"
-        hospital = rx_data.get("hospital") or "Apex Multispecialty Hospital"
-        rx_date = rx_data.get("date") or datetime.now().strftime("%Y-%m-%d")
-        status = rx_data.get("status") or "Pending Clinical Verification"
-        items = rx_data.get("items") or []
-        notes = rx_data.get("notes") or rx_data.get("diagnosis") or ""
-        verified_by = rx_data.get("verified_by")
-        verified_at = rx_data.get("verified_at")
+                """, (patient_id, patient_name, clean["doctor_name"]))
 
         cur.execute("""
         INSERT INTO prescriptions (rx_id, patient_name, patient_id, doctor_name, hospital, date, status, items, notes, verified_by, verified_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             rx_id, patient_name, patient_id,
-            doctor_name, hospital, rx_date,
-            status, json.dumps(items), notes,
-            verified_by, verified_at
+            clean["doctor_name"], clean["hospital"], clean["date"],
+            clean["status"], json.dumps(clean["items"]), clean["notes"],
+            clean["verified_by"], clean["verified_at"]
         ))
         conn.commit()
         success, err = True, None
+    except sqlite3.IntegrityError as e:
+        success, err = False, f"Prescription ID already exists ({e})"
     except Exception as e:
         success, err = False, str(e)
     finally:
@@ -777,16 +928,28 @@ def add_prescription(rx_data):
     return success, err
 
 def update_prescription_status(rx_id, status, verified_by=None):
+    ok, clean_id, _ = validate_identifier(rx_id, "Prescription ID", 2, 40)
+    if not ok:
+        return False
+    ok, clean_status, _ = validate_required_text(status, "Prescription status", 2, 80)
+    if not ok:
+        return False
+    clean_verifier = None
+    if verified_by is not None and str(verified_by).strip():
+        ok, clean_verifier, _ = validate_required_text(str(verified_by), "Verifier", 2, 100)
+        if not ok:
+            return False
+
     conn = get_connection()
     cur = conn.cursor()
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     try:
-        if verified_by:
-            cur.execute("UPDATE prescriptions SET status = ?, verified_by = ?, verified_at = ? WHERE rx_id = ?", (status, verified_by, now, rx_id))
+        if clean_verifier:
+            cur.execute("UPDATE prescriptions SET status = ?, verified_by = ?, verified_at = ? WHERE rx_id = ?", (clean_status, clean_verifier, now, clean_id))
         else:
-            cur.execute("UPDATE prescriptions SET status = ? WHERE rx_id = ?", (status, rx_id))
+            cur.execute("UPDATE prescriptions SET status = ? WHERE rx_id = ?", (clean_status, clean_id))
         conn.commit()
-        success = True
+        success = cur.rowcount > 0
     except Exception:
         success = False
     finally:
@@ -797,38 +960,50 @@ def update_prescription_status(rx_id, status, verified_by=None):
 # --- INVOICES / BILLING CRUD FUNCTIONS ---
 
 def create_invoice(invoice_data):
+    strict_phone = get_feature_flag("policy.strict_phone_validation", True)
+    strict_fefo = get_feature_flag("policy.fefo_strict_block", True)
+    ok, clean, err = validate_invoice_data(invoice_data, strict_phone=strict_phone)
+    if not ok:
+        return False, err
+
     conn = get_connection()
     cur = conn.cursor()
     try:
-        inv_id = invoice_data.get("invoice_id") or f"INV-{int(datetime.now().timestamp())}"
-        inv_ts = invoice_data.get("timestamp") or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        patient_name = invoice_data.get("patient_name") or "Walk-in Customer"
-        cashier_name = invoice_data.get("cashier_name") or "Cashier"
-        payment_method = invoice_data.get("payment_method") or "Cash"
-        subtotal = float(invoice_data.get("subtotal") or 0.0)
-        gst_amount = float(invoice_data.get("gst_amount") or 0.0)
-        total_amount = float(invoice_data.get("total_amount") or (subtotal + gst_amount))
-        items_list = invoice_data.get("items") or []
+        for it in clean["items"]:
+            med_id = it.get("med_id") or it.get("id")
+            qty = it["qty"]
+            if med_id:
+                cur.execute("SELECT id, name, stock, days_to_expiry FROM medicines WHERE id = ?", (med_id,))
+                med_row = cur.fetchone()
+                if med_row:
+                    if med_row["stock"] < qty:
+                        return False, f"Insufficient stock for {med_row['name']} (Available: {med_row['stock']}, Requested: {qty})."
+                    if strict_fefo and med_row["days_to_expiry"] <= 0:
+                        return False, f"Cannot dispense expired batch for {med_row['name']}."
+
+        inv_id = clean["invoice_id"] or f"INV-{int(datetime.now().timestamp())}"
+        inv_ts = clean["timestamp"] or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        items_list = clean["items"]
 
         cur.execute("""
         INSERT INTO invoices (invoice_id, timestamp, patient_name, cashier_name, payment_method, subtotal, gst_amount, total_amount, items_json)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
-            inv_id, inv_ts, patient_name,
-            cashier_name, payment_method, subtotal,
-            gst_amount, total_amount, json.dumps(items_list)
+            inv_id, inv_ts, clean["patient_name"],
+            clean["cashier_name"], clean["payment_method"], clean["subtotal"],
+            clean["gst_amount"], clean["total_amount"], json.dumps(items_list)
         ))
         # Deduct stock for all items
-        for it in invoice_data["items"]:
+        for it in items_list:
             med_id = it.get("med_id") or it.get("id")
-            qty = it.get("qty", 1)
+            qty = it["qty"]
             if med_id:
                 cur.execute("UPDATE medicines SET stock = MAX(0, stock - ?) WHERE id = ?", (qty, med_id))
-                # Attribute sold units to active consignment batches for Pay-on-Sale tracking
-        for it in invoice_data.get("items", []):
+        # Attribute sold units to active consignment batches for Pay-on-Sale tracking
+        for it in items_list:
             med_id = it.get("med_id") or it.get("id")
             med_name = it.get("name") or it.get("medicine")
-            qty = int(it.get("qty", 1))
+            qty = it["qty"]
             if not med_id and not med_name:
                 continue
             cur.execute("""
@@ -849,6 +1024,8 @@ def create_invoice(invoice_data):
                         break
         conn.commit()
         success, err = True, None
+    except sqlite3.IntegrityError as e:
+        success, err = False, f"Invoice ID already exists ({e})"
     except Exception as e:
         success, err = False, str(e)
     finally:
@@ -907,34 +1084,28 @@ def get_all_deliveries():
     return [dict(r) for r in rows]
 
 def create_delivery_order(deliv_data):
+    ok, clean, err = validate_delivery_data(deliv_data)
+    if not ok:
+        return False, err
+
     conn = get_connection()
     cur = conn.cursor()
     try:
-        order_id = deliv_data.get("order_id") or f"ORD-{int(datetime.now().timestamp())}"
-        patient_name = deliv_data.get("patient_name") or "Customer"
-        address = deliv_data.get("address") or "Standard Address"
-        phone = deliv_data.get("phone") or deliv_data.get("patient_phone") or "+91 98200 00000"
-        agent_name = deliv_data.get("agent_name") or "Unassigned Rider"
-        status = deliv_data.get("status") or "Packaging & Verification"
-        time_slot = deliv_data.get("time_slot") or "15:00 - 16:30"
-        items_count = int(deliv_data.get("items_count") or 1)
-        amount = float(deliv_data.get("amount") or 0.0)
-        payment_status = deliv_data.get("payment_status") or (f"Cash on Delivery (₹{amount:.2f})" if amount > 0 else "Prepaid")
-        otp = str(deliv_data.get("otp") or "4821")
-        cold_chain_pack = 1 if deliv_data.get("cold_chain_pack") else 0
-
+        order_id = clean["order_id"] or f"ORD-{int(datetime.now().timestamp())}"
         cur.execute("""
         INSERT INTO delivery_orders (order_id, patient_name, address, phone, agent_name, status, time_slot, items_count, cold_chain_pack, amount, payment_status, otp)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
-            order_id, patient_name, address,
-            phone, agent_name, status,
-            time_slot, items_count,
-            cold_chain_pack,
-            amount, payment_status, otp
+            order_id, clean["patient_name"], clean["address"],
+            clean["phone"], clean["agent_name"], clean["status"],
+            clean["time_slot"], clean["items_count"],
+            1 if clean["cold_chain_pack"] else 0,
+            clean["amount"], clean["payment_status"], clean["otp"]
         ))
         conn.commit()
         success, err = True, None
+    except sqlite3.IntegrityError as e:
+        success, err = False, f"Order ID already exists ({e})"
     except Exception as e:
         success, err = False, str(e)
     finally:
@@ -942,12 +1113,19 @@ def create_delivery_order(deliv_data):
     return success, err
 
 def update_delivery_status(order_id, status):
+    ok, clean_id, _ = validate_identifier(order_id, "Order ID", 2, 40)
+    if not ok:
+        return False
+    ok, clean_status, _ = validate_required_text(status, "Delivery status", 2, 80)
+    if not ok:
+        return False
+
     conn = get_connection()
     cur = conn.cursor()
     try:
-        cur.execute("UPDATE delivery_orders SET status = ? WHERE order_id = ?", (status, order_id))
+        cur.execute("UPDATE delivery_orders SET status = ? WHERE order_id = ?", (clean_status, clean_id))
         conn.commit()
-        success = True
+        success = cur.rowcount > 0
     except Exception:
         success = False
     finally:
@@ -958,29 +1136,23 @@ def update_delivery_status(order_id, status):
 # --- NARCOTIC & PATIENTS & LOGS ---
 
 def add_narcotic_record(rec_data):
+    req_reg = get_feature_flag("policy.narcotic_doctor_reg", True)
+    ok, clean, _ = validate_narcotic_data(rec_data, require_doctor_reg=req_reg)
+    if not ok:
+        return False
+
     conn = get_connection()
     cur = conn.cursor()
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     try:
-        rx_id = rec_data.get("rx_id") or f"RX-{int(datetime.now().timestamp())}"
-        patient_name = rec_data.get("patient_name") or "Patient"
-        patient_phone = rec_data.get("patient_phone") or "+91 98200 00000"
-        doctor_name = rec_data.get("doctor_name") or "Prescribing Doctor"
-        doctor_reg_no = rec_data.get("doctor_reg_no") or "MCI-48201"
-        medicine_name = rec_data.get("medicine_name") or "Controlled Substance"
-        batch_no = rec_data.get("batch_no") or "BATCH-NDPS"
-        quantity = int(rec_data.get("quantity") or 10)
-        pharmacist_name = rec_data.get("pharmacist_name") or "Licensed Pharmacist"
-        pharmacist_reg_no = rec_data.get("pharmacist_reg_no") or "MH-REG-84920"
-
         cur.execute("""
         INSERT INTO narcotic_register (timestamp, rx_id, patient_name, patient_phone, doctor_name, doctor_reg_no, medicine_name, batch_no, quantity, pharmacist_name, pharmacist_reg_no, auth_pin_verified)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
-            now, rx_id, patient_name, patient_phone,
-            doctor_name, doctor_reg_no,
-            medicine_name, batch_no, quantity,
-            pharmacist_name, pharmacist_reg_no, 1
+            now, clean["rx_id"], clean["patient_name"], clean["patient_phone"],
+            clean["doctor_name"], clean["doctor_reg_no"],
+            clean["medicine_name"], clean["batch_no"], clean["quantity"],
+            clean["pharmacist_name"], clean["pharmacist_reg_no"], 1
         ))
         conn.commit()
         success = True
@@ -1013,22 +1185,21 @@ def get_all_patients():
     return res
 
 def add_patient(p_data):
+    ok, clean, _ = validate_patient_data(p_data)
+    if not ok:
+        return False
+
     conn = get_connection()
     cur = conn.cursor()
     try:
-        p_id = p_data.get("id") or f"PAT-{secrets.token_hex(2).upper()}"
-        name = p_data.get("name") or "Patient"
-        age = int(p_data.get("age") or 30)
-        gender = p_data.get("gender") or "Unknown"
-        phone = p_data.get("phone") or "+91 98200 00000"
-
+        p_id = clean["id"] or f"PAT-{secrets.token_hex(2).upper()}"
         cur.execute("""
         INSERT INTO patients (id, name, age, gender, phone, allergies, chronic_conditions, loyalty_points, recent_doctor)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
-            p_id, name, age, gender, phone,
-            json.dumps(p_data.get("allergies", [])), json.dumps(p_data.get("chronic_conditions", [])),
-            p_data.get("loyalty_points", 0), p_data.get("recent_doctor", "")
+            p_id, clean["name"], clean["age"], clean["gender"], clean["phone"],
+            json.dumps(clean["allergies"]), json.dumps(clean["chronic_conditions"]),
+            clean["loyalty_points"], clean["recent_doctor"]
         ))
         conn.commit()
         success = True
@@ -1045,6 +1216,38 @@ def get_all_suppliers():
     rows = cur.fetchall()
     conn.close()
     return [dict(r) for r in rows]
+
+def add_supplier(sup_data) -> Tuple[bool, Optional[str]]:
+    ok, clean, err = validate_supplier_data(sup_data)
+    if not ok:
+        return False, err
+
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        raw_id = clean.get("id")
+        if raw_id is not None and str(raw_id).strip():
+            ok_id, sup_id, err_id = validate_identifier(raw_id, "Supplier ID", 2, 40)
+            if not ok_id:
+                return False, err_id
+        else:
+            sup_id = f"SUP-{secrets.token_hex(2).upper()}"
+
+        cur.execute("""
+        INSERT INTO suppliers (id, name, contact_person, phone, email, gstin, address, payment_terms)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            sup_id, clean["name"], clean["contact_person"], clean["phone"],
+            clean["email"], clean["gstin"], clean["address"], clean["payment_terms"]
+        ))
+        conn.commit()
+        return True, None
+    except sqlite3.IntegrityError as e:
+        return False, f"Supplier ID already exists ({e})"
+    except Exception as e:
+        return False, str(e)
+    finally:
+        conn.close()
 
 def get_all_purchase_orders():
     conn = get_connection()
@@ -1081,29 +1284,31 @@ def get_all_purchase_orders():
     return res
 
 def add_purchase_order(po_data):
+    ok, clean, _ = validate_purchase_order_data(po_data)
+    if not ok:
+        return False
+
     conn = get_connection()
     cur = conn.cursor()
     try:
-        po_id = po_data.get("po_id") or f"PO-{int(datetime.now().timestamp())}"
-        po_date = po_data.get("date") or po_data.get("order_date") or datetime.now().strftime("%Y-%m-%d")
-        supplier_name = po_data.get("supplier_name") or "MedPharma Distributors"
-        status = po_data.get("status") or "Pending Delivery"
-        items = po_data.get("items") or po_data.get("items_json") or []
-        total_amount = float(po_data.get("total_amount") or 0.0)
-        received_date = po_data.get("received_date") or (po_date if status in ("Received & Added to Stock", "Goods Received", "Delivered", "Received & Stocked") else None)
-        created_by = po_data.get("created_by") or "Inventory Manager"
+        po_id = clean["po_id"] or f"PO-{int(datetime.now().timestamp())}"
+        po_date = clean["date"]
+        status = clean["status"]
+        received_date = clean["received_date"] or (po_date if status in ("Received & Added to Stock", "Goods Received", "Delivered", "Received & Stocked") else None)
 
         cur.execute("""
         INSERT INTO purchase_orders (po_id, date, supplier_name, status, items_json, total_amount, received_date, created_by)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """, (
-            po_id, po_date, supplier_name, status,
-            json.dumps(items), total_amount,
-            received_date, created_by
+            po_id, po_date, clean["supplier_name"], status,
+            json.dumps(clean["items"]), clean["total_amount"],
+            received_date, clean["created_by"]
         ))
         if status in ("Received & Added to Stock", "Goods Received", "Delivered", "Received & Stocked"):
-            auto_inc = po_data.get("auto_increment_stock", False)
-            _internal_inward_consignment(cur, po_data, auto_increment_stock=auto_inc)
+            po_payload = dict(clean)
+            po_payload["po_id"] = po_id
+            po_payload["received_date"] = received_date
+            _internal_inward_consignment(cur, po_payload, auto_increment_stock=clean["auto_increment_stock"])
         conn.commit()
         success = True
     except Exception:
@@ -1121,18 +1326,27 @@ def get_temperature_logs(limit=20):
     return [dict(r) for r in rows]
 
 def add_temperature_log(sensor_id, temp, status="Optimal (2-8°C)"):
+    ok, clean, _ = validate_temperature_reading(sensor_id, temp)
+    if not ok:
+        return False
+    ok_status, clean_status, _ = validate_required_text(status, "Temperature status", 2, 80)
+    if not ok_status:
+        return False
+
     conn = get_connection()
     cur = conn.cursor()
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    alert = 1 if (temp < 2.0 or temp > 8.0) else 0
+    parsed_temp = clean["temperature"]
+    alert = 1 if (parsed_temp < 2.0 or parsed_temp > 8.0) else 0
     try:
         cur.execute("""
         INSERT INTO temperature_logs (timestamp, sensor_id, temperature, status, alert_triggered)
         VALUES (?, ?, ?, ?, ?)
-        """, (now, sensor_id, temp, status, alert))
+        """, (now, clean["sensor_id"], parsed_temp, clean_status, alert))
         conn.commit()
+        return True
     except Exception:
-        pass
+        return False
     finally:
         conn.close()
 
@@ -1145,12 +1359,19 @@ def get_refill_schedules():
     return [dict(r) for r in rows]
 
 def update_refill_status(refill_id, status):
+    ok, clean_id, _ = validate_identifier(refill_id, "Refill ID", 2, 40)
+    if not ok:
+        return False
+    ok, clean_status, _ = validate_required_text(status, "Refill status", 2, 80)
+    if not ok:
+        return False
+
     conn = get_connection()
     cur = conn.cursor()
     try:
-        cur.execute("UPDATE refill_schedules SET status = ? WHERE id = ?", (status, refill_id))
+        cur.execute("UPDATE refill_schedules SET status = ? WHERE id = ?", (clean_status, clean_id))
         conn.commit()
-        success = True
+        success = cur.rowcount > 0
     except Exception:
         success = False
     finally:
@@ -1375,52 +1596,65 @@ def get_daily_z_report_data(target_date: Optional[str] = None) -> Dict[str, Any]
 
 def save_closed_z_report(z_data: Dict[str, Any]) -> Dict[str, Any]:
     """Persist an immutable signed End-of-Day Z-Report into the database."""
+    ok, clean, err = validate_z_report_data(z_data)
+    if not ok:
+        return {"success": False, "error": err}
+
     conn = get_connection()
     cur = conn.cursor()
-    
-    z_id = z_data.get("z_report_id") or f"Z-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
-    report_date = z_data.get("report_date") or datetime.now().strftime("%Y-%m-%d")
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    gen_by = z_data.get("generated_by", "Store Admin")
-    
-    op_float = float(z_data.get("opening_float", 2000.0))
-    cash_s = float(z_data.get("cash_sales", 0.0))
-    cash_p = float(z_data.get("cash_payouts", 0.0))
-    exp_c = float(z_data.get("expected_cash", op_float + cash_s - cash_p))
-    act_c = float(z_data.get("actual_cash", exp_c))
-    var_c = float(z_data.get("variance", act_c - exp_c))
-    
-    upi_s = float(z_data.get("upi_sales", 0.0))
-    card_s = float(z_data.get("card_sales", 0.0))
-    tot_s = float(z_data.get("total_sales", 0.0))
-    tot_gst = float(z_data.get("total_gst", 0.0))
-    cgst = float(z_data.get("cgst", tot_gst / 2.0))
-    sgst = float(z_data.get("sgst", tot_gst / 2.0))
-    bills = int(z_data.get("total_bills", 0))
-    notes = z_data.get("notes", "Clean End-of-Day Close")
-    
-    cur.execute("""
-    INSERT INTO z_reports (
-        z_report_id, report_date, generated_at, generated_by,
-        opening_float, cash_sales, cash_payouts, expected_cash,
-        actual_cash, variance, upi_sales, card_sales, total_sales,
-        total_gst, cgst, sgst, total_bills, status, notes
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CLOSED & SIGNED', ?)
-    ON CONFLICT(z_report_id) DO UPDATE SET
-        actual_cash = excluded.actual_cash,
-        variance = excluded.variance,
-        notes = excluded.notes,
-        generated_at = excluded.generated_at
-    """, (
-        z_id, report_date, now_str, gen_by,
-        op_float, cash_s, cash_p, exp_c,
-        act_c, var_c, upi_s, card_s, tot_s,
-        tot_gst, cgst, sgst, bills, notes
-    ))
-    conn.commit()
-    conn.close()
-    
-    return {"success": True, "z_report_id": z_id}
+    try:
+        raw_zid = z_data.get("z_report_id")
+        if raw_zid is not None and str(raw_zid).strip():
+            ok_id, z_id, err_id = validate_identifier(raw_zid, "Z-Report ID", 2, 50)
+            if not ok_id:
+                return {"success": False, "error": err_id}
+        else:
+            z_id = f"Z-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+
+        report_date = clean["report_date"]
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        gen_by = str(z_data.get("generated_by", "Store Admin")).strip() or "Store Admin"
+
+        op_float = clean["opening_float"]
+        cash_s = clean["cash_sales"]
+        cash_p = clean["cash_payouts"]
+        exp_c = clean["expected_cash"]
+        act_c = clean["actual_cash"]
+        var_c = clean["variance"]
+
+        upi_s = clean["upi_sales"]
+        card_s = clean["card_sales"]
+        tot_s = clean["total_sales"]
+        tot_gst = clean["total_gst"]
+        cgst = float(z_data.get("cgst", tot_gst / 2.0))
+        sgst = float(z_data.get("sgst", tot_gst / 2.0))
+        bills = clean["total_bills"]
+        notes = clean["notes"]
+
+        cur.execute("""
+        INSERT INTO z_reports (
+            z_report_id, report_date, generated_at, generated_by,
+            opening_float, cash_sales, cash_payouts, expected_cash,
+            actual_cash, variance, upi_sales, card_sales, total_sales,
+            total_gst, cgst, sgst, total_bills, status, notes
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CLOSED & SIGNED', ?)
+        ON CONFLICT(z_report_id) DO UPDATE SET
+            actual_cash = excluded.actual_cash,
+            variance = excluded.variance,
+            notes = excluded.notes,
+            generated_at = excluded.generated_at
+        """, (
+            z_id, report_date, now_str, gen_by,
+            op_float, cash_s, cash_p, exp_c,
+            act_c, var_c, upi_s, card_s, tot_s,
+            tot_gst, cgst, sgst, bills, notes
+        ))
+        conn.commit()
+        return {"success": True, "z_report_id": z_id}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+    finally:
+        conn.close()
 
 def get_all_z_reports(limit: int = 50) -> List[Dict[str, Any]]:
     """Retrieve historical closed Z-Reports."""
@@ -1616,30 +1850,49 @@ def settle_supplier_payment(payout_data):
         'paid_by': str
     }
     """
+    ok, clean, err = validate_supplier_payout_data(payout_data)
+    if not ok:
+        return False, err
+
     conn = get_connection()
     cur = conn.cursor()
     try:
         payout_id = f"PAY-{datetime.now().strftime('%Y%m%d%H%M%S')}"
         ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        supplier_name = payout_data["supplier_name"]
-        amount_paid = float(payout_data["amount_paid"])
-        units_settled = int(payout_data.get("units_settled", 0))
-        batch_id = payout_data.get("batch_id")
-        
+        supplier_name = clean["supplier_name"]
+        amount_paid = clean["amount_paid"]
+        units_settled = clean["units_settled"]
+        batch_id = clean["batch_id"]
+
+        if batch_id:
+            cur.execute(
+                "SELECT id, units_sold, cost_price, total_paid FROM consignment_batches WHERE id = ?",
+                (batch_id,),
+            )
+            b_row = cur.fetchone()
+            if not b_row:
+                return False, "Selected consignment batch does not exist."
+            pending_due = round(
+                max(0.0, float(b_row["units_sold"]) * float(b_row["cost_price"]) - float(b_row["total_paid"])),
+                2,
+            )
+            if amount_paid > pending_due + 0.01:
+                return False, "Settlement amount exceeds pending balance due for this batch."
+
         cur.execute("""
         INSERT INTO supplier_payouts (payout_id, timestamp, supplier_name, po_id, medicine_name, units_settled, rate, amount_paid, payment_mode, reference_no, notes, paid_by)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             payout_id, ts, supplier_name,
-            payout_data.get("po_id", ""),
-            payout_data.get("medicine_name", ""),
+            clean["po_id"],
+            clean["medicine_name"],
             units_settled,
-            float(payout_data.get("rate", 0.0)),
+            clean["rate"],
             amount_paid,
-            payout_data.get("payment_mode", "NEFT Bank Transfer"),
-            payout_data.get("reference_no", ""),
-            payout_data.get("notes", ""),
-            payout_data.get("paid_by", "Admin")
+            clean["payment_mode"],
+            clean["reference_no"],
+            clean["notes"],
+            clean["paid_by"]
         ))
         
         # Update consignment batch if specified, or distribute across supplier batches
@@ -1747,7 +2000,8 @@ def get_system_overview_stats():
         "staff", "medicines", "prescriptions", "invoices", "delivery_orders",
         "patients", "narcotic_register", "purchase_orders", "suppliers",
         "temperature_logs", "refill_schedules", "z_reports",
-        "consignment_batches", "supplier_payouts", "audit_logs", "system_features"
+        "consignment_batches", "supplier_payouts", "audit_logs", "system_features",
+        "adr_reports", "clinical_interventions"
     ]
     counts = {}
     for t in tables:
@@ -1774,3 +2028,111 @@ def get_system_overview_stats():
         "table_counts": counts,
         "server_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     }
+
+
+# --- CLINICAL PHARMACOVIGILANCE (ADR) & MTM INTERVENTIONS ---
+
+def get_adr_reports(limit: int = 100) -> List[Dict[str, Any]]:
+    """Retrieve Adverse Drug Reaction (ADR) pharmacovigilance logs."""
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM adr_reports ORDER BY timestamp DESC, adr_id DESC LIMIT ?", (limit,))
+    rows = cur.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def add_adr_report(adr_data: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
+    """Validate and record an Adverse Drug Reaction report."""
+    ok, clean, err = validate_adr_report_data(adr_data)
+    if not ok:
+        return False, err
+
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        adr_id = clean["adr_id"] or f"ADR-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+        now_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        cur.execute("""
+        INSERT INTO adr_reports (
+            adr_id, timestamp, patient_name, patient_id, medicine_name, batch_no,
+            severity, causality, reaction_desc, action_taken, outcome, reported_by, status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            adr_id, now_ts, clean["patient_name"], clean["patient_id"],
+            clean["medicine_name"], clean["batch_no"], clean["severity"],
+            clean["causality"], clean["reaction_desc"], clean["action_taken"],
+            clean["outcome"], clean["reported_by"], clean["status"]
+        ))
+        conn.commit()
+        return True, adr_id
+    except sqlite3.IntegrityError as e:
+        return False, f"ADR Report ID already exists ({e})"
+    except Exception as e:
+        return False, str(e)
+    finally:
+        conn.close()
+
+
+def update_adr_status(adr_id: str, status: str) -> bool:
+    """Update pharmacovigilance ADR report status."""
+    ok, clean_id, _ = validate_identifier(adr_id, "ADR ID", 2, 40)
+    if not ok:
+        return False
+    ok, clean_status, _ = validate_required_text(status, "ADR status", 2, 80)
+    if not ok:
+        return False
+
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("UPDATE adr_reports SET status = ? WHERE adr_id = ?", (clean_status, clean_id))
+        conn.commit()
+        return cur.rowcount > 0
+    except Exception:
+        return False
+    finally:
+        conn.close()
+
+
+def get_clinical_interventions(limit: int = 100) -> List[Dict[str, Any]]:
+    """Retrieve Clinical Pharmacist MTM, Counseling, and Dose Intervention ledger."""
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM clinical_interventions ORDER BY timestamp DESC, intervention_id DESC LIMIT ?", (limit,))
+    rows = cur.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def add_clinical_intervention(int_data: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
+    """Validate and record an MTM, PPR 2015 Counseling, or Renal Dose intervention."""
+    ok, clean, err = validate_clinical_intervention_data(int_data)
+    if not ok:
+        return False, err
+
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        int_id = clean["intervention_id"] or f"INT-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+        now_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        cur.execute("""
+        INSERT INTO clinical_interventions (
+            intervention_id, timestamp, patient_name, patient_phone, intervention_type,
+            rx_id, medicine_involved, clinical_finding, recommendation_action,
+            physician_notified, outcome_status, pharmacist_name
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            int_id, now_ts, clean["patient_name"], clean["patient_phone"],
+            clean["intervention_type"], clean["rx_id"], clean["medicine_involved"],
+            clean["clinical_finding"], clean["recommendation_action"],
+            clean["physician_notified"], clean["outcome_status"], clean["pharmacist_name"]
+        ))
+        conn.commit()
+        return True, int_id
+    except sqlite3.IntegrityError as e:
+        return False, f"Intervention ID already exists ({e})"
+    except Exception as e:
+        return False, str(e)
+    finally:
+        conn.close()

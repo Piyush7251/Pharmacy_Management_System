@@ -54,8 +54,13 @@ else:
 if __name__ == "__main__":
     try:
         if "--web" in sys.argv or "--server" in sys.argv:
-            from web_app import run_web_server
-            run_web_server()
+            from web_app import run_web_server, _parse_cli_args
+            web_args = _parse_cli_args(sys.argv[1:])
+            run_web_server(
+                host=web_args.host,
+                port=web_args.port,
+                auto_open=not web_args.no_browser,
+            )
         elif "--legacy" in sys.argv:
             print("[TQM Pharm] Launching in Legacy CustomTkinter mode...")
             from app import PharmacyApplication

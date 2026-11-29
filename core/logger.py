@@ -15,15 +15,30 @@ from typing import List, Dict, Any, Tuple, Optional
 from config.settings import get_settings
 from core.db import get_connection, DB_PATH
 
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _resolve_path(p: str) -> str:
+    """Expand user home shortcuts and anchor relative paths to project root."""
+    expanded = os.path.expanduser(p)
+    if not os.path.isabs(expanded):
+        expanded = os.path.join(BASE_DIR, expanded)
+    return os.path.abspath(expanded)
+
+
+def _open_log_handler(log_dir: str) -> Tuple[str, str, logging.FileHandler]:
+    """Ensure log_dir exists and open its activity.log handler."""
+    os.makedirs(log_dir, exist_ok=True)
+    log_file = os.path.join(log_dir, "activity.log")
+    return log_dir, log_file, logging.FileHandler(log_file, encoding="utf-8")
+
+
 # Initialize logs directory
 _cfg = get_settings()
-LOG_DIR = os.path.abspath(_cfg.system.log_dir)
-os.makedirs(LOG_DIR, exist_ok=True)
-
-LOG_FILE = os.path.join(LOG_DIR, "activity.log")
-
-# Setup Python logging facility
-_file_handler = logging.FileHandler(LOG_FILE, encoding="utf-8")
+try:
+    LOG_DIR, LOG_FILE, _file_handler = _open_log_handler(_resolve_path(_cfg.system.log_dir))
+except OSError:
+    LOG_DIR, LOG_FILE, _file_handler = _open_log_handler(os.path.join(BASE_DIR, "logs"))
 _file_formatter = logging.Formatter(
     fmt="%(asctime)s [%(levelname)s] [%(name)s] %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S"
@@ -164,8 +179,18 @@ def backup_sqlite_database(custom_backup_dir: Optional[str] = None) -> Tuple[boo
     """
     try:
         cfg = get_settings()
-        backup_folder = custom_backup_dir or os.path.abspath(cfg.system.backup_dir)
-        os.makedirs(backup_folder, exist_ok=True)
+        backup_folder = (
+            _resolve_path(custom_backup_dir)
+            if custom_backup_dir
+            else _resolve_path(cfg.system.backup_dir)
+        )
+        try:
+            os.makedirs(backup_folder, exist_ok=True)
+        except OSError:
+            if custom_backup_dir:
+                raise
+            backup_folder = os.path.join(BASE_DIR, "backups")
+            os.makedirs(backup_folder, exist_ok=True)
         
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         backup_filename = f"pharmacy_backup_{timestamp}.db"
