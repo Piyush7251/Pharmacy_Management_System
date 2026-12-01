@@ -311,6 +311,7 @@
                 }
             ],
             z_reports: [],
+            sales_returns: [],
             system_features: defaultSystemFeatures(),
             settings: defaultSettings(),
             audit_logs: [
@@ -348,6 +349,7 @@
             db = createSeedDb();
             writeRawDb(db);
         }
+        if (!Array.isArray(db.sales_returns)) db.sales_returns = [];
         return db;
     }
 
@@ -540,12 +542,20 @@
             ? (db.z_reports || []).find((z) => z.report_date === query) || null
             : null;
 
+        const returns = (db.sales_returns || []).filter((ret) => isAll || String(ret.timestamp || "").startsWith(query));
+        const refund_count = returns.length;
+        const total_refunds = Number(returns.reduce((s, r) => s + (Number(r.refund_amount) || 0), 0).toFixed(2));
+        const net_revenue = Number(Math.max(0, gross_sales - total_refunds).toFixed(2));
+
         return {
             report_date: query,
             is_all_dates: isAll,
             total_bills,
             gross_sales: Number(gross_sales.toFixed(2)),
             net_sales: Number(net_sales.toFixed(2)),
+            total_refunds,
+            refund_count,
+            net_revenue,
             total_gst: Number(total_gst.toFixed(2)),
             cgst: Number(cgst.toFixed(2)),
             sgst: Number(sgst.toFixed(2)),
@@ -757,7 +767,8 @@
                     audit_logs: db.audit_logs.length,
                     system_features: db.system_features.length,
                     adr_reports: db.adr_reports.length,
-                    clinical_interventions: db.clinical_interventions.length
+                    clinical_interventions: db.clinical_interventions.length,
+                    sales_returns: (db.sales_returns || []).length
                 },
                 server_time: nowDateTime()
             };
@@ -1248,6 +1259,22 @@
             const invId = (inv.invoice_id && String(inv.invoice_id).trim()) || `INV-${Math.floor(Date.now() / 1000)}`;
             if (db.invoices.some((i) => i.invoice_id === invId)) return { success: false, error: "Invoice ID already exists." };
 
+            const redeemed = parseInt(inv.loyalty_points_redeemed || 0, 10) || 0;
+            let redeemPatient = null;
+            if (redeemed > 0) {
+                if (!inv.patient_phone || !String(inv.patient_phone).trim()) {
+                    return { success: false, error: "Patient mobile number is required to redeem loyalty points." };
+                }
+                redeemPatient = db.patients.find((p) => normalizePhone10(p.phone) === normalizePhone10(inv.patient_phone));
+                if (!redeemPatient) {
+                    return { success: false, error: "Registered patient profile not found for loyalty redemption." };
+                }
+                const availPts = Number(redeemPatient.loyalty_points) || 0;
+                if (redeemed > availPts) {
+                    return { success: false, error: `Insufficient loyalty points (Available: ${availPts}, Requested: ${redeemed}).` };
+                }
+            }
+
             // Decrement stock & update consignment units_sold
             for (const it of items) {
                 const medId = it.med_id || it.id;
@@ -1267,6 +1294,10 @@
                 }
             }
 
+            if (redeemPatient && redeemed > 0) {
+                redeemPatient.loyalty_points = Math.max(0, (Number(redeemPatient.loyalty_points) || 0) - redeemed);
+            }
+
             const totalAmt = Number(inv.total_amount) || 0;
             db.invoices.unshift({
                 invoice_id: invId,
@@ -1277,6 +1308,8 @@
                 subtotal: Number(inv.subtotal) || totalAmt,
                 gst_amount: Number(inv.gst_amount) || 0,
                 total_amount: totalAmt,
+                discount_amount: Number(inv.discount_amount) || 0,
+                loyalty_points_redeemed: redeemed,
                 items: deepClone(items)
             });
 
@@ -1582,10 +1615,17 @@
                 payment_breakdown[k].total = Number((payment_breakdown[k].total + (Number(i.total_amount) || 0)).toFixed(2));
             });
 
+            const returns = db.sales_returns || [];
+            const gross_sales = Number(invoices.reduce((s, i) => s + (Number(i.total_amount) || 0), 0).toFixed(2));
+            const total_refunds = Number(returns.reduce((s, r) => s + (Number(r.refund_amount) || 0), 0).toFixed(2));
+
             return {
-                gross_sales: Number(invoices.reduce((s, i) => s + (Number(i.total_amount) || 0), 0).toFixed(2)),
+                gross_sales,
                 total_gst: Number(invoices.reduce((s, i) => s + (Number(i.gst_amount) || 0), 0).toFixed(2)),
                 total_sales_count: invoices.length,
+                total_refunds,
+                refund_count: returns.length,
+                net_revenue: Number(Math.max(0, gross_sales - total_refunds).toFixed(2)),
                 payment_breakdown,
                 total_meds: meds.length,
                 low_stock_count: meds.filter((m) => Number(m.stock) <= 20).length,
@@ -1598,6 +1638,230 @@
                 en_route_deliv: delivs.filter((d) => String(d.status || "").includes("Out for Delivery")).length,
                 delivered_deliv: delivs.filter((d) => String(d.status || "").includes("Delivered")).length
             };
+        },
+
+        create_sales_return(returnData) {
+            const check = requireRoles(["Admin", "Super Admin", "Pharmacist", "Cashier"], "Access Denied: Returns require Cashier, Pharmacist, or Admin privileges.");
+            if (!check.ok) return { success: false, error: check.err };
+            const r = returnData || {};
+            const invId = String(r.invoice_id || "").trim();
+            const reason = String(r.reason || "").trim();
+            const method = String(r.refund_method || "Cash Refund").trim();
+            const refundAmt = Number(r.refund_amount);
+            const items = Array.isArray(r.items) ? r.items : [];
+            const restocked = r.restocked !== undefined ? Boolean(r.restocked) : true;
+
+            if (!invId) return { success: false, error: "Invoice ID is required." };
+            if (reason.length < 3 || hasUnsafeMarkup(reason)) return { success: false, error: "Valid return reason (3+ chars) is required." };
+            if (!Number.isFinite(refundAmt) || refundAmt <= 0) return { success: false, error: "Refund amount must be greater than 0." };
+            if (items.length === 0) return { success: false, error: "At least one return item is required." };
+
+            const db = getDb();
+            const inv = (db.invoices || []).find((i) => i.invoice_id === invId);
+            if (!inv) return { success: false, error: `Invoice '${invId}' not found.` };
+
+            const alreadyRefunded = (db.sales_returns || [])
+                .filter((x) => x.invoice_id === invId)
+                .reduce((s, x) => s + (Number(x.refund_amount) || 0), 0);
+            if (alreadyRefunded + refundAmt > (Number(inv.total_amount) || 0) + 0.01) {
+                const rem = Math.max(0, (Number(inv.total_amount) || 0) - alreadyRefunded);
+                return { success: false, error: `Refund amount (₹${refundAmt.toFixed(2)}) exceeds remaining refundable balance (₹${rem.toFixed(2)}) for ${invId}.` };
+            }
+
+            const returnId = (r.return_id && String(r.return_id).trim()) || `RET-${Date.now()}`;
+            const processedBy = r.processed_by || (check.user && check.user.name) || "Staff";
+            db.sales_returns.unshift({
+                return_id: returnId,
+                timestamp: nowDateTime(),
+                invoice_id: invId,
+                patient_name: String(r.patient_name || inv.patient_name || "Counter Customer").trim(),
+                reason,
+                refund_method: method,
+                refund_amount: Number(refundAmt.toFixed(2)),
+                restocked,
+                items: deepClone(items),
+                processed_by: processedBy
+            });
+
+            if (restocked) {
+                items.forEach((it) => {
+                    const med = db.medicines.find((m) => m.id === it.med_id);
+                    const qty = parseInt(it.qty, 10) || 0;
+                    if (med && qty > 0 && Number(med.days_to_expiry) > 0) {
+                        med.stock = (parseInt(med.stock, 10) || 0) + qty;
+                    }
+                });
+            }
+
+            appendAudit(db, "Sales Return Processed", `Issued ${returnId} for ${invId} (₹${refundAmt.toFixed(2)} via ${method}).`, check.user, "WARN");
+            writeRawDb(db);
+            return { success: true, return_id: returnId };
+        },
+
+        get_all_sales_returns(limit = 100) {
+            return deepClone((getDb().sales_returns || []).slice(0, limit));
+        },
+
+        get_top_selling_medicines(limit = 6) {
+            const db = getDb();
+            const map = {};
+            (db.invoices || []).forEach((inv) => {
+                (inv.items || []).forEach((it) => {
+                    const name = String(it.name || "Medicine").trim();
+                    const qty = parseInt(it.qty, 10) || 1;
+                    const amt = Number(it.amount !== undefined ? it.amount : (Number(it.rate) || 0) * qty) || 0;
+                    if (!map[name]) map[name] = { name, qty_sold: 0, revenue: 0 };
+                    map[name].qty_sold += qty;
+                    map[name].revenue = Number((map[name].revenue + amt).toFixed(2));
+                });
+            });
+            return Object.values(map)
+                .sort((a, b) => (b.revenue - a.revenue) || (b.qty_sold - a.qty_sold))
+                .slice(0, Math.max(1, parseInt(limit, 10) || 6));
+        },
+
+        get_notification_alerts() {
+            const db = getDb();
+            const th = Number((db.settings && db.settings.inventory && db.settings.inventory.low_stock_threshold) || 20);
+            const alerts = [];
+
+            (db.temperature_logs || []).slice(0, 5).forEach((t) => {
+                const temp = Number(t.temperature);
+                if (t.alert_triggered || temp < 2.0 || temp > 8.0) {
+                    alerts.push({
+                        id: `TEMP-${t.id}`,
+                        severity: "CRITICAL",
+                        category: "Cold Chain",
+                        title: `Cold-Chain Excursion (${temp}°C)`,
+                        detail: `Sensor ${t.sensor_id} at ${t.timestamp} (${t.status})`,
+                        target_role: "Inventory Manager",
+                        target_tab: "coldchain"
+                    });
+                }
+            });
+
+            (db.medicines || []).forEach((m) => {
+                const days = Number(m.days_to_expiry);
+                const stock = parseInt(m.stock, 10) || 0;
+                if (days <= 0 && stock > 0) {
+                    alerts.push({
+                        id: `EXP-${m.id}`,
+                        severity: "CRITICAL",
+                        category: "Expired Batch",
+                        title: `Expired Stock on Shelf: ${m.name}`,
+                        detail: `Batch ${m.batch} expired (${m.expiry}) with ${stock} units remaining.`,
+                        target_role: "Inventory Manager",
+                        target_tab: "catalog"
+                    });
+                } else if (days > 0 && days <= 90 && stock > 0) {
+                    alerts.push({
+                        id: `NEAR-${m.id}`,
+                        severity: "WARN",
+                        category: "Near Expiry",
+                        title: `Expiring in ${days}d: ${m.name}`,
+                        detail: `Batch ${m.batch} (${stock} units) expires on ${m.expiry}.`,
+                        target_role: "Inventory Manager",
+                        target_tab: "catalog"
+                    });
+                }
+                if (stock <= th) {
+                    alerts.push({
+                        id: `LOW-${m.id}`,
+                        severity: "WARN",
+                        category: "Low Stock",
+                        title: `Low Stock Alert: ${m.name}`,
+                        detail: `Only ${stock} units left (Safety threshold: ${th}).`,
+                        target_role: "Inventory Manager",
+                        target_tab: "catalog"
+                    });
+                }
+            });
+
+            (db.prescriptions || []).forEach((rx) => {
+                if (/verification|pending/i.test(rx.status || "")) {
+                    alerts.push({
+                        id: `RX-${rx.rx_id}`,
+                        severity: "WARN",
+                        category: "Clinical Rx",
+                        title: `Rx Review Pending: ${rx.rx_id}`,
+                        detail: `${rx.patient_name} — ${rx.status}`,
+                        target_role: "Pharmacist",
+                        target_tab: "rxs"
+                    });
+                }
+            });
+
+            (db.refill_schedules || []).forEach((rf) => {
+                if (/due/i.test(rf.status || "")) {
+                    alerts.push({
+                        id: `RF-${rf.id}`,
+                        severity: "INFO",
+                        category: "Refill Due",
+                        title: `Refill Adherence Due: ${rf.patient_name}`,
+                        detail: `${rf.medicine_name} due ${rf.next_due_date}`,
+                        target_role: "Pharmacist",
+                        target_tab: "refills"
+                    });
+                }
+            });
+
+            const rank = { CRITICAL: 0, WARN: 1, INFO: 2 };
+            return alerts.sort((a, b) => (rank[a.severity] ?? 3) - (rank[b.severity] ?? 3));
+        },
+
+        generate_auto_reorder_po(threshold = null, supplierName = null) {
+            const check = requireRoles(["Admin", "Super Admin", "Inventory Manager", "Pharmacist"], "Access Denied: Auto-reorder requires Inventory Manager, Pharmacist, or Admin clearance.");
+            if (!check.ok) return { success: false, error: check.err };
+            const db = getDb();
+            const th = threshold !== null && threshold !== undefined && threshold !== ""
+                ? parseInt(threshold, 10)
+                : Number((db.settings && db.settings.inventory && db.settings.inventory.low_stock_threshold) || 20);
+            if (!Number.isFinite(th) || th < 1 || th > 5000) return { success: false, error: "Reorder threshold must be between 1 and 5000." };
+
+            const lowItems = (db.medicines || []).filter((m) => (parseInt(m.stock, 10) || 0) <= th);
+            if (lowItems.length === 0) return { success: false, error: "All catalog SKUs are above the safety stock threshold." };
+
+            const sup = (supplierName && String(supplierName).trim())
+                || ((db.suppliers && db.suppliers[0] && db.suppliers[0].name) || "MedLife Pharma Distributors");
+            let totalAmt = 0;
+            const poItems = lowItems.map((m) => {
+                const qty = Math.max(50, th * 3 - (parseInt(m.stock, 10) || 0));
+                const rate = Number(m.cost_price || (Number(m.mrp || 50) * 0.7).toFixed(2));
+                totalAmt += qty * rate;
+                return { med_id: m.id, medicine: m.name, qty, rate: Number(rate.toFixed(2)) };
+            });
+
+            const poId = `PO-AUTO-${Date.now()}`;
+            const createdBy = (check.user && check.user.name) || "Inventory Manager";
+            db.purchase_orders.unshift({
+                po_id: poId,
+                date: todayDate(),
+                supplier_name: sup,
+                status: "Auto-Reorder Draft",
+                items: poItems,
+                total_amount: Number(totalAmt.toFixed(2)),
+                received_date: null,
+                created_by: createdBy
+            });
+            appendAudit(db, "Auto-Reorder PO Generated", `Generated ${poId} for ${poItems.length} low-stock SKUs (₹${totalAmt.toFixed(2)}) -> ${sup}.`, check.user, "INFO");
+            writeRawDb(db);
+            return { success: true, po_id: poId, supplier_name: sup, items_count: poItems.length, total_amount: Number(totalAmt.toFixed(2)) };
+        },
+
+        quarantine_expired_batch(medId, reason = "Expired Batch Write-Off") {
+            const check = requireRoles(["Admin", "Super Admin", "Inventory Manager", "Pharmacist"], "Access Denied: Batch quarantine requires Inventory Manager, Pharmacist, or Admin clearance.");
+            if (!check.ok) return { success: false, error: check.err };
+            const rs = String(reason || "").trim();
+            if (rs.length < 3 || hasUnsafeMarkup(rs)) return { success: false, error: "Quarantine reason must be at least 3 safe characters." };
+            const db = getDb();
+            const med = (db.medicines || []).find((m) => m.id === medId);
+            if (!med) return { success: false, error: `Medicine '${medId}' not found.` };
+            const removedUnits = parseInt(med.stock, 10) || 0;
+            med.stock = 0;
+            med.rack = "QUARANTINE";
+            appendAudit(db, "Batch Quarantined", `Quarantined ${med.name} (${med.id}, Batch ${med.batch}); wrote off ${removedUnits} units. Reason: ${rs}.`, check.user, "WARN");
+            writeRawDb(db);
+            return { success: true, med_id: med.id, medicine_name: med.name, batch: med.batch, removed_units: removedUnits, reason: rs };
         },
 
         get_activity_logs(limit = 50, level = "ALL", search = "") {

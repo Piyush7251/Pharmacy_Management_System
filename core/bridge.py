@@ -28,6 +28,9 @@ from core.db import (
     get_all_system_features, get_feature_flag, update_feature_flag, update_bulk_features, get_system_overview_stats,
     get_adr_reports, add_adr_report, update_adr_status,
     get_clinical_interventions, add_clinical_intervention,
+    create_sales_return, get_all_sales_returns,
+    get_top_selling_medicines, get_notification_alerts,
+    generate_auto_reorder_po, quarantine_expired_batch,
 )
 from config.settings import get_settings, save_settings, save_settings_validated, reset_to_defaults
 from core.validators import (
@@ -39,6 +42,7 @@ from core.validators import (
     validate_purchase_order_data,
     validate_temperature_reading,
     validate_pharmacist_rx_data,
+    parse_bounded_int,
 )
 from core.logger import (
     log_activity, get_activity_logs,
@@ -311,9 +315,29 @@ class PharmacyBridge:
     # --- 4. POS BILLING & INVOICING ---
 
     def create_invoice(self, invoice_data: Dict[str, Any]) -> Dict[str, Any]:
-        """Generate final sales invoice and automatically decrement stock."""
+        """Generate final sales invoice, handle loyalty redemption, and decrement stock."""
+        redeemed = 0
+        patient_for_redeem = None
+        if isinstance(invoice_data, dict) and invoice_data.get("loyalty_points_redeemed"):
+            ok_r, redeemed, err_r = parse_bounded_int(invoice_data.get("loyalty_points_redeemed"), "Loyalty points redeemed", 0, 1_000_000)
+            if not ok_r:
+                return {"success": False, "error": err_r}
+            if redeemed > 0:
+                raw_phone = invoice_data.get("patient_phone")
+                if not raw_phone or not str(raw_phone).strip():
+                    return {"success": False, "error": "Patient mobile number is required to redeem loyalty points."}
+                patient_for_redeem = get_patient_by_phone(str(raw_phone))
+                if not patient_for_redeem:
+                    return {"success": False, "error": "Registered patient profile not found for loyalty redemption."}
+                avail_pts = int(patient_for_redeem.get("loyalty_points") or 0)
+                if redeemed > avail_pts:
+                    return {"success": False, "error": f"Insufficient loyalty points (Available: {avail_pts}, Requested: {redeemed})."}
+
         success, err = create_invoice(invoice_data)
         if success:
+            if redeemed > 0 and patient_for_redeem:
+                update_patient_loyalty(patient_for_redeem["id"], -redeemed)
+
             # Award loyalty points if enabled
             cfg = get_settings()
             if cfg.receipt.enable_loyalty_points and invoice_data.get("patient_phone"):
@@ -945,3 +969,70 @@ class PharmacyBridge:
             level="INFO"
         )
         return {"success": True, "rx_id": rx_id}
+
+    # --- 13. RETURNS, VISUAL ANALYTICS, NOTIFICATIONS & SMART INVENTORY ---
+
+    def create_sales_return(self, return_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Process a customer sales return / credit note and optionally restock unexpired units."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Super Admin", "Pharmacist", "Cashier"):
+            return {"success": False, "error": "Access Denied: Returns require Cashier, Pharmacist, or Admin privileges."}
+        payload = dict(return_data) if isinstance(return_data, dict) else return_data
+        if isinstance(payload, dict) and not payload.get("processed_by") and self._current_user:
+            payload["processed_by"] = self._current_user.get("name", "Staff")
+
+        ok, res = create_sales_return(payload)
+        if ok:
+            log_activity(
+                action="Sales Return Processed",
+                details=f"Issued {res} for {payload.get('invoice_id')} (₹{float(payload.get('refund_amount') or 0.0):.2f} via {payload.get('refund_method')}).",
+                user_name=payload.get("processed_by", "Staff"),
+                role=self._current_user.get("role", "Cashier") if self._current_user else "Cashier",
+                level="WARN"
+            )
+            return {"success": True, "return_id": res}
+        return {"success": False, "error": res or "Failed to process sales return."}
+
+    def get_all_sales_returns(self, limit: int = 100) -> List[Dict[str, Any]]:
+        """Retrieve processed sales returns and credit notes."""
+        return get_all_sales_returns(limit)
+
+    def get_top_selling_medicines(self, limit: int = 6) -> List[Dict[str, Any]]:
+        """Retrieve top-selling medicines ranked by revenue and volume."""
+        return get_top_selling_medicines(limit)
+
+    def get_notification_alerts(self) -> List[Dict[str, Any]]:
+        """Retrieve live prioritized alerts for cold-chain, stock, expiry, Rx, and refills."""
+        return get_notification_alerts()
+
+    def generate_auto_reorder_po(self, threshold: Optional[int] = None, supplier_name: Optional[str] = None) -> Dict[str, Any]:
+        """Generate a draft Purchase Order for all SKUs below safety stock threshold."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Super Admin", "Inventory Manager", "Pharmacist"):
+            return {"success": False, "error": "Access Denied: Auto-reorder requires Inventory Manager, Pharmacist, or Admin clearance."}
+        created_by = self._current_user.get("name", "Inventory Manager") if self._current_user else "Inventory Manager"
+        ok, res = generate_auto_reorder_po(threshold=threshold, supplier_name=supplier_name, created_by=created_by)
+        if ok:
+            log_activity(
+                action="Auto-Reorder PO Generated",
+                details=f"Generated {res['po_id']} for {res['items_count']} low-stock SKUs (₹{res['total_amount']:.2f}) -> {res['supplier_name']}.",
+                user_name=created_by,
+                role=self._current_user.get("role", "Inventory Manager") if self._current_user else "Inventory Manager",
+                level="INFO"
+            )
+            return {"success": True, **res}
+        return {"success": False, "error": res.get("error", "Failed to generate auto-reorder PO.")}
+
+    def quarantine_expired_batch(self, med_id: str, reason: str = "Expired Batch Write-Off") -> Dict[str, Any]:
+        """Quarantine an expired/damaged batch and zero its sellable shelf stock."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Super Admin", "Inventory Manager", "Pharmacist"):
+            return {"success": False, "error": "Access Denied: Batch quarantine requires Inventory Manager, Pharmacist, or Admin clearance."}
+        ok, res = quarantine_expired_batch(med_id, reason)
+        if ok:
+            log_activity(
+                action="Batch Quarantined",
+                details=f"Quarantined {res['medicine_name']} ({res['med_id']}, Batch {res['batch']}); wrote off {res['removed_units']} units. Reason: {res['reason']}.",
+                user_name=self._current_user.get("name", "Inventory Manager") if self._current_user else "Inventory Manager",
+                role=self._current_user.get("role", "Inventory Manager") if self._current_user else "Inventory Manager",
+                level="WARN"
+            )
+            return {"success": True, **res}
+        return {"success": False, "error": res.get("error", "Failed to quarantine batch.")}

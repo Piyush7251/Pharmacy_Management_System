@@ -1260,6 +1260,140 @@ class TestTQMPharmFeatures(unittest.TestCase):
 
         asyncio.run(_verify_routes())
 
+    # --- 25. ENTERPRISE UPGRADE MODULES (RETURNS, ANALYTICS/ALERTS, LOYALTY, AUTO-REORDER & QUARANTINE) ---
+    def test_25_enterprise_upgrade_features(self):
+        from core.bridge import PharmacyBridge
+        init_db()
+        bridge = PharmacyBridge()
+        ts = int(time.time())
+
+        # 1. Cashier POS Loyalty Redemption & Invoice + Sales Return Lifecycle
+        self.assertTrue(bridge.login("cashier", "cash123")["success"])
+
+        # Seed a test medicine with healthy stock and unexpired date
+        med_id = f"MED-UPG-{ts}"
+        self.assertTrue(bridge.add_medicine({
+            "id": med_id,
+            "name": "Upgraded Return Test Med",
+            "batch": "RET-01",
+            "expiry": "2029-12-31",
+            "stock": 40,
+            "mrp": 100.0,
+            "cost_price": 60.0,
+        })["success"])
+
+        # Lookup patient PAT-1001 (+91 98765 43210) and ensure loyalty redemption checks balance
+        p_before = bridge.get_patient_by_phone("9876543210")
+        self.assertIsNotNone(p_before)
+        avail_pts = int(p_before["loyalty_points"])
+        self.assertGreaterEqual(avail_pts, 50)
+
+        # Excessive loyalty redemption rejected
+        bad_loy = bridge.create_invoice({
+            "invoice_id": f"INV-BADLOY-{ts}",
+            "patient_name": p_before["name"],
+            "patient_phone": "9876543210",
+            "cashier_name": "Amit Deshmukh",
+            "payment_method": "Cash",
+            "subtotal": 100.0,
+            "gst_amount": 12.0,
+            "total_amount": 100.0,
+            "loyalty_points_redeemed": avail_pts + 500,
+            "items": [{"med_id": med_id, "name": "Upgraded Return Test Med", "batch": "RET-01", "qty": 1, "rate": 100.0, "amount": 100.0}],
+        })
+        self.assertFalse(bad_loy["success"])
+
+        # Valid checkout redeeming 50 loyalty points and 10% discount
+        inv_id = f"INV-UPG-{ts}"
+        inv_res = bridge.create_invoice({
+            "invoice_id": inv_id,
+            "patient_name": p_before["name"],
+            "patient_phone": "9876543210",
+            "cashier_name": "Amit Deshmukh",
+            "payment_method": "UPI / QR",
+            "subtotal": 214.29,
+            "gst_amount": 28.80,
+            "total_amount": 240.0,
+            "discount_amount": 60.0,
+            "loyalty_points_redeemed": 50,
+            "items": [{"med_id": med_id, "name": "Upgraded Return Test Med", "batch": "RET-01", "qty": 3, "rate": 100.0, "amount": 300.0}],
+        })
+        self.assertTrue(inv_res["success"], f"Loyalty checkout failed: {inv_res}")
+
+        p_after = bridge.get_patient_by_phone("9876543210")
+        # Redeemed 50, earned int(240/100 * 1) = +2 => net -48
+        self.assertEqual(int(p_after["loyalty_points"]), avail_pts - 50 + 2)
+
+        med_after_sale = next(m for m in bridge.get_all_medicines() if m["id"] == med_id)
+        self.assertEqual(med_after_sale["stock"], 37)
+
+        # Over-refund blocked
+        over_ret = bridge.create_sales_return({
+            "invoice_id": inv_id,
+            "reason": "Too high refund check",
+            "refund_method": "Cash Refund",
+            "refund_amount": 500.0,
+            "restocked": True,
+            "items": [{"med_id": med_id, "name": "Upgraded Return Test Med", "qty": 1, "rate": 100.0, "amount": 100.0}],
+        })
+        self.assertFalse(over_ret["success"])
+
+        # Partial valid sales return with restock
+        ret_res = bridge.create_sales_return({
+            "return_id": f"RET-UPG-{ts}",
+            "invoice_id": inv_id,
+            "patient_name": p_before["name"],
+            "reason": "Sealed strip returned by patient",
+            "refund_method": "UPI Reversal",
+            "refund_amount": 80.0,
+            "restocked": True,
+            "items": [{"med_id": med_id, "name": "Upgraded Return Test Med", "qty": 1, "rate": 100.0, "amount": 80.0}],
+        })
+        self.assertTrue(ret_res["success"], f"Valid sales return failed: {ret_res}")
+        self.assertTrue(any(r["return_id"] == f"RET-UPG-{ts}" for r in bridge.get_all_sales_returns()))
+
+        med_after_ret = next(m for m in bridge.get_all_medicines() if m["id"] == med_id)
+        self.assertEqual(med_after_ret["stock"], 38)
+
+        # Z-report & Analytics reflect total_refunds and net_revenue
+        z_all = bridge.get_daily_z_report("all")
+        self.assertGreaterEqual(z_all["total_refunds"], 80.0)
+        self.assertLessEqual(z_all["net_revenue"], z_all["gross_sales"])
+
+        # Cashier cannot quarantine batch (RBAC check)
+        self.assertFalse(bridge.quarantine_expired_batch(med_id, "Unauthorized test")["success"])
+        bridge.logout()
+
+        # 2. Inventory Manager Auto-Reorder & Batch Quarantine
+        self.assertTrue(bridge.login("inventory", "inv123")["success"])
+
+        # Top selling medicines & live notification alerts
+        top_meds = bridge.get_top_selling_medicines(6)
+        self.assertIsInstance(top_meds, list)
+        self.assertGreaterEqual(len(top_meds), 1)
+
+        alerts = bridge.get_notification_alerts()
+        self.assertIsInstance(alerts, list)
+        self.assertGreaterEqual(len(alerts), 1)
+
+        # Auto-reorder low stock SKUs (MED-003 has stock 18 <= 20 threshold)
+        reorder_res = bridge.generate_auto_reorder_po(threshold=25, supplier_name="MedLife Pharma Distributors")
+        self.assertTrue(reorder_res["success"], f"Auto-reorder failed: {reorder_res}")
+        self.assertGreaterEqual(reorder_res["items_count"], 1)
+        self.assertTrue(any(po["po_id"] == reorder_res["po_id"] for po in bridge.get_all_purchase_orders()))
+
+        # Quarantine test batch -> stock zeroed and rack set to QUARANTINE
+        quar_res = bridge.quarantine_expired_batch(med_id, "Batch seal damaged during inspection")
+        self.assertTrue(quar_res["success"], f"Quarantine failed: {quar_res}")
+        self.assertEqual(quar_res["removed_units"], 38)
+        med_after_quar = next(m for m in bridge.get_all_medicines() if m["id"] == med_id)
+        self.assertEqual(med_after_quar["stock"], 0)
+        self.assertEqual(med_after_quar["rack"], "QUARANTINE")
+
+        # Cleanup temporary SKU
+        self.assertTrue(bridge.delete_medicine(med_id)["success"])
+        bridge.logout()
+
 if __name__ == "__main__":
     unittest.main()
 

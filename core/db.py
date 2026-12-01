@@ -30,6 +30,8 @@ from core.validators import (
     validate_z_report_data,
     validate_adr_report_data,
     validate_clinical_intervention_data,
+    validate_sales_return_data,
+    parse_bounded_int,
 )
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -456,6 +458,22 @@ def init_db():
         physician_notified TEXT,
         outcome_status TEXT DEFAULT 'Accepted & Implemented',
         pharmacist_name TEXT NOT NULL
+    );
+    """)
+
+    # 20. Sales Returns, Refunds & Credit Notes
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS sales_returns (
+        return_id TEXT PRIMARY KEY,
+        timestamp TEXT NOT NULL,
+        invoice_id TEXT NOT NULL,
+        patient_name TEXT NOT NULL,
+        reason TEXT NOT NULL,
+        refund_method TEXT NOT NULL,
+        refund_amount REAL NOT NULL,
+        restocked INTEGER DEFAULT 1,
+        items_json TEXT NOT NULL,
+        processed_by TEXT NOT NULL
     );
     """)
 
@@ -1474,12 +1492,22 @@ def get_dashboard_analytics():
     total_deliv = deliv_row["total_deliv"] if deliv_row else 0
     en_route_deliv = deliv_row["en_route"] if deliv_row else 0
     delivered_deliv = deliv_row["delivered"] if deliv_row else 0
-    
+
+    # Sales Returns & Refunds
+    cur.execute("SELECT COUNT(*) as refund_count, COALESCE(SUM(refund_amount), 0) as total_refunds FROM sales_returns")
+    ret_row = cur.fetchone()
+    refund_count = ret_row["refund_count"] if ret_row else 0
+    total_refunds = float(ret_row["total_refunds"]) if ret_row else 0.0
+    net_revenue = round(max(0.0, float(gross_sales) - total_refunds), 2)
+
     conn.close()
     return {
         "gross_sales": gross_sales,
         "total_gst": total_gst,
         "total_sales_count": total_sales_count,
+        "total_refunds": round(total_refunds, 2),
+        "refund_count": refund_count,
+        "net_revenue": net_revenue,
         "payment_breakdown": payment_breakdown,
         "total_meds": total_meds,
         "low_stock_count": low_stock_count,
@@ -1560,6 +1588,16 @@ def get_daily_z_report_data(target_date: Optional[str] = None) -> Dict[str, Any]
     card_total = sum(inv.get("total_amount", 0.0) for inv in card_bills)
     other_total = sum(inv.get("total_amount", 0.0) for inv in other_bills)
     
+    # Refunds / Sales Returns for target date
+    if date_query.lower() == "all":
+        cur.execute("SELECT COUNT(*) as cnt, COALESCE(SUM(refund_amount), 0) as total FROM sales_returns")
+    else:
+        cur.execute("SELECT COUNT(*) as cnt, COALESCE(SUM(refund_amount), 0) as total FROM sales_returns WHERE timestamp LIKE ?", (f"{date_query}%",))
+    ret_row = cur.fetchone()
+    refund_count = ret_row["cnt"] if ret_row else 0
+    total_refunds = float(ret_row["total"]) if ret_row else 0.0
+    net_revenue = round(max(0.0, gross_sales - total_refunds), 2)
+
     # Check if this date has already been formally closed
     closed_report = None
     if date_query.lower() != "all":
@@ -1576,6 +1614,9 @@ def get_daily_z_report_data(target_date: Optional[str] = None) -> Dict[str, Any]
         "total_bills": total_bills,
         "gross_sales": round(gross_sales, 2),
         "net_sales": round(net_sales, 2),
+        "total_refunds": round(total_refunds, 2),
+        "refund_count": refund_count,
+        "net_revenue": net_revenue,
         "total_gst": round(total_gst, 2),
         "cgst": round(cgst, 2),
         "sgst": round(sgst, 2),
@@ -2001,7 +2042,7 @@ def get_system_overview_stats():
         "patients", "narcotic_register", "purchase_orders", "suppliers",
         "temperature_logs", "refill_schedules", "z_reports",
         "consignment_batches", "supplier_payouts", "audit_logs", "system_features",
-        "adr_reports", "clinical_interventions"
+        "adr_reports", "clinical_interventions", "sales_returns"
     ]
     counts = {}
     for t in tables:
@@ -2134,5 +2175,281 @@ def add_clinical_intervention(int_data: Dict[str, Any]) -> Tuple[bool, Optional[
         return False, f"Intervention ID already exists ({e})"
     except Exception as e:
         return False, str(e)
+    finally:
+        conn.close()
+
+
+# --- RETURNS, ANALYTICS CHARTS, NOTIFICATION CENTER & SMART REORDER ---
+
+def create_sales_return(return_data: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
+    """Validate and record a sales return / credit note, optionally restocking unexpired items."""
+    ok, clean, err = validate_sales_return_data(return_data)
+    if not ok:
+        return False, err
+
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT invoice_id, patient_name, total_amount FROM invoices WHERE invoice_id = ?", (clean["invoice_id"],))
+        inv_row = cur.fetchone()
+        if not inv_row:
+            return False, f"Invoice '{clean['invoice_id']}' not found."
+
+        cur.execute("SELECT COALESCE(SUM(refund_amount), 0) as refunded FROM sales_returns WHERE invoice_id = ?", (clean["invoice_id"],))
+        already_refunded = float(cur.fetchone()["refunded"] or 0.0)
+        inv_total = float(inv_row["total_amount"] or 0.0)
+        if already_refunded + clean["refund_amount"] > inv_total + 0.01:
+            remaining = round(max(0.0, inv_total - already_refunded), 2)
+            return False, f"Refund amount (₹{clean['refund_amount']:.2f}) exceeds remaining refundable balance (₹{remaining:.2f}) for {clean['invoice_id']}."
+
+        return_id = clean["return_id"] or f"RET-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+        now_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        patient_name = clean["patient_name"] if return_data.get("patient_name") else (inv_row["patient_name"] or "Counter Customer")
+
+        cur.execute("""
+        INSERT INTO sales_returns (return_id, timestamp, invoice_id, patient_name, reason, refund_method, refund_amount, restocked, items_json, processed_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            return_id,
+            now_ts,
+            clean["invoice_id"],
+            patient_name,
+            clean["reason"],
+            clean["refund_method"],
+            clean["refund_amount"],
+            1 if clean["restocked"] else 0,
+            json.dumps(clean["items"]),
+            clean["processed_by"],
+        ))
+
+        if clean["restocked"]:
+            for it in clean["items"]:
+                med_id = it.get("med_id")
+                qty = int(it.get("qty", 0))
+                if med_id and qty > 0:
+                    cur.execute("UPDATE medicines SET stock = stock + ? WHERE id = ? AND days_to_expiry > 0", (qty, med_id))
+
+        conn.commit()
+        return True, return_id
+    except sqlite3.IntegrityError as e:
+        return False, f"Return ID already exists ({e})"
+    except Exception as e:
+        return False, str(e)
+    finally:
+        conn.close()
+
+
+def get_all_sales_returns(limit: int = 100) -> List[Dict[str, Any]]:
+    """Retrieve processed sales returns and credit notes."""
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM sales_returns ORDER BY timestamp DESC, return_id DESC LIMIT ?", (limit,))
+    rows = cur.fetchall()
+    conn.close()
+    res = []
+    for r in rows:
+        d = dict(r)
+        try:
+            d["items"] = json.loads(d.get("items_json", "[]"))
+        except Exception:
+            d["items"] = []
+        d["restocked"] = bool(d.get("restocked", 1))
+        res.append(d)
+    return res
+
+
+def get_top_selling_medicines(limit: int = 6) -> List[Dict[str, Any]]:
+    """Aggregate top-selling medicines across historical invoices sorted by revenue."""
+    invoices = get_all_invoices(limit=500)
+    totals: Dict[str, Dict[str, Any]] = {}
+    for inv in invoices:
+        for it in inv.get("items", []):
+            name = (it.get("name") or "Medicine").strip()
+            qty = int(it.get("qty", 1) or 1)
+            amt = float(it.get("amount", (it.get("rate", 0.0) or 0.0) * qty) or 0.0)
+            if name not in totals:
+                totals[name] = {"name": name, "qty_sold": 0, "revenue": 0.0}
+            totals[name]["qty_sold"] += qty
+            totals[name]["revenue"] = round(totals[name]["revenue"] + amt, 2)
+    ranked = sorted(totals.values(), key=lambda x: (x["revenue"], x["qty_sold"]), reverse=True)
+    return ranked[:max(1, int(limit))]
+
+
+def get_notification_alerts(low_stock_threshold: Optional[int] = None) -> List[Dict[str, Any]]:
+    """Build prioritized live operational alerts across cold chain, stock, expiry, Rx, and refills."""
+    if low_stock_threshold is None:
+        try:
+            from config.settings import get_settings
+            low_stock_threshold = int(get_settings().inventory.low_stock_threshold)
+        except Exception:
+            low_stock_threshold = 20
+
+    alerts: List[Dict[str, Any]] = []
+    temp_logs = get_temperature_logs(limit=5)
+    for t in temp_logs:
+        if t.get("alert_triggered") or float(t.get("temperature", 4.0)) < 2.0 or float(t.get("temperature", 4.0)) > 8.0:
+            alerts.append({
+                "id": f"TEMP-{t.get('id')}",
+                "severity": "CRITICAL",
+                "category": "Cold Chain",
+                "title": f"Cold-Chain Excursion ({t.get('temperature')}°C)",
+                "detail": f"Sensor {t.get('sensor_id')} at {t.get('timestamp')} ({t.get('status')})",
+                "target_role": "Inventory Manager",
+                "target_tab": "coldchain",
+            })
+
+    meds = get_all_medicines()
+    for m in meds:
+        days_left = int(m.get("days_to_expiry", 365))
+        stock = int(m.get("stock", 0))
+        if days_left <= 0 and stock > 0:
+            alerts.append({
+                "id": f"EXP-{m['id']}",
+                "severity": "CRITICAL",
+                "category": "Expired Batch",
+                "title": f"Expired Stock on Shelf: {m['name']}",
+                "detail": f"Batch {m.get('batch')} expired ({m.get('expiry')}) with {stock} units remaining.",
+                "target_role": "Inventory Manager",
+                "target_tab": "catalog",
+            })
+        elif 0 < days_left <= 90 and stock > 0:
+            alerts.append({
+                "id": f"NEAR-{m['id']}",
+                "severity": "WARN",
+                "category": "Near Expiry",
+                "title": f"Expiring in {days_left}d: {m['name']}",
+                "detail": f"Batch {m.get('batch')} ({stock} units) expires on {m.get('expiry')}.",
+                "target_role": "Inventory Manager",
+                "target_tab": "catalog",
+            })
+        if stock <= low_stock_threshold:
+            alerts.append({
+                "id": f"LOW-{m['id']}",
+                "severity": "WARN",
+                "category": "Low Stock",
+                "title": f"Low Stock Alert: {m['name']}",
+                "detail": f"Only {stock} units left (Safety threshold: {low_stock_threshold}).",
+                "target_role": "Inventory Manager",
+                "target_tab": "catalog",
+            })
+
+    for rx in get_all_prescriptions():
+        st = (rx.get("status") or "").lower()
+        if "verification" in st or "pending" in st:
+            alerts.append({
+                "id": f"RX-{rx['rx_id']}",
+                "severity": "WARN",
+                "category": "Clinical Rx",
+                "title": f"Rx Review Pending: {rx['rx_id']}",
+                "detail": f"{rx.get('patient_name')} — {rx.get('status')}",
+                "target_role": "Pharmacist",
+                "target_tab": "rxs",
+            })
+
+    for rf in get_refill_schedules():
+        if "due" in (rf.get("status") or "").lower():
+            alerts.append({
+                "id": f"RF-{rf['id']}",
+                "severity": "INFO",
+                "category": "Refill Due",
+                "title": f"Refill Adherence Due: {rf.get('patient_name')}",
+                "detail": f"{rf.get('medicine_name')} due {rf.get('next_due_date')}",
+                "target_role": "Pharmacist",
+                "target_tab": "refills",
+            })
+
+    rank = {"CRITICAL": 0, "WARN": 1, "INFO": 2}
+    alerts.sort(key=lambda a: rank.get(a["severity"], 3))
+    return alerts
+
+
+def generate_auto_reorder_po(
+    threshold: Optional[int] = None,
+    supplier_name: Optional[str] = None,
+    created_by: str = "Inventory Manager",
+) -> Tuple[bool, Dict[str, Any]]:
+    """Generate a draft Purchase Order for all SKUs at or below safety stock threshold."""
+    if threshold is None:
+        try:
+            from config.settings import get_settings
+            threshold = int(get_settings().inventory.low_stock_threshold)
+        except Exception:
+            threshold = 20
+    else:
+        ok_th, threshold, err_th = parse_bounded_int(threshold, "Reorder threshold", 1, 5000)
+        if not ok_th:
+            return False, {"error": err_th}
+
+    meds = get_all_medicines()
+    low_items = [m for m in meds if int(m.get("stock", 0)) <= threshold]
+    if not low_items:
+        return False, {"error": "All catalog SKUs are above the safety stock threshold."}
+
+    suppliers = get_all_suppliers()
+    chosen_supplier = (supplier_name or "").strip()
+    if not chosen_supplier:
+        chosen_supplier = suppliers[0]["name"] if suppliers else "MedLife Pharma Distributors"
+
+    po_items = []
+    total_amt = 0.0
+    for m in low_items:
+        qty = max(50, threshold * 3 - int(m.get("stock", 0)))
+        rate = float(m.get("cost_price") or round(float(m.get("mrp", 50.0)) * 0.7, 2))
+        po_items.append({
+            "med_id": m["id"],
+            "medicine": m["name"],
+            "qty": qty,
+            "rate": round(rate, 2),
+        })
+        total_amt += qty * rate
+
+    po_id = f"PO-AUTO-{datetime.now().strftime('%Y%m%d%H%M%S')}"
+    po_payload = {
+        "po_id": po_id,
+        "date": datetime.now().strftime("%Y-%m-%d"),
+        "supplier_name": chosen_supplier,
+        "status": "Auto-Reorder Draft",
+        "items": po_items,
+        "total_amount": round(total_amt, 2),
+        "created_by": created_by or "Inventory Manager",
+    }
+    if add_purchase_order(po_payload):
+        return True, {
+            "po_id": po_id,
+            "supplier_name": chosen_supplier,
+            "items_count": len(po_items),
+            "total_amount": round(total_amt, 2),
+        }
+    return False, {"error": "Failed to generate auto-reorder Purchase Order."}
+
+
+def quarantine_expired_batch(med_id: str, reason: str = "Expired Batch Write-Off") -> Tuple[bool, Dict[str, Any]]:
+    """Quarantine an expired or damaged batch by moving it to QUARANTINE rack and zeroing sellable stock."""
+    ok_id, clean_id, err_id = validate_identifier(med_id, "Medicine ID", 2, 40)
+    if not ok_id:
+        return False, {"error": err_id}
+    ok_rs, clean_reason, err_rs = validate_required_text(reason, "Quarantine reason", 3, 200)
+    if not ok_rs:
+        return False, {"error": err_rs}
+
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT id, name, batch, stock FROM medicines WHERE id = ?", (clean_id,))
+        row = cur.fetchone()
+        if not row:
+            return False, {"error": f"Medicine '{clean_id}' not found."}
+        removed_units = int(row["stock"] or 0)
+        cur.execute("UPDATE medicines SET stock = 0, rack = 'QUARANTINE' WHERE id = ?", (clean_id,))
+        conn.commit()
+        return True, {
+            "med_id": clean_id,
+            "medicine_name": row["name"],
+            "batch": row["batch"],
+            "removed_units": removed_units,
+            "reason": clean_reason,
+        }
+    except Exception as e:
+        return False, {"error": str(e)}
     finally:
         conn.close()

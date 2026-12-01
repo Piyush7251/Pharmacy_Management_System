@@ -34,6 +34,7 @@ ALLOWED_GENDERS = {"Male", "Female", "Other", "Unknown"}
 ALLOWED_ADR_SEVERITIES = {"Mild", "Moderate", "Severe", "Life-Threatening"}
 ALLOWED_ADR_CAUSALITIES = {"Certain", "Probable", "Possible", "Unlikely"}
 ALLOWED_PRESCRIBE_MODES = {"OTC / Minor Ailment", "Collaborative Practice (CPA)"}
+ALLOWED_REFUND_METHODS = {"Cash Refund", "UPI Reversal", "Card Reversal", "Store Credit Note"}
 
 
 def contains_unsafe_markup(val: Any) -> bool:
@@ -773,6 +774,26 @@ def validate_invoice_data(invoice_data: Any, strict_phone: bool = True) -> Tuple
     if not ok:
         return False, {}, err
 
+    raw_discount = invoice_data.get("discount_amount", 0.0)
+    ok, discount_amount, err = parse_bounded_float(
+        0.0 if raw_discount is None or raw_discount == "" else raw_discount,
+        "Discount amount",
+        0.0,
+        10_000_000.0,
+    )
+    if not ok:
+        return False, {}, err
+
+    raw_redeemed = invoice_data.get("loyalty_points_redeemed", 0)
+    ok, loyalty_points_redeemed, err = parse_bounded_int(
+        0 if raw_redeemed is None or raw_redeemed == "" else raw_redeemed,
+        "Loyalty points redeemed",
+        0,
+        1_000_000,
+    )
+    if not ok:
+        return False, {}, err
+
     raw_method = invoice_data.get("payment_method") if invoice_data.get("payment_method") is not None else "Cash"
     ok, payment_method, err = validate_required_text(raw_method, "Payment method", 2, 50)
     if not ok:
@@ -818,6 +839,8 @@ def validate_invoice_data(invoice_data: Any, strict_phone: bool = True) -> Tuple
         "subtotal": subtotal,
         "gst_amount": gst_amount,
         "total_amount": total_amount,
+        "discount_amount": discount_amount,
+        "loyalty_points_redeemed": loyalty_points_redeemed,
         "items": clean_items,
     }, ""
 
@@ -1494,5 +1517,100 @@ def validate_pharmacist_rx_data(rx_payload: Any) -> Tuple[bool, Dict[str, Any], 
         "indication": indication,
         "counseling_notes": counseling_notes,
         "collaborating_doctor": collaborating_doctor,
+        "items": clean_items,
+    }, ""
+
+
+def validate_sales_return_data(return_data: Any) -> Tuple[bool, Dict[str, Any], str]:
+    """Validate POS sales return / refund / credit note payload."""
+    if not isinstance(return_data, dict):
+        return False, {}, "Sales return payload must be an object."
+
+    return_id = None
+    if return_data.get("return_id") is not None and str(return_data.get("return_id")).strip():
+        ok, return_id, err = validate_identifier(return_data.get("return_id"), "Return ID", 2, 40)
+        if not ok:
+            return False, {}, err
+
+    ok, invoice_id, err = validate_identifier(return_data.get("invoice_id"), "Invoice ID", 2, 40)
+    if not ok:
+        return False, {}, err
+
+    raw_patient = return_data.get("patient_name")
+    if raw_patient is None or (isinstance(raw_patient, str) and not raw_patient.strip()):
+        patient_name = "Counter Customer"
+    else:
+        ok, patient_name, err = validate_required_text(raw_patient, "Customer name", 1, 100)
+        if not ok:
+            return False, {}, err
+
+    ok, reason, err = validate_required_text(return_data.get("reason"), "Return reason", 3, 200)
+    if not ok:
+        return False, {}, err
+
+    raw_method = return_data.get("refund_method") or "Cash Refund"
+    if not isinstance(raw_method, str) or raw_method.strip() not in ALLOWED_REFUND_METHODS:
+        return False, {}, f"Refund method must be one of: {', '.join(sorted(ALLOWED_REFUND_METHODS))}."
+    refund_method = raw_method.strip()
+
+    ok, refund_amount, err = parse_bounded_float(
+        return_data.get("refund_amount"),
+        "Refund amount",
+        max_val=1_000_000.0,
+        strictly_positive=True,
+    )
+    if not ok:
+        return False, {}, err
+
+    raw_restock = return_data.get("restocked", True)
+    restocked = bool(raw_restock)
+
+    ok, processed_by, err = _validate_optional_text(return_data.get("processed_by"), "Processed by", 100, default="Staff")
+    if not ok:
+        return False, {}, err
+
+    items = return_data.get("items")
+    if not isinstance(items, list) or len(items) == 0 or len(items) > 50:
+        return False, {}, "Return must include between 1 and 50 items."
+
+    clean_items: List[Dict[str, Any]] = []
+    for idx, it in enumerate(items, start=1):
+        if not isinstance(it, dict):
+            return False, {}, f"Return item #{idx} must be an object."
+        item_name = it.get("name") or it.get("medicine")
+        ok, clean_name, err = validate_required_text(item_name, f"Return item #{idx} name", 1, 150)
+        if not ok:
+            return False, {}, err
+        med_id = None
+        if it.get("med_id") is not None and str(it.get("med_id")).strip():
+            ok, med_id, err = validate_identifier(it.get("med_id"), f"Return item #{idx} medicine ID", 2, 40)
+            if not ok:
+                return False, {}, err
+        ok, qty, err = parse_bounded_int(it.get("qty", 1), f"Return item #{idx} quantity", 1, 10_000)
+        if not ok:
+            return False, {}, err
+        ok, rate, err = parse_bounded_float(it.get("rate", 0.0), f"Return item #{idx} rate", 0.0, 1_000_000.0)
+        if not ok:
+            return False, {}, err
+        ok, amount, err = parse_bounded_float(it.get("amount", rate * qty), f"Return item #{idx} amount", 0.0, 1_000_000.0)
+        if not ok:
+            return False, {}, err
+        clean_items.append({
+            "med_id": med_id,
+            "name": clean_name,
+            "qty": qty,
+            "rate": rate,
+            "amount": amount,
+        })
+
+    return True, {
+        "return_id": return_id,
+        "invoice_id": invoice_id,
+        "patient_name": patient_name,
+        "reason": reason,
+        "refund_method": refund_method,
+        "refund_amount": round(refund_amount, 2),
+        "restocked": restocked,
+        "processed_by": processed_by,
         "items": clean_items,
     }, ""

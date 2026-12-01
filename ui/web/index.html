@@ -1479,6 +1479,51 @@
             }
         }
 
+        /* ===== ENTERPRISE CHARTS, ALERTS & CHECKOUT v2.7 ===== */
+        .notif-btn {
+            position: relative;
+        }
+        .notif-badge {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            min-width: 18px;
+            height: 18px;
+            padding: 0 5px;
+            border-radius: 999px;
+            background: var(--danger);
+            color: #FFFFFF;
+            font-size: 10px;
+            font-weight: 800;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 0 0 2px var(--bg-surface);
+        }
+        .notif-badge.visible {
+            display: inline-flex;
+        }
+        .analytics-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+            gap: 18px;
+            margin-bottom: 18px;
+        }
+        .bar-track {
+            width: 100%;
+            height: 9px;
+            border-radius: 999px;
+            background: var(--bg-hover);
+            overflow: hidden;
+            margin-top: 5px;
+        }
+        .bar-fill {
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, var(--brand-primary), var(--info));
+            transition: width .4s var(--ease);
+        }
+
         /* --- RESPONSIVE WEBSITE SUPPORT (TABLET & MOBILE) --- */
         @media (max-width: 960px) {
             .mobile-menu-btn {
@@ -1588,6 +1633,12 @@
         </div>
 
         <div class="header-actions">
+            <!-- Live Operational Alerts Bell -->
+            <button type="button" class="btn-theme notif-btn" id="btn-notifications" onclick="openNotificationCenterModal()" title="Live Operational Alerts">
+                <span>🔔</span>
+                <span class="notif-badge" id="notif-badge">0</span>
+            </button>
+
             <!-- Keyboard Shortcuts Button -->
             <button type="button" class="btn-theme" onclick="openShortcutsHelpModal()" title="Keyboard shortcuts (?)">
                 <span>⌨️</span>
@@ -1882,6 +1933,9 @@
             prescribeDraftItems: [],
             prescribeMode: "OTC / Minor Ailment",
             pendingPosCustomer: null,
+            posCustomer: null,
+            posDiscountPct: 0,
+            posRedeemLoyalty: false,
             settings: null,
             analytics: null,
             activeAdminTab: "overview",
@@ -2749,6 +2803,7 @@
                     renderAdminDashboard();
             }
             document.getElementById("main-content")?.scrollTo({ top: 0, behavior: "smooth" });
+            refreshNotificationBadge();
         }
 
         // =========================================================================
@@ -3490,6 +3545,7 @@
                 <!-- Admin Tabs -->
                 <div class="tab-bar">
                     <button class="tab-btn ${State.activeAdminTab === 'overview' ? 'active' : ''}" onclick="switchAdminTab('overview')">👥 Staff Management</button>
+                    <button class="tab-btn ${State.activeAdminTab === 'analytics' ? 'active' : ''}" onclick="switchAdminTab('analytics')">📈 Visual Analytics</button>
                     <button class="tab-btn ${State.activeAdminTab === 'presence' ? 'active' : ''}" onclick="switchAdminTab('presence')">📡 Live Terminals</button>
                     <button class="tab-btn ${State.activeAdminTab === 'zreport' ? 'active' : ''}" onclick="switchAdminTab('zreport')">📊 Daily Z-Report</button>
                     <button class="tab-btn ${State.activeAdminTab === 'audit' ? 'active' : ''}" onclick="switchAdminTab('audit')">🛡️ Audit Log</button>
@@ -3502,7 +3558,9 @@
 
             main.innerHTML = html;
             ensureSupervisorBanner();
-            if (State.activeAdminTab === "presence") {
+            if (State.activeAdminTab === "analytics") {
+                setTimeout(loadAdminAnalyticsCharts, 50);
+            } else if (State.activeAdminTab === "presence") {
                 setTimeout(loadPresenceList, 50);
             } else if (State.activeAdminTab === "audit") {
                 setTimeout(filterAuditLogs, 50);
@@ -3514,7 +3572,9 @@
         function switchAdminTab(tab) {
             State.activeAdminTab = tab;
             renderAdminDashboard();
-            if (tab === "presence") {
+            if (tab === "analytics") {
+                setTimeout(loadAdminAnalyticsCharts, 50);
+            } else if (tab === "presence") {
                 setTimeout(loadPresenceList, 50);
             } else if (tab === "audit") {
                 setTimeout(filterAuditLogs, 50);
@@ -3582,6 +3642,14 @@
                                 </thead>
                                 <tbody>${rows || '<tr><td colspan="7">No staff records.</td></tr>'}</tbody>
                             </table>
+                        </div>
+                    </div>
+                `;
+            } else if (tab === "analytics") {
+                return `
+                    <div id="admin-analytics-charts">
+                        <div style="text-align: center; padding: 36px; color: var(--text-muted);">
+                            ⏳ Building Live Revenue & Inventory Charts...
                         </div>
                     </div>
                 `;
@@ -4031,7 +4099,10 @@
 
                         <!-- Tender Method Settlement Breakdown Table -->
                         <div style="margin-bottom: 24px;">
-                            <div style="font-weight: 700; margin-bottom: 10px; font-size: 14px; color: var(--text-main);">📑 Tender Method Settlement Breakdown</div>
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+                                <div style="font-weight: 700; font-size: 14px; color: var(--text-main);">📑 Tender Method Settlement Breakdown</div>
+                                ${Number(zData.total_refunds || 0) > 0 ? `<span class="badge badge-warning">↩️ Returns / Refunds: -₹ ${Number(zData.total_refunds).toFixed(2)} (${zData.refund_count || 0} bills) • Net Revenue: ₹ ${Number(zData.net_revenue || 0).toFixed(2)}</span>` : ''}
+                            </div>
                             <div class="table-responsive">
                                 <table>
                                     <thead>
@@ -6398,12 +6469,36 @@
 
                         <!-- Summary & Checkout Buttons -->
                         <div class="pos-cart-summary">
+                            <!-- Discount & Loyalty Controls -->
+                            <div style="display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+                                <label for="pos-discount-select" style="font-size: 12px; font-weight: 600; color: var(--text-muted);">🏷️ Promo / Senior Discount:</label>
+                                <select id="pos-discount-select" class="form-control" style="max-width: 175px; padding: 4px 8px; font-size: 12px;" onchange="applyPosDiscount(this.value)">
+                                    <option value="0" ${(State.posDiscountPct || 0) === 0 ? 'selected' : ''}>No Discount (0%)</option>
+                                    <option value="5" ${State.posDiscountPct === 5 ? 'selected' : ''}>5% Store Promo</option>
+                                    <option value="10" ${State.posDiscountPct === 10 ? 'selected' : ''}>10% Senior Citizen</option>
+                                    <option value="15" ${State.posDiscountPct === 15 ? 'selected' : ''}>15% Hospital / Staff</option>
+                                </select>
+                            </div>
+
+                            ${isFeatureEnabled('cashier.loyalty') ? `
+                            <div id="pos-loyalty-box" style="display: ${(State.posCustomer && (State.posCustomer.loyalty_points || 0) > 0) ? 'flex' : 'none'}; justify-content: space-between; align-items: center; padding: 8px 10px; background: rgba(16, 185, 129, 0.08); border: 1px solid rgba(16, 185, 129, 0.28); border-radius: 8px; margin-bottom: 10px; font-size: 12px;">
+                                <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; color: var(--success); margin: 0;">
+                                    <input type="checkbox" id="pos-redeem-loyalty" ${State.posRedeemLoyalty ? 'checked' : ''} onchange="toggleLoyaltyRedemption(this.checked)">
+                                    <span>🎁 Redeem Loyalty Points (<span id="pos-loyalty-avail">${State.posCustomer ? (State.posCustomer.loyalty_points || 0) : 0}</span> pts)</span>
+                                </label>
+                                <span id="pos-loyalty-savings" style="font-weight: 700; color: var(--success);">Up to 50%</span>
+                            </div>` : ''}
+
                             <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 13px;">
                                 <span style="color: var(--text-muted);">Subtotal:</span>
                                 <strong id="cart-subtotal">₹ 0.00</strong>
                             </div>
+                            <div id="cart-discount-row" style="display: none; justify-content: space-between; margin-bottom: 6px; font-size: 13px; color: var(--success); font-weight: 600;">
+                                <span>Discount & Loyalty Savings:</span>
+                                <span id="cart-discount">- ₹ 0.00</span>
+                            </div>
                             <div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 13px;">
-                                <span style="color: var(--text-muted);">GST (CGST 6% + SGST 6%):</span>
+                                <span style="color: var(--text-muted);">GST (Included 12%):</span>
                                 <span id="cart-gst">₹ 0.00</span>
                             </div>
                             <div style="display: flex; justify-content: space-between; margin-bottom: 14px; font-size: 18px; font-weight: 800; color: var(--brand-primary); border-top: 1px solid var(--border); padding-top: 8px;">
@@ -6677,8 +6772,17 @@
 
         function clearCart(resetCustomer = false) {
             State.cart = [];
-            renderCartUI();
             if (resetCustomer) {
+                State.posCustomer = null;
+                State.posDiscountPct = 0;
+                State.posRedeemLoyalty = false;
+                const discSel = document.getElementById("pos-discount-select");
+                if (discSel) discSel.value = "0";
+                const loyChk = document.getElementById("pos-redeem-loyalty");
+                if (loyChk) loyChk.checked = false;
+                const loyBox = document.getElementById("pos-loyalty-box");
+                if (loyBox) loyBox.style.display = "none";
+
                 const phoneInput = document.getElementById("cust-phone");
                 const nameInput = document.getElementById("cust-name");
                 const counter = document.getElementById("cust-phone-counter");
@@ -6698,6 +6802,7 @@
                     feedback.innerHTML = "";
                 }
             }
+            renderCartUI();
         }
 
         function renderCartItems() {
@@ -6731,18 +6836,64 @@
             updateCartSummary();
         }
 
-        function updateCartSummary() {
-            const subtotal = State.cart.reduce((acc, i) => acc + (i.med.mrp * i.qty), 0);
-            const gst = subtotal * 0.12;
-            const total = subtotal;
+        function computeCartTotals() {
+            const rawSubtotal = State.cart.reduce((acc, i) => acc + (i.med.mrp * i.qty), 0);
+            const discPct = Math.max(0, Math.min(50, Number(State.posDiscountPct) || 0));
+            const pctDiscount = Number((rawSubtotal * (discPct / 100)).toFixed(2));
+            const afterPct = Math.max(0, rawSubtotal - pctDiscount);
 
+            let loyaltyPtsUsed = 0;
+            if (State.posRedeemLoyalty && State.posCustomer && (State.posCustomer.loyalty_points || 0) > 0 && afterPct > 1) {
+                const maxRedeemable = Math.floor(afterPct * 0.5);
+                loyaltyPtsUsed = Math.min(Number(State.posCustomer.loyalty_points) || 0, maxRedeemable);
+            }
+            const totalDiscount = Number((pctDiscount + loyaltyPtsUsed).toFixed(2));
+            const total = Number(Math.max(1, rawSubtotal - totalDiscount).toFixed(2));
+            const netBase = rawSubtotal > 0 ? total : 0;
+            const gst = Number((netBase * 0.12).toFixed(2));
+            return {
+                rawSubtotal: Number(rawSubtotal.toFixed(2)),
+                pctDiscount,
+                loyaltyPtsUsed,
+                totalDiscount,
+                total: rawSubtotal > 0 ? netBase : 0,
+                gst
+            };
+        }
+
+        function applyPosDiscount(pct) {
+            State.posDiscountPct = parseFloat(pct) || 0;
+            updateCartSummary();
+        }
+
+        function toggleLoyaltyRedemption(checked) {
+            State.posRedeemLoyalty = Boolean(checked);
+            updateCartSummary();
+        }
+
+        function updateCartSummary() {
+            const calc = computeCartTotals();
             const subEl = document.getElementById("cart-subtotal");
             const gstEl = document.getElementById("cart-gst");
             const totEl = document.getElementById("cart-total");
+            const discRow = document.getElementById("cart-discount-row");
+            const discEl = document.getElementById("cart-discount");
+            const loySavingsEl = document.getElementById("pos-loyalty-savings");
 
-            if (subEl) subEl.textContent = `₹ ${subtotal.toFixed(2)}`;
-            if (gstEl) gstEl.textContent = `₹ ${gst.toFixed(2)}`;
-            if (totEl) totEl.textContent = `₹ ${total.toFixed(2)}`;
+            if (subEl) subEl.textContent = `₹ ${calc.rawSubtotal.toFixed(2)}`;
+            if (gstEl) gstEl.textContent = `₹ ${calc.gst.toFixed(2)}`;
+            if (totEl) totEl.textContent = `₹ ${calc.total.toFixed(2)}`;
+            if (discRow && discEl) {
+                if (calc.totalDiscount > 0 && calc.rawSubtotal > 0) {
+                    discRow.style.display = "flex";
+                    discEl.textContent = `- ₹ ${calc.totalDiscount.toFixed(2)}`;
+                } else {
+                    discRow.style.display = "none";
+                }
+            }
+            if (loySavingsEl) {
+                loySavingsEl.textContent = calc.loyaltyPtsUsed > 0 ? `-₹ ${calc.loyaltyPtsUsed} applied` : "Up to 50%";
+            }
         }
 
         async function checkout(method) {
@@ -6751,8 +6902,9 @@
                 return;
             }
 
-            const total = State.cart.reduce((acc, i) => acc + (i.med.mrp * i.qty), 0);
-            const gst = total * 0.12;
+            const calc = computeCartTotals();
+            const total = calc.total;
+            const gst = calc.gst;
             const custNameEl = document.getElementById("cust-name");
             const rawCustName = custNameEl ? custNameEl.value.trim() : "";
             if (rawCustName && hasUnsafeTags(rawCustName)) {
@@ -6802,9 +6954,11 @@
                 patient_phone: custPhone,
                 cashier_name: State.currentUser ? State.currentUser.name : "Cashier",
                 payment_method: method,
-                subtotal: total - gst,
+                subtotal: Number(Math.max(0, total - gst).toFixed(2)),
                 gst_amount: gst,
                 total_amount: total,
+                discount_amount: calc.totalDiscount,
+                loyalty_points_redeemed: calc.loyaltyPtsUsed,
                 items: State.cart.map(i => ({
                     med_id: i.med.id,
                     name: i.med.name,
@@ -6892,10 +7046,11 @@
                         <tbody>${itemLines}</tbody>
                     </table>
                     <div style="border-top: 1px dashed var(--border); padding-top: 8px; text-align: right;">
-                        <div>Subtotal: ₹ ${inv.subtotal.toFixed(2)}</div>
-                        <div>CGST (6%): ₹ ${(inv.gst_amount / 2).toFixed(2)}</div>
-                        <div>SGST (6%): ₹ ${(inv.gst_amount / 2).toFixed(2)}</div>
-                        <div style="font-size: 16px; font-weight: bold; margin-top: 4px;">TOTAL: ₹ ${inv.total_amount.toFixed(2)}</div>
+                        <div>Subtotal: ₹ ${Number(inv.subtotal || 0).toFixed(2)}</div>
+                        ${Number(inv.discount_amount || 0) > 0 ? `<div style="color: var(--success);">Discount / Loyalty Savings: - ₹ ${Number(inv.discount_amount).toFixed(2)}</div>` : ''}
+                        <div>CGST (6%): ₹ ${(Number(inv.gst_amount || 0) / 2).toFixed(2)}</div>
+                        <div>SGST (6%): ₹ ${(Number(inv.gst_amount || 0) / 2).toFixed(2)}</div>
+                        <div style="font-size: 16px; font-weight: bold; margin-top: 4px;">TOTAL: ₹ ${Number(inv.total_amount || 0).toFixed(2)}</div>
                     </div>
                     <div style="text-align: center; margin-top: 14px; font-size: 11px; color: var(--text-muted); border-top: 1px dashed var(--border); padding-top: 8px;">
                         Thank you for visiting Apex Central Pharmacy!<br>
@@ -6938,6 +7093,11 @@
                 input.style.borderColor = "";
                 if (counter) counter.style.color = "var(--text-muted)";
                 if (feedback) feedback.innerHTML = "";
+                State.posCustomer = null;
+                State.posRedeemLoyalty = false;
+                const loyBox = document.getElementById("pos-loyalty-box");
+                if (loyBox) loyBox.style.display = "none";
+                updateCartSummary();
                 return;
             }
 
@@ -6947,6 +7107,11 @@
                 if (feedback) {
                     feedback.innerHTML = `<span style="color: #D97706; font-weight: 500;">⚠️ ${10 - digits.length} more digit${(10 - digits.length) > 1 ? 's' : ''} required (10 digits)</span>`;
                 }
+                State.posCustomer = null;
+                State.posRedeemLoyalty = false;
+                const loyBox = document.getElementById("pos-loyalty-box");
+                if (loyBox) loyBox.style.display = "none";
+                updateCartSummary();
             } else if (digits.length === 10) {
                 const isValidStart = /^[6-9]/.test(digits);
                 if (isValidStart) {
@@ -6983,22 +7148,44 @@
 
         async function lookupCustomer(phone) {
             const cleanPhone = phone ? phone.replace(/\D/g, "").slice(0, 10) : "";
-            if (!cleanPhone || cleanPhone.length !== 10) return;
+            if (!cleanPhone || cleanPhone.length !== 10) {
+                State.posCustomer = null;
+                State.posRedeemLoyalty = false;
+                const loyBox = document.getElementById("pos-loyalty-box");
+                if (loyBox) loyBox.style.display = "none";
+                updateCartSummary();
+                return;
+            }
             const patient = await callBridge("get_patient_by_phone", cleanPhone);
             const nameEl = document.getElementById("cust-name");
             const feedback = document.getElementById("cust-phone-feedback");
+            const loyBox = document.getElementById("pos-loyalty-box");
+            const loyAvail = document.getElementById("pos-loyalty-avail");
+            const loyChk = document.getElementById("pos-redeem-loyalty");
+            State.posRedeemLoyalty = false;
+            if (loyChk) loyChk.checked = false;
+
             if (patient) {
+                State.posCustomer = patient;
                 if (nameEl) nameEl.value = patient.name;
+                if (loyBox && loyAvail) {
+                    const pts = parseInt(patient.loyalty_points || 0, 10);
+                    loyAvail.textContent = pts;
+                    loyBox.style.display = pts > 0 ? "flex" : "none";
+                }
                 const allergies = (patient.allergies || []).join(", ");
                 if (feedback) {
                     feedback.innerHTML = `<span style="color: #10B981; font-weight: 600;">✓ Found: ${patient.name} (${patient.loyalty_points || 0} pts)${allergies ? ' <span style="color: #EF4444;">⚠️ Allergies: ' + allergies + '</span>' : ''}</span>`;
                 }
                 showToast("Patient Profile Found", `${patient.name} (Loyalty Points: ${patient.loyalty_points || 0})`, "info");
             } else {
+                State.posCustomer = null;
+                if (loyBox) loyBox.style.display = "none";
                 if (feedback && /^[6-9]/.test(cleanPhone)) {
                     feedback.innerHTML = `<span style="color: #10B981; font-weight: 600;">✓ Valid 10-digit mobile</span> <span style="color: var(--text-muted);">(New Customer)</span>`;
                 }
             }
+            updateCartSummary();
         }
 
         async function openSalesHistoryModal() {
@@ -7014,7 +7201,10 @@
                         <td><strong>₹ ${total.toFixed(2)}</strong></td>
                         <td>${inv.cashier_name || 'Staff'}</td>
                         <td>
-                            <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick='viewHistoricReceipt("${inv.invoice_id}")'>🧾 Receipt</button>
+                            <div style="display: flex; gap: 6px;">
+                                <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick='viewHistoricReceipt("${inv.invoice_id}")'>🧾 Receipt</button>
+                                <button class="btn-danger" style="padding: 4px 8px; font-size: 11px;" onclick='openReturnInvoiceModal("${inv.invoice_id}")'>↩️ Return</button>
+                            </div>
                         </td>
                     </tr>
                 `;
@@ -7035,15 +7225,18 @@
                                 <th>Payment</th>
                                 <th>Amount</th>
                                 <th>Cashier</th>
-                                <th>Receipt</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody>${rows || '<tr><td colspan="7">No recorded invoices yet.</td></tr>'}</tbody>
                     </table>
                 </div>
                 `,
-                `<button class="btn-secondary" onclick="closeModal()">Close</button>`,
-                "850px"
+                `<div style="display: flex; justify-content: space-between; width: 100%; align-items: center;">
+                    <button class="btn-secondary" onclick="openReturnsLedgerModal()">📋 View Returns & Credit Notes</button>
+                    <button class="btn-secondary" onclick="closeModal()">Close</button>
+                 </div>`,
+                "900px"
             );
         }
 
@@ -7133,7 +7326,8 @@
                         <h1>📦 Supply Chain & FEFO Batch Ledger</h1>
                         <p>First-Expiry, First-Out ledger, Goods Receipt Notes (GRN), IoT cold chain & vendor orders</p>
                     </div>
-                    <div style="display: flex; gap: 10px;">
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button class="btn-secondary" onclick="openAutoReorderModal()">⚡ Auto-Reorder Low Stock</button>
                         <button class="btn-primary" onclick="openAddMedicineModal()">+ Add New Medicine</button>
                         <button class="btn-secondary" onclick="openInwardGRNModal()">📦 Inward GRN</button>
                     </div>
@@ -7191,38 +7385,7 @@
             const { meds, tempLogs, suppliers, pos } = data;
 
             if (tab === "catalog") {
-                let rows = (meds || []).map(m => {
-                    let expBadge = 'badge-success';
-                    let expText = `${m.days_to_expiry} days`;
-                    if (m.days_to_expiry <= 0) {
-                        expBadge = 'badge-danger';
-                        expText = 'EXPIRED';
-                    } else if (m.days_to_expiry < 30) {
-                        expBadge = 'badge-danger';
-                        expText = `Critical (${m.days_to_expiry}d)`;
-                    } else if (m.days_to_expiry < 90) {
-                        expBadge = 'badge-warning';
-                        expText = `Soon (${m.days_to_expiry}d)`;
-                    }
-
-                    return `
-                        <tr>
-                            <td><strong>${m.name}</strong><br><small style="color: var(--text-muted);">${m.category} • Rack: ${m.rack}</small></td>
-                            <td><code>${m.batch}</code></td>
-                            <td>${m.expiry}</td>
-                            <td><span class="badge ${expBadge}">${expText}</span></td>
-                            <td><span class="badge ${m.stock < 20 ? 'badge-danger' : 'badge-success'}">${m.stock} ${m.unit || 'units'}</span></td>
-                            <td>₹ ${m.mrp.toFixed(2)}</td>
-                            <td>${m.cold_chain ? '<span class="badge badge-info">❄️ 2-8°C</span>' : 'Ambient'}</td>
-                            <td>
-                                <div style="display: flex; gap: 4px;">
-                                    <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="adjustStockModal('${m.id}')">Adjust</button>
-                                    <button class="btn-danger" style="padding: 4px 8px; font-size: 11px;" onclick="deleteMedicineModal('${m.id}', '${m.name.replace(/'/g, "\\'")}')">Delete</button>
-                                </div>
-                            </td>
-                        </tr>
-                    `;
-                }).join("");
+                const rows = renderInventoryCatalogRows(meds || []);
 
                 return `
                     <div class="card">
@@ -7648,6 +7811,42 @@
         }
 
         
+        function renderInventoryCatalogRows(medList) {
+            return (medList || []).map(m => {
+                let expBadge = 'badge-success';
+                let expText = `${m.days_to_expiry} days`;
+                if (m.days_to_expiry <= 0) {
+                    expBadge = 'badge-danger';
+                    expText = 'EXPIRED';
+                } else if (m.days_to_expiry < 30) {
+                    expBadge = 'badge-danger';
+                    expText = `Critical (${m.days_to_expiry}d)`;
+                } else if (m.days_to_expiry < 90) {
+                    expBadge = 'badge-warning';
+                    expText = `Soon (${m.days_to_expiry}d)`;
+                }
+                const showQuarantine = Number(m.days_to_expiry) <= 30 && Number(m.stock) > 0;
+                return `
+                    <tr>
+                        <td><strong>${m.name}</strong><br><small style="color: var(--text-muted);">${m.category} • Rack: ${m.rack}</small></td>
+                        <td><code>${m.batch}</code></td>
+                        <td>${m.expiry}</td>
+                        <td><span class="badge ${expBadge}">${expText}</span></td>
+                        <td><span class="badge ${m.stock < 20 ? 'badge-danger' : 'badge-success'}">${m.stock} ${m.unit || 'units'}</span></td>
+                        <td>₹ ${Number(m.mrp || 0).toFixed(2)}</td>
+                        <td>${m.cold_chain ? '<span class="badge badge-info">❄️ 2-8°C</span>' : 'Ambient'}</td>
+                        <td>
+                            <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+                                <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="adjustStockModal('${m.id}')">Adjust</button>
+                                ${showQuarantine ? `<button class="btn-danger" style="padding: 4px 8px; font-size: 11px; background: var(--warning); border-color: var(--warning);" onclick="openQuarantineBatchModal('${m.id}')">🚫 Quarantine</button>` : ''}
+                                <button class="btn-danger" style="padding: 4px 8px; font-size: 11px;" onclick="deleteMedicineModal('${m.id}', '${m.name.replace(/'/g, "\\'")}')">Delete</button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join("");
+        }
+
         function filterInventoryCatalog(query) {
             const q = query.toLowerCase();
             const filtered = (State.medicines || []).filter(m =>
@@ -7662,38 +7861,7 @@
             const tbody = document.getElementById("inventory-table-body");
             if (!tbody) return;
 
-            tbody.innerHTML = filtered.map(m => {
-                let expBadge = 'badge-success';
-                let expText = `${m.days_to_expiry} days`;
-                if (m.days_to_expiry <= 0) {
-                    expBadge = 'badge-danger';
-                    expText = 'EXPIRED';
-                } else if (m.days_to_expiry < 30) {
-                    expBadge = 'badge-danger';
-                    expText = `Critical (${m.days_to_expiry}d)`;
-                } else if (m.days_to_expiry < 90) {
-                    expBadge = 'badge-warning';
-                    expText = `Soon (${m.days_to_expiry}d)`;
-                }
-
-                return `
-                    <tr>
-                        <td><strong>${m.name}</strong><br><small style="color: var(--text-muted);">${m.category} • Rack: ${m.rack}</small></td>
-                        <td><code>${m.batch}</code></td>
-                        <td>${m.expiry}</td>
-                        <td><span class="badge ${expBadge}">${expText}</span></td>
-                        <td><span class="badge ${m.stock < 20 ? 'badge-danger' : 'badge-success'}">${m.stock} ${m.unit || 'units'}</span></td>
-                        <td>₹ ${m.mrp.toFixed(2)}</td>
-                        <td>${m.cold_chain ? '<span class="badge badge-info">❄️ 2-8°C</span>' : 'Ambient'}</td>
-                        <td>
-                            <div style="display: flex; gap: 4px;">
-                                <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="adjustStockModal('${m.id}')">Adjust</button>
-                                <button class="btn-danger" style="padding: 4px 8px; font-size: 11px;" onclick="deleteMedicineModal('${m.id}', '${m.name.replace(/'/g, "\\'")}')">Delete</button>
-                            </div>
-                        </td>
-                    </tr>
-                `;
-            }).join("") || '<tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 16px;">No medicines matching search criteria.</td></tr>';
+            tbody.innerHTML = renderInventoryCatalogRows(filtered) || '<tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 16px;">No medicines matching search criteria.</td></tr>';
         }
 
         function deleteMedicineModal(medId, medName) {
@@ -8622,6 +8790,417 @@
             }
             if (res && res.success) {
                 showToast("CSV Exported", `Audit file saved to ${res.path}`, "success");
+            }
+        }
+
+        // --- ENTERPRISE UPGRADE MODULES: NOTIFICATION BELL, ANALYTICS CHARTS, RETURNS & AUTO-REORDER ---
+        async function refreshNotificationBadge() {
+            const badge = document.getElementById("notif-badge");
+            if (!badge || !State.currentUser) return;
+            try {
+                const alerts = await callBridge("get_notification_alerts");
+                const count = Array.isArray(alerts) ? alerts.length : 0;
+                State.notificationAlerts = alerts || [];
+                badge.textContent = count > 99 ? "99+" : String(count);
+                badge.classList.toggle("visible", count > 0);
+            } catch (_err) {}
+        }
+
+        async function openNotificationCenterModal() {
+            const alerts = await callBridge("get_notification_alerts") || [];
+            State.notificationAlerts = alerts;
+            const badge = document.getElementById("notif-badge");
+            if (badge) {
+                badge.textContent = alerts.length > 99 ? "99+" : String(alerts.length);
+                badge.classList.toggle("visible", alerts.length > 0);
+            }
+            const userRole = State.currentUser ? State.currentUser.role : "";
+            const canJump = ["Admin", "Store Admin", "Super Admin"].includes(userRole);
+            const sevBadge = { CRITICAL: "badge-danger", WARN: "badge-warning", INFO: "badge-info" };
+            const rows = alerts.map(a => `
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px; background: var(--bg-hover); border-radius: 10px; margin-bottom: 10px; border-left: 4px solid ${a.severity === 'CRITICAL' ? 'var(--danger)' : (a.severity === 'WARN' ? 'var(--warning)' : 'var(--info)')};">
+                    <div>
+                        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+                            <span class="badge ${sevBadge[a.severity] || 'badge-info'}">${a.severity}</span>
+                            <span style="font-size: 11px; font-weight: 700; color: var(--text-muted);">${a.category}</span>
+                        </div>
+                        <strong style="font-size: 13.5px;">${a.title}</strong><br>
+                        <small style="color: var(--text-muted);">${a.detail}</small>
+                    </div>
+                    ${(canJump || userRole === a.target_role) ? `<button class="btn-secondary" style="padding: 5px 10px; font-size: 11px; white-space: nowrap;" onclick="jumpToAlertTarget('${a.target_role}', '${a.target_tab}')">Open →</button>` : ''}
+                </div>
+            `).join("");
+
+            openModal(
+                `🔔 Live Operational Alert Center (${alerts.length})`,
+                `<div style="max-height: 440px; overflow-y: auto;">${rows || '<div class="empty-state"><span class="empty-state-icon">✅</span><strong>All Clear!</strong><p>No active cold-chain, stock, expiry, or Rx alerts.</p></div>'}</div>`,
+                `<button class="btn-secondary" onclick="refreshNotificationBadge(); openNotificationCenterModal();">🔄 Refresh</button><button class="btn-primary" onclick="closeModal()">Done</button>`,
+                "680px"
+            );
+        }
+
+        async function jumpToAlertTarget(targetRole, targetTab) {
+            closeModal();
+            if (!State.currentUser) return;
+            if (targetRole === "Inventory Manager") State.activeInvTab = targetTab || "catalog";
+            if (targetRole === "Pharmacist") State.activePharmaTab = targetTab || "rxs";
+            if (["Admin", "Store Admin", "Super Admin"].includes(State.currentUser.role) && State.currentUser.role !== targetRole) {
+                await supervisorInspect(targetRole);
+            } else if (State.currentUser.role === targetRole) {
+                navigateRole(targetRole);
+            }
+        }
+
+        async function loadAdminAnalyticsCharts() {
+            const container = document.getElementById("admin-analytics-charts");
+            if (!container) return;
+            const [analytics, topMeds, meds, returns] = await Promise.all([
+                callBridge("get_dashboard_analytics"),
+                callBridge("get_top_selling_medicines", 6),
+                callBridge("get_all_medicines"),
+                callBridge("get_all_sales_returns", 50)
+            ]);
+
+            const a = analytics || {};
+            const pb = a.payment_breakdown || {};
+            const colors = { Cash: "#16A34A", "UPI / QR": "#0D9488", UPI: "#0D9488", Card: "#2563EB" };
+            const entries = Object.entries(pb).map(([label, info], idx) => ({
+                label,
+                total: Number(info.total || 0),
+                count: Number(info.count || 0),
+                color: colors[label] || ["#7C3AED", "#EA580C", "#0891B2"][idx % 3]
+            })).filter(x => x.total > 0);
+            const totalPie = entries.reduce((s, x) => s + x.total, 0) || 1;
+
+            const radius = 58;
+            const circum = 2 * Math.PI * radius;
+            let offset = 0;
+            const arcs = entries.map(seg => {
+                const len = (seg.total / totalPie) * circum;
+                const arc = `<circle cx="80" cy="80" r="${radius}" fill="transparent" stroke="${seg.color}" stroke-width="22" stroke-dasharray="${len.toFixed(2)} ${circum.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 80 80)"></circle>`;
+                offset += len;
+                return arc;
+            }).join("");
+
+            const maxRev = Math.max(1, ...(topMeds || []).map(t => Number(t.revenue || 0)));
+            const topBars = (topMeds || []).map(t => {
+                const pct = Math.max(6, Math.round((Number(t.revenue || 0) / maxRev) * 100));
+                return `
+                    <div style="margin-bottom: 12px;">
+                        <div style="display: flex; justify-content: space-between; font-size: 12.5px;">
+                            <strong>${t.name}</strong>
+                            <span>${t.qty_sold} units • <strong>₹ ${Number(t.revenue || 0).toFixed(2)}</strong></span>
+                        </div>
+                        <div class="bar-track"><div class="bar-fill" style="width: ${pct}%;"></div></div>
+                    </div>
+                `;
+            }).join("") || '<div style="color: var(--text-muted); font-size: 13px;">No billed item history yet.</div>';
+
+            const allMeds = meds || [];
+            const expiredCnt = allMeds.filter(m => Number(m.days_to_expiry) <= 0).length;
+            const critCnt = allMeds.filter(m => Number(m.days_to_expiry) > 0 && Number(m.days_to_expiry) <= 30).length;
+            const soonCnt = allMeds.filter(m => Number(m.days_to_expiry) > 30 && Number(m.days_to_expiry) <= 90).length;
+            const healthyCnt = Math.max(0, allMeds.length - expiredCnt - critCnt - soonCnt);
+
+            container.innerHTML = `
+                <div class="stats-grid" style="margin-bottom: 18px;">
+                    <div class="stat-card">
+                        <div class="stat-card-title">Net Realized Revenue</div>
+                        <div class="stat-card-value">₹ ${(a.net_revenue ?? a.gross_sales ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2 })}</div>
+                        <div class="stat-card-sub">Gross ₹ ${(a.gross_sales || 0).toFixed(2)} − Refunds ₹ ${(a.total_refunds || 0).toFixed(2)}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-card-title">Sales Returns Processed</div>
+                        <div class="stat-card-value">${a.refund_count || (returns || []).length}</div>
+                        <div class="stat-card-sub">Total Credit / Refunds: ₹ ${(a.total_refunds || 0).toFixed(2)}</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-card-title">Healthy Shelf SKUs (&gt;90d)</div>
+                        <div class="stat-card-value">${healthyCnt} / ${allMeds.length}</div>
+                        <div class="stat-card-sub">Expired: ${expiredCnt} • Critical &le;30d: ${critCnt}</div>
+                    </div>
+                </div>
+
+                <div class="analytics-grid">
+                    <div class="card">
+                        <div class="card-header"><div class="card-title">💳 Payment Tender Mix</div></div>
+                        <div class="card-body" style="display: flex; align-items: center; gap: 22px; flex-wrap: wrap;">
+                            <svg width="160" height="160" viewBox="0 0 160 160" aria-label="Payment Mix Donut Chart">
+                                <circle cx="80" cy="80" r="${radius}" fill="transparent" stroke="var(--bg-hover)" stroke-width="22"></circle>
+                                ${arcs}
+                                <text x="80" y="76" text-anchor="middle" fill="var(--text-main)" font-size="13" font-weight="800">${a.total_sales_count || 0}</text>
+                                <text x="80" y="94" text-anchor="middle" fill="var(--text-muted)" font-size="10">Invoices</text>
+                            </svg>
+                            <div style="flex: 1; min-width: 150px;">
+                                ${entries.map(seg => `
+                                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 12.5px;">
+                                        <span style="display: flex; align-items: center; gap: 8px;">
+                                            <span style="width: 10px; height: 10px; border-radius: 3px; background: ${seg.color}; display: inline-block;"></span>
+                                            <strong>${seg.label}</strong> (${seg.count})
+                                        </span>
+                                        <span>₹ ${seg.total.toFixed(2)}</span>
+                                    </div>
+                                `).join("") || '<span style="color: var(--text-muted); font-size: 12.5px;">No invoices yet.</span>'}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header"><div class="card-title">🏆 Top-Selling Medicines by Revenue</div></div>
+                        <div class="card-body">${topBars}</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function openReturnInvoiceModal(invId) {
+            const inv = (window._historicInvoices || []).find(i => i.invoice_id === invId);
+            if (!inv) return;
+            const items = inv.items || [];
+            const itemRows = items.map((it, idx) => `
+                <tr>
+                    <td><input type="checkbox" class="ret-item-chk" data-idx="${idx}" checked onchange="recalcReturnTotal()"></td>
+                    <td><strong>${it.name}</strong></td>
+                    <td>${it.qty}</td>
+                    <td>₹ ${Number(it.rate || 0).toFixed(2)}</td>
+                    <td>₹ ${Number(it.amount || (Number(it.rate || 0) * Number(it.qty || 1))).toFixed(2)}</td>
+                </tr>
+            `).join("");
+
+            window._activeReturnInvoice = inv;
+            openModal(
+                `↩️ Process Sales Return — ${inv.invoice_id}`,
+                `
+                <div style="font-size: 13px; margin-bottom: 12px; color: var(--text-muted);">
+                    Customer: <strong style="color: var(--text-main);">${inv.patient_name || 'Counter Customer'}</strong> • Original Bill: <strong>₹ ${Number(inv.total_amount || 0).toFixed(2)}</strong>
+                </div>
+                <div class="table-responsive" style="margin-bottom: 12px;">
+                    <table>
+                        <thead><tr><th>Select</th><th>Medicine</th><th>Qty</th><th>Rate</th><th>Line Amt</th></tr></thead>
+                        <tbody>${itemRows}</tbody>
+                    </table>
+                </div>
+                <div class="form-row">
+                    <div>
+                        <label class="form-label">Refund Amount (₹)</label>
+                        <input type="number" step="0.01" id="ret-amount" class="form-control" value="${Number(inv.total_amount || 0).toFixed(2)}">
+                    </div>
+                    <div>
+                        <label class="form-label">Refund Method</label>
+                        <select id="ret-method" class="form-control">
+                            <option value="Cash Refund">Cash Refund</option>
+                            <option value="UPI Reversal">UPI Reversal</option>
+                            <option value="Card Reversal">Card Reversal</option>
+                            <option value="Store Credit Note">Store Credit Note</option>
+                        </select>
+                    </div>
+                </div>
+                <div style="margin-top: 10px;">
+                    <label class="form-label">Return Reason</label>
+                    <input type="text" id="ret-reason" class="form-control" placeholder="e.g. Doctor changed prescription / Sealed pack returned">
+                </div>
+                <label style="display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12.5px; font-weight: 600; cursor: pointer;">
+                    <input type="checkbox" id="ret-restock" checked> Re-add sealed unexpired units back to shelf stock
+                </label>
+                `,
+                `<button class="btn-danger" onclick="submitSalesReturn('${inv.invoice_id}')">↩️ Issue Refund & Credit Note</button><button class="btn-secondary" onclick="closeModal()">Cancel</button>`,
+                "720px"
+            );
+        }
+
+        function recalcReturnTotal() {
+            const inv = window._activeReturnInvoice;
+            if (!inv) return;
+            const chks = Array.from(document.querySelectorAll(".ret-item-chk"));
+            let sum = 0;
+            chks.forEach(c => {
+                if (c.checked) {
+                    const it = (inv.items || [])[parseInt(c.dataset.idx, 10)];
+                    if (it) sum += Number(it.amount !== undefined ? it.amount : (Number(it.rate || 0) * Number(it.qty || 1)));
+                }
+            });
+            const capped = Math.min(Number(inv.total_amount || sum), sum);
+            const el = document.getElementById("ret-amount");
+            if (el) el.value = capped.toFixed(2);
+        }
+
+        async function submitSalesReturn(invId) {
+            const inv = window._activeReturnInvoice;
+            if (!inv) return;
+            const selectedItems = [];
+            document.querySelectorAll(".ret-item-chk").forEach(c => {
+                if (c.checked) {
+                    const it = (inv.items || [])[parseInt(c.dataset.idx, 10)];
+                    if (it) selectedItems.push(it);
+                }
+            });
+            if (selectedItems.length === 0) {
+                showToast("No Items Selected", "Select at least one medicine line to return.", "warning");
+                return;
+            }
+            const reason = document.getElementById("ret-reason").value.trim();
+            const refundAmt = parseFloat(document.getElementById("ret-amount").value);
+            const refundMethod = document.getElementById("ret-method").value;
+            const restocked = Boolean(document.getElementById("ret-restock")?.checked);
+
+            if (reason.length < 3 || hasUnsafeTags(reason)) {
+                showToast("Invalid Reason", "Please enter a clear return reason (3+ safe characters).", "warning");
+                return;
+            }
+            if (!Number.isFinite(refundAmt) || refundAmt <= 0) {
+                showToast("Invalid Refund Amount", "Refund amount must be greater than 0.", "warning");
+                return;
+            }
+
+            const payload = {
+                invoice_id: invId,
+                patient_name: inv.patient_name || "Counter Customer",
+                reason,
+                refund_method: refundMethod,
+                refund_amount: refundAmt,
+                restocked,
+                items: selectedItems
+            };
+            const res = await callBridge("create_sales_return", payload);
+            if (res && res.success) {
+                showToast("Refund Processed", `Credit Note ${res.return_id} issued for ₹${refundAmt.toFixed(2)}.`, "success");
+                await autoSyncStockAndCatalog(true);
+                refreshNotificationBadge();
+                openCreditNoteModal(Object.assign({ return_id: res.return_id, timestamp: new Date().toLocaleString() }, payload));
+            } else {
+                showToast("Return Failed", (res && res.error) || "Could not process return.", "error");
+            }
+        }
+
+        function openCreditNoteModal(ret) {
+            openModal(
+                `💳 Credit Note — ${ret.return_id}`,
+                `
+                <div style="font-family: monospace; font-size: 13px; line-height: 1.6;">
+                    <div style="text-align: center; border-bottom: 1px dashed var(--border); padding-bottom: 10px; margin-bottom: 10px;">
+                        <strong>TQM PHARM ENTERPRISE — SALES RETURN / CREDIT NOTE</strong><br>
+                        Original Invoice: ${ret.invoice_id} | Date: ${ret.timestamp || 'Today'}
+                    </div>
+                    <div>Customer: <strong>${ret.patient_name}</strong></div>
+                    <div>Refund Mode: <strong>${ret.refund_method}</strong> | Restocked: <strong>${ret.restocked ? 'Yes' : 'No'}</strong></div>
+                    <div>Reason: ${ret.reason}</div>
+                    <div style="margin-top: 12px; font-size: 16px; font-weight: 800; color: var(--danger); border-top: 1px dashed var(--border); padding-top: 8px;">
+                        REFUND ISSUED: ₹ ${Number(ret.refund_amount || 0).toFixed(2)}
+                    </div>
+                </div>
+                `,
+                `<button class="btn-primary" onclick="window.print()">🖨️ Print Credit Note</button><button class="btn-secondary" onclick="closeModal()">Done</button>`
+            );
+        }
+
+        async function openReturnsLedgerModal() {
+            const returns = await callBridge("get_all_sales_returns", 50) || [];
+            const rows = returns.map(r => `
+                <tr>
+                    <td><code>${r.return_id}</code></td>
+                    <td><code>${r.invoice_id}</code></td>
+                    <td>${r.patient_name}</td>
+                    <td>₹ ${Number(r.refund_amount || 0).toFixed(2)}</td>
+                    <td><span class="badge badge-info">${r.refund_method}</span></td>
+                    <td>${r.reason}</td>
+                    <td>${r.processed_by || 'Staff'}</td>
+                </tr>
+            `).join("");
+            openModal(
+                `↩️ Sales Returns & Credit Notes Ledger (${returns.length})`,
+                `<div class="table-responsive" style="max-height: 420px; overflow-y: auto;"><table><thead><tr><th>Return ID</th><th>Invoice</th><th>Customer</th><th>Refund</th><th>Method</th><th>Reason</th><th>Staff</th></tr></thead><tbody>${rows || '<tr><td colspan="7">No returns recorded yet.</td></tr>'}</tbody></table></div>`,
+                `<button class="btn-secondary" onclick="closeModal()">Close</button>`,
+                "880px"
+            );
+        }
+
+        function openAutoReorderModal() {
+            const th = Number((State.settings && State.settings.inventory && State.settings.inventory.low_stock_threshold) || 20);
+            const lowMeds = (State.medicines || []).filter(m => Number(m.stock || 0) <= th);
+            const sups = State.suppliers || [];
+            const supOpts = sups.map(s => `<option value="${s.name}">${s.name}</option>`).join("") || `<option value="MedLife Pharma Distributors">MedLife Pharma Distributors</option>`;
+            const rows = lowMeds.map(m => {
+                const qty = Math.max(50, th * 3 - Number(m.stock || 0));
+                const rate = Number(m.cost_price || (Number(m.mrp || 50) * 0.7)).toFixed(2);
+                return `<tr><td><strong>${m.name}</strong></td><td><span class="badge badge-danger">${m.stock}</span></td><td><strong>${qty}</strong></td><td>₹ ${rate}</td></tr>`;
+            }).join("");
+
+            openModal(
+                "⚡ Smart Inventory Auto-Reorder Generator",
+                `
+                <div class="form-row" style="margin-bottom: 12px;">
+                    <div>
+                        <label class="form-label">Safety Threshold (&le; units)</label>
+                        <input type="number" id="reorder-threshold" class="form-control" value="${th}">
+                    </div>
+                    <div>
+                        <label class="form-label">Target Pharmaceutical Supplier</label>
+                        <select id="reorder-supplier" class="form-control">${supOpts}</select>
+                    </div>
+                </div>
+                <div class="table-responsive" style="max-height: 280px; overflow-y: auto;">
+                    <table>
+                        <thead><tr><th>Low-Stock SKU</th><th>Current Stock</th><th>Suggested Reorder Qty</th><th>Est. Cost Rate</th></tr></thead>
+                        <tbody>${rows || '<tr><td colspan="4">All SKUs are above safety threshold.</td></tr>'}</tbody>
+                    </table>
+                </div>
+                `,
+                `<button class="btn-primary" onclick="submitAutoReorderPO()">📑 Generate Draft Purchase Order</button><button class="btn-secondary" onclick="closeModal()">Cancel</button>`,
+                "720px"
+            );
+        }
+
+        async function submitAutoReorderPO() {
+            const th = parseInt(document.getElementById("reorder-threshold")?.value || "20", 10);
+            const supplier = document.getElementById("reorder-supplier")?.value || "";
+            if (!Number.isFinite(th) || th < 1 || th > 5000) {
+                showToast("Invalid Threshold", "Enter a threshold between 1 and 5000 units.", "warning");
+                return;
+            }
+            const res = await callBridge("generate_auto_reorder_po", th, supplier);
+            if (res && res.success) {
+                showToast("Auto-Reorder PO Created", `${res.po_id} created for ${res.items_count} SKUs (₹${Number(res.total_amount).toFixed(2)}).`, "success");
+                closeModal();
+                State.activeInvTab = "grn";
+                renderInventoryDashboard();
+            } else {
+                showToast("Auto-Reorder Notice", (res && res.error) || "Could not create PO.", "warning");
+            }
+        }
+
+        function openQuarantineBatchModal(medId) {
+            const m = (State.medicines || []).find(x => x.id === medId);
+            if (!m) return;
+            openModal(
+                `🚫 Quarantine Batch — ${m.name}`,
+                `
+                <p style="font-size: 13px; margin-bottom: 12px; color: var(--text-main);">
+                    Moving <strong>${m.name}</strong> (Batch <code>${m.batch}</code>, <strong>${m.stock}</strong> units) to <code>QUARANTINE</code> sets sellable stock to <strong>0</strong> and logs a write-off audit record.
+                </p>
+                <label class="form-label">Write-Off / Quarantine Reason</label>
+                <input type="text" id="quarantine-reason" class="form-control" value="${Number(m.days_to_expiry) <= 0 ? 'Expired Batch Write-Off' : 'Near-Expiry Recall / Return to Vendor'}">
+                `,
+                `<button class="btn-danger" onclick="confirmQuarantineBatch('${m.id}')">🚫 Confirm Quarantine</button><button class="btn-secondary" onclick="closeModal()">Cancel</button>`
+            );
+        }
+
+        async function confirmQuarantineBatch(medId) {
+            const reason = document.getElementById("quarantine-reason")?.value.trim() || "Expired Batch Write-Off";
+            if (reason.length < 3 || hasUnsafeTags(reason)) {
+                showToast("Invalid Reason", "Enter a valid quarantine reason (3+ safe characters).", "warning");
+                return;
+            }
+            const res = await callBridge("quarantine_expired_batch", medId, reason);
+            if (res && res.success) {
+                showToast("Batch Quarantined", `${res.medicine_name} moved to QUARANTINE (${res.removed_units} units written off).`, "warning");
+                closeModal();
+                await autoSyncStockAndCatalog(true);
+                refreshNotificationBadge();
+                if (State.activeRole === "Inventory Manager" || State.activePharmaTab === "inventory") {
+                    renderInventoryDashboard();
+                }
+            } else {
+                showToast("Quarantine Failed", (res && res.error) || "Could not quarantine batch.", "error");
             }
         }
 
