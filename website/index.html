@@ -1948,6 +1948,8 @@
             autoSyncEnabled: true,
             lastStockSignature: "",
             isSyncing: false,
+            pendingDraftBill: null,
+            isFinalizingBill: false,
             webTransportMode: (
                 !window.location
                 || window.location.protocol === "file:"
@@ -2302,6 +2304,9 @@
 
         function closeModal() {
             document.getElementById("app-modal").classList.remove("active");
+            if (State.pendingDraftBill && !State.isFinalizingBill) {
+                State.pendingDraftBill = null;
+            }
             if (document.getElementById("pos-catalog-body")) {
                 autoSyncStockAndCatalog(true);
             }
@@ -7039,35 +7044,14 @@
                 }))
             };
 
-            const res = await callBridge("create_invoice", invData);
-            if (res && res.success) {
-                if (isDelivery) {
-                    const delivData = {
-                        order_id: `ORD-${invData.invoice_id.slice(-6)}`,
-                        patient_name: `${custName} (Home Delivery)`,
-                        address: delivAddress,
-                        phone: custPhone || "+91 98200 44556",
-                        patient_phone: custPhone || "+91 98200 44556",
-                        agent_name: "Ramesh Kumar (Bike Fleet #01)",
-                        status: "Packaging & Verification",
-                        time_slot: "Standard Delivery (Today)",
-                        items_count: State.cart.length,
-                        cold_chain_pack: State.cart.some(c => c.med && c.med.cold_chain),
-                        amount: total,
-                        payment_status: `Paid (${method})`,
-                        otp: "4821"
-                    };
-                    await callBridge("create_delivery_order", delivData);
-                    showToast("Routed to Fleet", `Order ${delivData.order_id} automatically sent to Delivery Kanban!`, "success");
-                }
-                showToast("Invoice Generated", `Bill ${invData.invoice_id} saved successfully!`, "success");
-                clearCart(true);
-                // Immediately refresh stock so updated stock is visible right away!
-                await autoSyncStockAndCatalog(true);
-                openReceiptModal(invData);
-            } else {
-                showToast("Checkout Failed", (res && res.error) || "Error generating invoice.", "error");
-            }
+            // Stage as a reversible draft bill first so Cashier can Edit or Cancel before printing/Done
+            State.pendingDraftBill = {
+                invData,
+                isDelivery: Boolean(isDelivery),
+                delivAddress: delivAddress || "",
+                method
+            };
+            openReceiptModal(invData, { isDraft: true });
         }
 
         function togglePosDeliveryFields(checked) {
@@ -7075,7 +7059,8 @@
             if (el) el.style.display = checked ? "block" : "none";
         }
 
-        function openReceiptModal(inv) {
+        function openReceiptModal(inv, options = {}) {
+            const isDraft = Boolean(options && options.isDraft);
             let itemLines = (inv.items || []).map(i => `
                 <tr>
                     <td>${i.name}</td>
@@ -7086,9 +7071,40 @@
                 </tr>
             `).join("");
 
+            const draftBanner = isDraft ? `
+                <div style="background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.4); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-family: inherit; font-size: 12.5px; color: #B45309; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <span>⚠️ <strong>Draft Bill Preview (Not Finalized)</strong> — Stock is not deducted yet. Review details, or click <strong>Edit Bill</strong> / <strong>Cancel Bill</strong> before saving or printing.</span>
+                </div>
+            ` : '';
+
+            const paymentControl = isDraft ? `
+                <span>Payment:
+                    <select id="draft-payment-select" class="form-control" style="display: inline-block; width: auto; padding: 2px 8px; font-size: 12px; font-weight: 700; margin-left: 4px;" onchange="changePendingPaymentMethod(this.value)">
+                        <option value="Cash" ${inv.payment_method === 'Cash' ? 'selected' : ''}>💵 Cash</option>
+                        <option value="UPI / QR" ${inv.payment_method === 'UPI / QR' ? 'selected' : ''}>📱 UPI / QR</option>
+                        <option value="Card" ${inv.payment_method === 'Card' ? 'selected' : ''}>💳 Card</option>
+                    </select>
+                </span>
+            ` : `<span>Payment: <strong>${inv.payment_method}</strong></span>`;
+
+            const modalTitle = isDraft
+                ? `📝 Review Draft Bill (${inv.payment_method}) — ${inv.invoice_id}`
+                : `🧾 GST Tax Invoice — ${inv.invoice_id}`;
+
+            const footerButtons = isDraft ? `
+                <button class="btn-secondary" onclick="editPendingBill()">✏️ Edit Bill</button>
+                <button class="btn-danger" onclick="cancelPendingBill()">❌ Cancel Bill</button>
+                <button class="btn-primary" onclick="finalizePendingBill(true)">🖨️ Print & Finalize</button>
+                <button class="btn-success" onclick="finalizePendingBill(false)">✅ Done (Save Bill)</button>
+            ` : `
+                <button class="btn-primary" onclick="window.print()">🖨️ Print Receipt</button>
+                <button class="btn-secondary" onclick="closeModal()">Done</button>
+            `;
+
             openModal(
-                `🧾 GST Tax Invoice — ${inv.invoice_id}`,
+                modalTitle,
                 `
+                ${draftBanner}
                 <div style="font-family: monospace; font-size: 13px; line-height: 1.5; color: var(--text-main);">
                     <div style="text-align: center; border-bottom: 1px dashed var(--border); padding-bottom: 10px; margin-bottom: 10px;">
                         <strong>TQM PHARM HEALTHCARE PVT LTD</strong><br>
@@ -7099,9 +7115,9 @@
                         <span>Invoice: <strong>${inv.invoice_id}</strong></span>
                         <span>Date: ${inv.timestamp}</span>
                     </div>
-                    <div style="margin-bottom: 10px;">
-                        <span>Customer: <strong>${inv.patient_name}</strong></span> | 
-                        <span>Payment: <strong>${inv.payment_method}</strong></span>
+                    <div style="margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+                        <span>Customer: <strong>${inv.patient_name}</strong></span>
+                        ${paymentControl}
                     </div>
                     <table style="width: 100%; border-collapse: collapse; margin-bottom: 10px;">
                         <thead>
@@ -7129,9 +7145,80 @@
                     </div>
                 </div>
                 `,
-                `<button class="btn-primary" onclick="window.print()">🖨️ Print Receipt</button>
-                 <button class="btn-secondary" onclick="closeModal()">Done</button>`
+                footerButtons
             );
+        }
+
+        function changePendingPaymentMethod(newMethod) {
+            if (!State.pendingDraftBill || !State.pendingDraftBill.invData) return;
+            State.pendingDraftBill.method = newMethod;
+            State.pendingDraftBill.invData.payment_method = newMethod;
+            const titleEl = document.getElementById("modal-title");
+            if (titleEl) {
+                titleEl.textContent = `📝 Review Draft Bill (${newMethod}) — ${State.pendingDraftBill.invData.invoice_id}`;
+            }
+            showToast("Payment Method Switched", `Draft bill updated to ${newMethod}.`, "info");
+        }
+
+        function editPendingBill() {
+            State.pendingDraftBill = null;
+            closeModal();
+            showToast("Editing Bill", "Returned to POS cart. Modify medicines, customer details, or payment method.", "info");
+        }
+
+        function cancelPendingBill() {
+            State.pendingDraftBill = null;
+            closeModal();
+            clearCart(true);
+            showToast("Bill Cancelled", "Draft bill cancelled. No invoice was saved and no stock was deducted.", "warning");
+        }
+
+        async function finalizePendingBill(shouldPrint = false) {
+            if (!State.pendingDraftBill || State.isFinalizingBill) return;
+            State.isFinalizingBill = true;
+            const draft = State.pendingDraftBill;
+            const { invData, isDelivery, delivAddress } = draft;
+
+            try {
+                const res = await callBridge("create_invoice", invData);
+                if (res && res.success) {
+                    if (isDelivery) {
+                        const custPhone = invData.patient_phone || "+91 98200 44556";
+                        const delivData = {
+                            order_id: `ORD-${invData.invoice_id.slice(-6)}`,
+                            patient_name: `${invData.patient_name} (Home Delivery)`,
+                            address: delivAddress,
+                            phone: custPhone,
+                            patient_phone: custPhone,
+                            agent_name: "Ramesh Kumar (Bike Fleet #01)",
+                            status: "Packaging & Verification",
+                            time_slot: "Standard Delivery (Today)",
+                            items_count: (invData.items || []).length,
+                            cold_chain_pack: State.cart.some(c => c.med && c.med.cold_chain),
+                            amount: invData.total_amount,
+                            payment_status: `Paid (${invData.payment_method})`,
+                            otp: "4821"
+                        };
+                        await callBridge("create_delivery_order", delivData);
+                        showToast("Routed to Fleet", `Order ${delivData.order_id} automatically sent to Delivery Kanban!`, "success");
+                    }
+                    State.pendingDraftBill = null;
+                    showToast("Invoice Generated", `Bill ${invData.invoice_id} finalized and saved (${invData.payment_method})!`, "success");
+                    clearCart(true);
+                    await autoSyncStockAndCatalog(true);
+
+                    if (shouldPrint) {
+                        openReceiptModal(invData, { isDraft: false });
+                        setTimeout(() => window.print(), 150);
+                    } else {
+                        closeModal();
+                    }
+                } else {
+                    showToast("Checkout Failed", (res && res.error) || "Error generating invoice.", "error");
+                }
+            } finally {
+                State.isFinalizingBill = false;
+            }
         }
 
         // --- CUSTOMER MOBILE INPUT SANITIZATION & REAL-TIME VALIDATION ---

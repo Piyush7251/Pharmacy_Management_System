@@ -1477,6 +1477,26 @@ class TestTQMPharmFeatures(unittest.TestCase):
         self.assertGreaterEqual(len(bridge.get_all_discounts(True)), 1)
         bridge.logout()
 
+    def test_27_billing_draft_edit_cancel_controls(self):
+        """Verify Cashier POS Cash/UPI/Card billing opens a draft preview with Edit and Cancel before Print or Done."""
+        root_dir = os.path.dirname(os.path.dirname(__file__))
+        for rel_path in ("ui/web/index.html", "ui/desktop/index.html", "website/index.html"):
+            with open(os.path.join(root_dir, rel_path), "r", encoding="utf-8") as fh:
+                content = fh.read()
+            for marker in (
+                "pendingDraftBill",
+                "editPendingBill()",
+                "cancelPendingBill()",
+                "finalizePendingBill(true)",
+                "finalizePendingBill(false)",
+                "changePendingPaymentMethod(this.value)",
+                "function editPendingBill()",
+                "function cancelPendingBill()",
+                "async function finalizePendingBill(",
+                "function changePendingPaymentMethod(",
+            ):
+                self.assertIn(marker, content, f"Missing '{marker}' in {rel_path}")
+
 if __name__ == "__main__":
     unittest.main()
 
