@@ -31,6 +31,7 @@ from core.validators import (
     validate_adr_report_data,
     validate_clinical_intervention_data,
     validate_sales_return_data,
+    validate_discount_campaign_data,
     parse_bounded_int,
 )
 
@@ -126,7 +127,8 @@ DEFAULT_SYSTEM_FEATURES = [
     ("policy.strict_phone_validation", "policy", "Strict 10-Digit Phone Validation", "Enforces exactly 10-digit numeric mobile starting with 6-9 across all counter transactions", 1, "system"),
     ("policy.fefo_strict_block", "policy", "Block Expired Batch Dispensing", "Hard stops cashier from adding expired or < 30 days batches to billing cart", 1, "system"),
     ("policy.narcotic_doctor_reg", "policy", "Mandatory Doctor Registration No.", "Requires verified Medical Council Registration number for Schedule H and X drugs", 1, "system"),
-    ("policy.maintenance_mode", "policy", "Pharmacy Maintenance Mode", "Displays system maintenance broadcast banner across all operational terminals", 0, "system")
+    ("policy.maintenance_mode", "policy", "Pharmacy Maintenance Mode", "Displays system maintenance broadcast banner across all operational terminals", 0, "system"),
+    ("policy.allow_store_discounts", "policy", "Allow Store-Level Discount Campaigns", "Allows Store Admin to run active POS medicine discounts; Super Admin retains kill-switch control", 1, "system")
 ]
 
 def init_db():
@@ -477,6 +479,24 @@ def init_db():
     );
     """)
 
+    # 21. Admin-Governed Pharmacy Discount Campaigns
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS discount_campaigns (
+        discount_id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        scope TEXT NOT NULL,
+        target_value TEXT NOT NULL,
+        target_name TEXT,
+        discount_pct REAL NOT NULL,
+        approved_by TEXT NOT NULL,
+        approver_role TEXT NOT NULL,
+        reason TEXT,
+        valid_until TEXT NOT NULL,
+        is_active INTEGER DEFAULT 1,
+        created_at TEXT NOT NULL
+    );
+    """)
+
     # Seed initial default data
     seed_initial_data(cursor)
     
@@ -682,6 +702,23 @@ def seed_initial_data(cursor):
         INSERT INTO clinical_interventions (intervention_id, timestamp, patient_name, patient_phone, intervention_type, rx_id, medicine_involved, clinical_finding, recommendation_action, physician_notified, outcome_status, pharmacist_name)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, sample_interventions)
+
+    # 16. Sample Admin-Governed Pharmacy Discount Campaigns
+    cursor.execute("SELECT COUNT(*) as count FROM discount_campaigns")
+    if cursor.fetchone()["count"] == 0:
+        disc_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        valid_90 = (datetime.now() + timedelta(days=90)).strftime("%Y-%m-%d")
+        valid_45 = (datetime.now() + timedelta(days=45)).strftime("%Y-%m-%d")
+        valid_30 = (datetime.now() + timedelta(days=30)).strftime("%Y-%m-%d")
+        sample_discounts = [
+            ("DSC-2026-001", "Wellness & OTC Preventive Care", "CATEGORY", "OTC / Antiseptic", "OTC / Antiseptic", 10.0, "Vikram Mehta (Store Admin)", "Admin", "Store Admin quarterly wellness promotion (excludes Schedule H/X drugs).", valid_90, 1, disc_ts),
+            ("DSC-2026-002", "Chronic Care Relief — Telma-H", "MEDICINE", "MED-004", "Telma-H 40mg Tablet", 8.0, "Vikram Mehta (Store Admin)", "Admin", "Manufacturer pass-through savings approved for regular hypertensive refills.", valid_45, 1, disc_ts),
+            ("DSC-2026-003", "Near-Expiry Clearance (< 120 Days)", "NEAR_EXPIRY", "120", "Batches expiring within 120 days", 15.0, "Vikram Mehta (Store Admin)", "Admin", "FEFO wastage prevention drive — review with Inventory & Store Admin before activating.", valid_30, 0, disc_ts),
+        ]
+        cursor.executemany("""
+        INSERT INTO discount_campaigns (discount_id, title, scope, target_value, target_name, discount_pct, approved_by, approver_role, reason, valid_until, is_active, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, sample_discounts)
 
 
 
@@ -2042,7 +2079,7 @@ def get_system_overview_stats():
         "patients", "narcotic_register", "purchase_orders", "suppliers",
         "temperature_logs", "refill_schedules", "z_reports",
         "consignment_batches", "supplier_payouts", "audit_logs", "system_features",
-        "adr_reports", "clinical_interventions", "sales_returns"
+        "adr_reports", "clinical_interventions", "sales_returns", "discount_campaigns"
     ]
     counts = {}
     for t in tables:
@@ -2451,5 +2488,115 @@ def quarantine_expired_batch(med_id: str, reason: str = "Expired Batch Write-Off
         }
     except Exception as e:
         return False, {"error": str(e)}
+    finally:
+        conn.close()
+
+
+# --- PHARMACY DISCOUNT CAMPAIGN GOVERNANCE ---
+
+def get_all_discounts(active_only: bool = False) -> List[Dict[str, Any]]:
+    """Return all Admin-governed discount campaigns, or active unexpired campaigns when store policy allows."""
+    if active_only and not get_feature_flag("policy.allow_store_discounts", True):
+        return []
+
+    conn = get_connection()
+    cur = conn.cursor()
+    today_str = datetime.now().strftime("%Y-%m-%d")
+    if active_only:
+        cur.execute(
+            "SELECT * FROM discount_campaigns WHERE is_active = 1 AND valid_until >= ? ORDER BY discount_pct DESC, created_at DESC",
+            (today_str,),
+        )
+    else:
+        cur.execute("SELECT * FROM discount_campaigns ORDER BY is_active DESC, created_at DESC")
+    rows = [dict(r) for r in cur.fetchall()]
+    conn.close()
+    for r in rows:
+        r["is_active"] = bool(r.get("is_active", 0))
+    return rows
+
+
+def create_discount_campaign(d_data: Dict[str, Any]) -> Tuple[bool, Dict[str, Any]]:
+    """Create a new Admin-governed discount campaign with statutory Schedule X exclusion."""
+    ok, clean, err = validate_discount_campaign_data(d_data)
+    if not ok:
+        return False, {"error": err}
+
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        # Enforce statutory NDPS / Schedule X no-discount rule
+        if clean["scope"] == "MEDICINE":
+            cur.execute("SELECT id, name, schedule FROM medicines WHERE id = ?", (clean["target_value"],))
+            med = cur.fetchone()
+            if not med:
+                return False, {"error": f"Target medicine '{clean['target_value']}' was not found in inventory."}
+            if "Schedule X" in (med["schedule"] or ""):
+                return False, {"error": f"Statutory Block: Discounts cannot be applied to Schedule X / Narcotic drug '{med['name']}'."}
+            if not d_data.get("target_name"):
+                clean["target_name"] = med["name"]
+        elif clean["scope"] == "CATEGORY" and "schedule x" in clean["target_value"].lower():
+            return False, {"error": "Statutory Block: Schedule X / Narcotic categories are ineligible for promotional discounts."}
+
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        cur.execute("""
+        INSERT INTO discount_campaigns (discount_id, title, scope, target_value, target_name, discount_pct, approved_by, approver_role, reason, valid_until, is_active, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            clean["discount_id"],
+            clean["title"],
+            clean["scope"],
+            clean["target_value"],
+            clean["target_name"],
+            clean["discount_pct"],
+            clean["approved_by"],
+            clean["approver_role"],
+            clean["reason"],
+            clean["valid_until"],
+            1 if clean["is_active"] else 0,
+            now_str,
+        ))
+        conn.commit()
+        clean["created_at"] = now_str
+        return True, clean
+    except sqlite3.IntegrityError:
+        return False, {"error": f"Discount ID '{clean['discount_id']}' already exists."}
+    except Exception as e:
+        return False, {"error": str(e)}
+    finally:
+        conn.close()
+
+
+def toggle_discount_campaign(discount_id: str, is_active: bool) -> Tuple[bool, Dict[str, Any]]:
+    """Activate or pause a pharmacy discount campaign."""
+    ok, clean_id, err = validate_identifier(discount_id, "Discount ID", 3, 40)
+    if not ok:
+        return False, {"error": err}
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        val = 1 if is_active else 0
+        cur.execute("UPDATE discount_campaigns SET is_active = ? WHERE discount_id = ?", (val, clean_id))
+        if cur.rowcount == 0:
+            return False, {"error": f"Discount campaign '{clean_id}' not found."}
+        conn.commit()
+        return True, {"discount_id": clean_id, "is_active": bool(val)}
+    finally:
+        conn.close()
+
+
+def delete_discount_campaign(discount_id: str) -> Tuple[bool, str]:
+    """Delete a pharmacy discount campaign by ID."""
+    ok, clean_id, err = validate_identifier(discount_id, "Discount ID", 3, 40)
+    if not ok:
+        return False, err
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("DELETE FROM discount_campaigns WHERE discount_id = ?", (clean_id,))
+        if cur.rowcount == 0:
+            return False, f"Discount campaign '{clean_id}' not found."
+        conn.commit()
+        return True, ""
     finally:
         conn.close()

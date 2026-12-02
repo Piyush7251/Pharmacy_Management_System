@@ -7,7 +7,7 @@ the SQLite data layer, RPC bridge, FastAPI endpoints, and desktop views.
 import json
 import math
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 _CTRL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
@@ -35,6 +35,7 @@ ALLOWED_ADR_SEVERITIES = {"Mild", "Moderate", "Severe", "Life-Threatening"}
 ALLOWED_ADR_CAUSALITIES = {"Certain", "Probable", "Possible", "Unlikely"}
 ALLOWED_PRESCRIBE_MODES = {"OTC / Minor Ailment", "Collaborative Practice (CPA)"}
 ALLOWED_REFUND_METHODS = {"Cash Refund", "UPI Reversal", "Card Reversal", "Store Credit Note"}
+ALLOWED_DISCOUNT_SCOPES = {"ALL", "CATEGORY", "MEDICINE", "NEAR_EXPIRY"}
 
 
 def contains_unsafe_markup(val: Any) -> bool:
@@ -1613,4 +1614,113 @@ def validate_sales_return_data(return_data: Any) -> Tuple[bool, Dict[str, Any], 
         "restocked": restocked,
         "processed_by": processed_by,
         "items": clean_items,
+    }, ""
+
+
+def validate_discount_campaign_data(d_data: Dict[str, Any]) -> Tuple[bool, Dict[str, Any], str]:
+    """Validate an Admin-governed pharmacy discount campaign payload."""
+    if not isinstance(d_data, dict):
+        return False, {}, "Discount campaign payload must be an object."
+
+    raw_id = d_data.get("discount_id") or f"DSC-{datetime.now().strftime('%Y%m%d%H%M%S')}"
+    ok, discount_id, err = validate_identifier(raw_id, "Discount ID", 3, 40)
+    if not ok:
+        return False, {}, err
+
+    ok, title, err = validate_required_text(d_data.get("title"), "Campaign title", 3, 120)
+    if not ok:
+        return False, {}, err
+
+    raw_scope = str(d_data.get("scope") or "MEDICINE").strip().upper()
+    if raw_scope not in ALLOWED_DISCOUNT_SCOPES:
+        return False, {}, f"Discount scope must be one of: {', '.join(sorted(ALLOWED_DISCOUNT_SCOPES))}."
+
+    raw_target = d_data.get("target_value")
+    if raw_scope == "ALL":
+        target_value = "Store-Wide (Non-Schedule X)"
+        target_name = str(d_data.get("target_name") or "All OTC & Eligible Medicines").strip()[:150]
+    elif raw_scope == "NEAR_EXPIRY":
+        ok_days, days_val, err_days = parse_bounded_int(
+            raw_target if raw_target not in (None, "") else 120,
+            "Near-expiry threshold (days)",
+            1,
+            365,
+        )
+        if not ok_days:
+            return False, {}, err_days
+        target_value = str(days_val)
+        target_name = str(d_data.get("target_name") or f"Batches expiring within {days_val} days").strip()[:150]
+    elif raw_scope == "MEDICINE":
+        ok_t, target_value, err_t = validate_identifier(raw_target, "Target medicine ID", 2, 40)
+        if not ok_t:
+            return False, {}, err_t
+        ok_tn, target_name, err_tn = _validate_optional_text(d_data.get("target_name"), "Target medicine name", 150, default=target_value)
+        if not ok_tn:
+            return False, {}, err_tn
+    else:  # CATEGORY
+        ok_t, target_value, err_t = validate_required_text(raw_target, "Target category", 2, 80)
+        if not ok_t:
+            return False, {}, err_t
+        target_name = str(d_data.get("target_name") or target_value).strip()[:150]
+
+    ok, discount_pct, err = parse_bounded_float(
+        d_data.get("discount_pct"),
+        "Discount percentage",
+        max_val=50.0,
+        strictly_positive=True,
+    )
+    if not ok:
+        return False, {}, err
+    if discount_pct < 0.5:
+        return False, {}, "Discount percentage must be at least 0.5%."
+
+    raw_valid = d_data.get("valid_until")
+    if raw_valid is None or not str(raw_valid).strip():
+        valid_until = (datetime.now() + timedelta(days=90)).strftime("%Y-%m-%d")
+    else:
+        ok, valid_until, err = validate_iso_date(str(raw_valid), "Valid until date", allow_past=False)
+        if not ok:
+            return False, {}, err
+
+    ok, reason, err = _validate_optional_text(
+        d_data.get("reason") or d_data.get("governance_note"),
+        "Governance note",
+        240,
+        default="Store Admin Authorized Offer",
+    )
+    if not ok:
+        return False, {}, err
+
+    ok, approved_by, err = _validate_optional_text(
+        d_data.get("approved_by"),
+        "Approved by",
+        100,
+        default="Store Admin",
+    )
+    if not ok:
+        return False, {}, err
+
+    ok, approver_role, err = _validate_optional_text(
+        d_data.get("approver_role"),
+        "Approver role",
+        60,
+        default="Admin",
+    )
+    if not ok:
+        return False, {}, err
+
+    is_active = bool(d_data.get("is_active", True))
+
+    return True, {
+        "discount_id": discount_id,
+        "title": title,
+        "scope": raw_scope,
+        "target_value": target_value,
+        "target_name": target_name,
+        "discount_pct": round(discount_pct, 2),
+        "valid_until": valid_until,
+        "reason": reason,
+        "approved_by": approved_by,
+        "approver_role": approver_role,
+        "is_active": is_active,
     }, ""

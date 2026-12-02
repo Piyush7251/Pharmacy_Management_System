@@ -31,6 +31,8 @@ from core.db import (
     create_sales_return, get_all_sales_returns,
     get_top_selling_medicines, get_notification_alerts,
     generate_auto_reorder_po, quarantine_expired_batch,
+    get_all_discounts, create_discount_campaign,
+    toggle_discount_campaign, delete_discount_campaign,
 )
 from config.settings import get_settings, save_settings, save_settings_validated, reset_to_defaults
 from core.validators import (
@@ -1036,3 +1038,77 @@ class PharmacyBridge:
             )
             return {"success": True, **res}
         return {"success": False, "error": res.get("error", "Failed to quarantine batch.")}
+
+    # --- 14. ADMIN-GOVERNED PHARMACY DISCOUNTS & OFFERS ---
+
+    def get_all_discounts(self, active_only: bool = False) -> List[Dict[str, Any]]:
+        """Retrieve pharmacy discount campaigns (or only active unexpired offers for Cashier POS)."""
+        return get_all_discounts(bool(active_only))
+
+    def create_discount_campaign(self, discount_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Create and authorize a new pharmacy discount campaign (Store Admin / Super Admin Only)."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Store Admin", "Super Admin"):
+            return {
+                "success": False,
+                "error": "Access Denied: Only Store Admin or Super Admin is authorized to decide and approve medicine discounts.",
+            }
+        payload = dict(discount_data) if isinstance(discount_data, dict) else {}
+        if self._current_user:
+            payload["approved_by"] = self._current_user.get("name", "Store Admin")
+            payload["approver_role"] = self._current_user.get("role", "Admin")
+        ok, res = create_discount_campaign(payload)
+        if ok:
+            log_activity(
+                action="Discount Campaign Authorized",
+                details=(
+                    f"{res['approved_by']} ({res['approver_role']}) created {res['discount_pct']}% OFF "
+                    f"[{res['scope']}: {res['target_name']}] ({res['discount_id']}) until {res['valid_until']}."
+                ),
+                user_name=res["approved_by"],
+                role=res["approver_role"],
+                level="INFO",
+            )
+            return {"success": True, **res}
+        return {"success": False, "error": res.get("error", "Failed to create discount campaign.")}
+
+    def toggle_discount_campaign(self, discount_id: str, is_active: bool) -> Dict[str, Any]:
+        """Activate or pause a pharmacy discount campaign (Store Admin / Super Admin Only)."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Store Admin", "Super Admin"):
+            return {
+                "success": False,
+                "error": "Access Denied: Only Store Admin or Super Admin is authorized to decide and approve medicine discounts.",
+            }
+        ok, res = toggle_discount_campaign(discount_id, bool(is_active))
+        if ok:
+            u_name = self._current_user.get("name", "Store Admin") if self._current_user else "Store Admin"
+            u_role = self._current_user.get("role", "Admin") if self._current_user else "Admin"
+            log_activity(
+                action="Discount Campaign Toggled",
+                details=f"{u_name} ({u_role}) set discount {res['discount_id']} to {'ACTIVE' if res['is_active'] else 'PAUSED'}.",
+                user_name=u_name,
+                role=u_role,
+                level="WARN" if not res["is_active"] else "INFO",
+            )
+            return {"success": True, **res}
+        return {"success": False, "error": res.get("error", "Failed to update discount status.")}
+
+    def delete_discount_campaign(self, discount_id: str) -> Dict[str, Any]:
+        """Delete a pharmacy discount campaign (Store Admin / Super Admin Only)."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Store Admin", "Super Admin"):
+            return {
+                "success": False,
+                "error": "Access Denied: Only Store Admin or Super Admin is authorized to decide and approve medicine discounts.",
+            }
+        ok, err = delete_discount_campaign(discount_id)
+        if ok:
+            u_name = self._current_user.get("name", "Store Admin") if self._current_user else "Store Admin"
+            u_role = self._current_user.get("role", "Admin") if self._current_user else "Admin"
+            log_activity(
+                action="Discount Campaign Deleted",
+                details=f"{u_name} ({u_role}) deleted discount campaign {discount_id}.",
+                user_name=u_name,
+                role=u_role,
+                level="WARN",
+            )
+            return {"success": True, "discount_id": discount_id}
+        return {"success": False, "error": err or "Failed to delete discount campaign."}

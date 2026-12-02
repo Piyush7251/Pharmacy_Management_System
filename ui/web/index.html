@@ -1927,6 +1927,7 @@
             prescriptions: [],
             invoices: [],
             deliveries: [],
+            discounts: [],
             cart: [],
             adrReports: [],
             clinicalInterventions: [],
@@ -3548,6 +3549,7 @@
                     <button class="tab-btn ${State.activeAdminTab === 'analytics' ? 'active' : ''}" onclick="switchAdminTab('analytics')">📈 Visual Analytics</button>
                     <button class="tab-btn ${State.activeAdminTab === 'presence' ? 'active' : ''}" onclick="switchAdminTab('presence')">📡 Live Terminals</button>
                     <button class="tab-btn ${State.activeAdminTab === 'zreport' ? 'active' : ''}" onclick="switchAdminTab('zreport')">📊 Daily Z-Report</button>
+                    <button class="tab-btn ${State.activeAdminTab === 'discounts' ? 'active' : ''}" onclick="switchAdminTab('discounts')">🏷️ Discounts & Offers</button>
                     <button class="tab-btn ${State.activeAdminTab === 'audit' ? 'active' : ''}" onclick="switchAdminTab('audit')">🛡️ Audit Log</button>
                 </div>
 
@@ -3566,6 +3568,8 @@
                 setTimeout(filterAuditLogs, 50);
             } else if (State.activeAdminTab === "zreport") {
                 setTimeout(loadDailyZReportView, 50);
+            } else if (State.activeAdminTab === "discounts") {
+                setTimeout(loadAdminDiscountsTab, 50);
             }
         }
 
@@ -3580,6 +3584,8 @@
                 setTimeout(filterAuditLogs, 50);
             } else if (tab === "zreport") {
                 setTimeout(loadDailyZReportView, 50);
+            } else if (tab === "discounts") {
+                setTimeout(loadAdminDiscountsTab, 50);
             }
         }
 
@@ -3672,6 +3678,14 @@
                         <div style="text-align: center; padding: 40px; color: var(--text-muted);">
                             <span style="font-size: 28px;">⏳</span><br>
                             <strong style="display: block; margin-top: 8px;">Compiling End-of-Day Financial Z-Report & Cash Reconciliation...</strong>
+                        </div>
+                    </div>
+                `;
+            } else if (tab === "discounts") {
+                return `
+                    <div id="admin-discounts-container">
+                        <div style="text-align: center; padding: 36px; color: var(--text-muted);">
+                            ⏳ Loading Pharmacy Discount Governance & Active Campaigns...
                         </div>
                     </div>
                 `;
@@ -6371,12 +6385,14 @@
             const main = document.getElementById("main-content");
             main.innerHTML = renderSkeleton();
 
-            const [meds, approvedRx] = await Promise.all([
+            const [meds, approvedRx, activeDiscounts] = await Promise.all([
                 callBridge("get_all_medicines"),
-                callBridge("get_all_prescriptions")
+                callBridge("get_all_prescriptions"),
+                callBridge("get_all_discounts", true)
             ]);
 
             State.medicines = meds || [];
+            State.discounts = activeDiscounts || [];
             State.approvedPrescriptions = (approvedRx || []).filter(r => r.status.includes("Verified") || r.status.includes("Approved"));
 
             let html = `
@@ -6395,6 +6411,10 @@
                         ${isFeatureEnabled('cashier.import_rx') ? `<button class="btn-secondary" id="pos-btn-import-rx" onclick="openImportRxModal()">📋 Import Approved Rx (${State.approvedPrescriptions.length})</button>` : ''}
                         ${isFeatureEnabled('cashier.sales_ledger') ? `<button class="btn-secondary" onclick="openSalesHistoryModal()">🧾 Sales Ledger</button>` : ''}
                     </div>
+                </div>
+
+                <div id="pos-active-discounts-banner">
+                    ${renderPosActiveDiscountBanner()}
                 </div>
 
                 <div class="pos-grid">
@@ -6471,9 +6491,9 @@
                         <div class="pos-cart-summary">
                             <!-- Discount & Loyalty Controls -->
                             <div style="display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 10px;">
-                                <label for="pos-discount-select" style="font-size: 12px; font-weight: 600; color: var(--text-muted);">🏷️ Promo / Senior Discount:</label>
+                                <label for="pos-discount-select" style="font-size: 12px; font-weight: 600; color: var(--text-muted);" title="Pharmacy medicine discounts are decided by Store Admin; extra senior/staff counter promo can be chosen here.">🏷️ Extra Counter Promo:</label>
                                 <select id="pos-discount-select" class="form-control" style="max-width: 175px; padding: 4px 8px; font-size: 12px;" onchange="applyPosDiscount(this.value)">
-                                    <option value="0" ${(State.posDiscountPct || 0) === 0 ? 'selected' : ''}>No Discount (0%)</option>
+                                    <option value="0" ${(State.posDiscountPct || 0) === 0 ? 'selected' : ''}>No Extra Promo (0%)</option>
                                     <option value="5" ${State.posDiscountPct === 5 ? 'selected' : ''}>5% Store Promo</option>
                                     <option value="10" ${State.posDiscountPct === 10 ? 'selected' : ''}>10% Senior Citizen</option>
                                     <option value="15" ${State.posDiscountPct === 15 ? 'selected' : ''}>15% Hospital / Staff</option>
@@ -6490,11 +6510,15 @@
                             </div>` : ''}
 
                             <div style="display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 13px;">
-                                <span style="color: var(--text-muted);">Subtotal:</span>
+                                <span style="color: var(--text-muted);">Subtotal (MRP):</span>
                                 <strong id="cart-subtotal">₹ 0.00</strong>
                             </div>
+                            <div id="cart-campaign-discount-row" style="display: none; justify-content: space-between; margin-bottom: 6px; font-size: 13px; color: var(--success); font-weight: 600;">
+                                <span>🏷️ Pharmacy Offer Savings (Admin):</span>
+                                <span id="cart-campaign-discount">- ₹ 0.00</span>
+                            </div>
                             <div id="cart-discount-row" style="display: none; justify-content: space-between; margin-bottom: 6px; font-size: 13px; color: var(--success); font-weight: 600;">
-                                <span>Discount & Loyalty Savings:</span>
+                                <span>Total Discount & Loyalty Savings:</span>
                                 <span id="cart-discount">- ₹ 0.00</span>
                             </div>
                             <div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 13px;">
@@ -6593,12 +6617,19 @@
                     return;
                 }
 
-                const [freshMeds, freshRx] = await Promise.all([
+                const [freshMeds, freshRx, freshDiscounts] = await Promise.all([
                     callBridge("get_all_medicines"),
-                    posCatalogBody ? callBridge("get_all_prescriptions") : Promise.resolve(null)
+                    posCatalogBody ? callBridge("get_all_prescriptions") : Promise.resolve(null),
+                    posCatalogBody ? callBridge("get_all_discounts", true) : Promise.resolve(null)
                 ]);
 
                 if (!freshMeds || !Array.isArray(freshMeds)) return;
+
+                if (posCatalogBody && Array.isArray(freshDiscounts)) {
+                    State.discounts = freshDiscounts;
+                    const discBannerEl = document.getElementById("pos-active-discounts-banner");
+                    if (discBannerEl) discBannerEl.innerHTML = renderPosActiveDiscountBanner();
+                }
 
                 const newSig = computeStockSignature(freshMeds);
                 const hasChanged = (newSig !== State.lastStockSignature);
@@ -6686,17 +6717,22 @@
             return medList.map(m => {
                 const mrpVal = (typeof m.mrp === 'number') ? m.mrp : (parseFloat(m.mrp) || 0.0);
                 const stockVal = parseInt(m.stock, 10) || 0;
+                const bestDisc = getBestMedicineDiscount(m);
+                const netVal = bestDisc ? Number((mrpVal * (1 - bestDisc.discount_pct / 100)).toFixed(2)) : mrpVal;
                 return `
                 <tr>
                     <td>
                         <strong>${m.name || 'Unnamed Product'}</strong><br>
                         <small style="color: var(--text-muted);">${m.generic || ''}</small>
+                        ${bestDisc ? `<div style="margin-top: 4px;"><span class="badge badge-success" style="font-size: 10px; padding: 2px 7px;" title="Authorized by ${bestDisc.approved_by} (${bestDisc.approver_role})">🏷️ ${bestDisc.discount_pct}% OFF • ${bestDisc.title}</span> <small style="color: var(--text-dim); font-size: 10px;">(By ${bestDisc.approved_by})</small></div>` : ''}
                     </td>
                     <td><code>${m.batch || 'BAT-01'}</code></td>
                     <td>
                         <span class="badge ${stockVal < 20 ? 'badge-danger' : 'badge-success'}">${stockVal}</span>
                     </td>
-                    <td><strong>₹ ${mrpVal.toFixed(2)}</strong></td>
+                    <td>
+                        ${bestDisc ? `<div style="font-size: 11px; color: var(--text-dim); text-decoration: line-through;">₹ ${mrpVal.toFixed(2)}</div><strong style="color: var(--success);">₹ ${netVal.toFixed(2)}</strong>` : `<strong>₹ ${mrpVal.toFixed(2)}</strong>`}
+                    </td>
                     <td>
                         <button class="btn-primary" style="padding: 4px 8px; font-size: 11px;" onclick="addToCart('${m.id}')">+ Add</button>
                     </td>
@@ -6810,22 +6846,31 @@
                 return `<div style="text-align: center; color: var(--text-dim); padding: 40px 10px;">Cart is empty. Scan or select medicines to begin billing.</div>`;
             }
 
-            return State.cart.map(i => `
+            return State.cart.map(i => {
+                const disc = getBestMedicineDiscount(i.med);
+                const mrp = Number(i.med.mrp || 0);
+                const netUnit = disc ? Number((mrp * (1 - disc.discount_pct / 100)).toFixed(2)) : mrp;
+                const lineMrp = mrp * i.qty;
+                const lineNet = netUnit * i.qty;
+                return `
                 <div class="pos-cart-item">
                     <div style="flex: 1;">
                         <strong style="font-size: 13px;">${i.med.name}</strong><br>
-                        <small style="color: var(--text-muted);">₹ ${i.med.mrp.toFixed(2)} each</small>
+                        <small style="color: var(--text-muted);">
+                            ${disc ? `<span style="text-decoration: line-through; margin-right: 4px;">₹ ${mrp.toFixed(2)}</span><strong style="color: var(--success);">₹ ${netUnit.toFixed(2)}</strong> • 🏷️ ${disc.discount_pct}% OFF` : `₹ ${mrp.toFixed(2)} each`}
+                        </small>
                     </div>
                     <div style="display: flex; align-items: center; gap: 8px;">
                         <button class="btn-secondary" style="padding: 2px 6px; font-size: 12px;" onclick="updateCartQty('${i.med.id}', -1)">-</button>
                         <span style="font-weight: 700; min-width: 20px; text-align: center;">${i.qty}</span>
                         <button class="btn-secondary" style="padding: 2px 6px; font-size: 12px;" onclick="updateCartQty('${i.med.id}', 1)">+</button>
                     </div>
-                    <div style="min-width: 70px; text-align: right; font-weight: 700; color: var(--brand-primary); margin-left: 10px;">
-                        ₹ ${(i.med.mrp * i.qty).toFixed(2)}
+                    <div style="min-width: 78px; text-align: right; font-weight: 700; color: ${disc ? 'var(--success)' : 'var(--brand-primary)'}; margin-left: 10px;">
+                        ₹ ${lineNet.toFixed(2)}
+                        ${disc ? `<div style="font-size: 10px; color: var(--text-dim); font-weight: 500; text-decoration: line-through;">₹ ${lineMrp.toFixed(2)}</div>` : ''}
                     </div>
                 </div>
-            `).join("");
+            `;}).join("");
         }
 
         function renderCartUI() {
@@ -6837,22 +6882,36 @@
         }
 
         function computeCartTotals() {
-            const rawSubtotal = State.cart.reduce((acc, i) => acc + (i.med.mrp * i.qty), 0);
+            let rawSubtotal = 0;
+            let campaignDiscount = 0;
+            State.cart.forEach(i => {
+                const mrp = Number(i.med.mrp || 0);
+                const lineMrp = mrp * i.qty;
+                rawSubtotal += lineMrp;
+                const disc = getBestMedicineDiscount(i.med);
+                if (disc) {
+                    campaignDiscount += lineMrp * (Number(disc.discount_pct || 0) / 100);
+                }
+            });
+            campaignDiscount = Number(campaignDiscount.toFixed(2));
+            const afterCampaign = Math.max(0, rawSubtotal - campaignDiscount);
+
             const discPct = Math.max(0, Math.min(50, Number(State.posDiscountPct) || 0));
-            const pctDiscount = Number((rawSubtotal * (discPct / 100)).toFixed(2));
-            const afterPct = Math.max(0, rawSubtotal - pctDiscount);
+            const pctDiscount = Number((afterCampaign * (discPct / 100)).toFixed(2));
+            const afterPct = Math.max(0, afterCampaign - pctDiscount);
 
             let loyaltyPtsUsed = 0;
             if (State.posRedeemLoyalty && State.posCustomer && (State.posCustomer.loyalty_points || 0) > 0 && afterPct > 1) {
                 const maxRedeemable = Math.floor(afterPct * 0.5);
                 loyaltyPtsUsed = Math.min(Number(State.posCustomer.loyalty_points) || 0, maxRedeemable);
             }
-            const totalDiscount = Number((pctDiscount + loyaltyPtsUsed).toFixed(2));
+            const totalDiscount = Number((campaignDiscount + pctDiscount + loyaltyPtsUsed).toFixed(2));
             const total = Number(Math.max(1, rawSubtotal - totalDiscount).toFixed(2));
             const netBase = rawSubtotal > 0 ? total : 0;
             const gst = Number((netBase * 0.12).toFixed(2));
             return {
                 rawSubtotal: Number(rawSubtotal.toFixed(2)),
+                campaignDiscount,
                 pctDiscount,
                 loyaltyPtsUsed,
                 totalDiscount,
@@ -6876,6 +6935,8 @@
             const subEl = document.getElementById("cart-subtotal");
             const gstEl = document.getElementById("cart-gst");
             const totEl = document.getElementById("cart-total");
+            const campRow = document.getElementById("cart-campaign-discount-row");
+            const campEl = document.getElementById("cart-campaign-discount");
             const discRow = document.getElementById("cart-discount-row");
             const discEl = document.getElementById("cart-discount");
             const loySavingsEl = document.getElementById("pos-loyalty-savings");
@@ -6883,6 +6944,14 @@
             if (subEl) subEl.textContent = `₹ ${calc.rawSubtotal.toFixed(2)}`;
             if (gstEl) gstEl.textContent = `₹ ${calc.gst.toFixed(2)}`;
             if (totEl) totEl.textContent = `₹ ${calc.total.toFixed(2)}`;
+            if (campRow && campEl) {
+                if (calc.campaignDiscount > 0 && calc.rawSubtotal > 0) {
+                    campRow.style.display = "flex";
+                    campEl.textContent = `- ₹ ${calc.campaignDiscount.toFixed(2)}`;
+                } else {
+                    campRow.style.display = "none";
+                }
+            }
             if (discRow && discEl) {
                 if (calc.totalDiscount > 0 && calc.rawSubtotal > 0) {
                     discRow.style.display = "flex";
@@ -6958,6 +7027,7 @@
                 gst_amount: gst,
                 total_amount: total,
                 discount_amount: calc.totalDiscount,
+                campaign_discount_amount: calc.campaignDiscount,
                 loyalty_points_redeemed: calc.loyaltyPtsUsed,
                 items: State.cart.map(i => ({
                     med_id: i.med.id,
@@ -7047,7 +7117,8 @@
                     </table>
                     <div style="border-top: 1px dashed var(--border); padding-top: 8px; text-align: right;">
                         <div>Subtotal: ₹ ${Number(inv.subtotal || 0).toFixed(2)}</div>
-                        ${Number(inv.discount_amount || 0) > 0 ? `<div style="color: var(--success);">Discount / Loyalty Savings: - ₹ ${Number(inv.discount_amount).toFixed(2)}</div>` : ''}
+                        ${Number(inv.campaign_discount_amount || 0) > 0 ? `<div style="color: var(--success);">Pharmacy Offer Savings (Admin Authorized): - ₹ ${Number(inv.campaign_discount_amount).toFixed(2)}</div>` : ''}
+                        ${Number(inv.discount_amount || 0) > 0 ? `<div style="color: var(--success);">Total Discount / Loyalty Savings: - ₹ ${Number(inv.discount_amount).toFixed(2)}</div>` : ''}
                         <div>CGST (6%): ₹ ${(Number(inv.gst_amount || 0) / 2).toFixed(2)}</div>
                         <div>SGST (6%): ₹ ${(Number(inv.gst_amount || 0) / 2).toFixed(2)}</div>
                         <div style="font-size: 16px; font-weight: bold; margin-top: 4px;">TOTAL: ₹ ${Number(inv.total_amount || 0).toFixed(2)}</div>
@@ -9201,6 +9272,325 @@
                 }
             } else {
                 showToast("Quarantine Failed", (res && res.error) || "Could not quarantine batch.", "error");
+            }
+        }
+
+        // --- SECTION 14: ADMIN-GOVERNED PHARMACY DISCOUNTS & CASHIER OFFER DISPLAY ---
+
+        function getBestMedicineDiscount(med) {
+            if (!med || !Array.isArray(State.discounts) || State.discounts.length === 0) return null;
+            if (String(med.schedule || "").includes("Schedule X")) return null;
+            let best = null;
+            const cat = String(med.category || "").toLowerCase();
+            const sched = String(med.schedule || "").toLowerCase();
+            const dte = parseInt(med.days_to_expiry, 10) || 0;
+
+            State.discounts.forEach((d) => {
+                if (!d || d.is_active === false || d.is_active === 0) return;
+                const scope = String(d.scope || "").toUpperCase();
+                const target = String(d.target_value || "").trim();
+                let matches = false;
+                if (scope === "MEDICINE" && med.id === target) {
+                    matches = true;
+                } else if (scope === "CATEGORY") {
+                    const tl = target.toLowerCase();
+                    matches = cat.includes(tl) || sched.includes(tl);
+                } else if (scope === "NEAR_EXPIRY") {
+                    const daysThresh = parseInt(target, 10) || 120;
+                    matches = dte > 0 && dte <= daysThresh;
+                } else if (scope === "ALL") {
+                    matches = true;
+                }
+                if (matches) {
+                    if (!best || Number(d.discount_pct) > Number(best.discount_pct)) {
+                        best = d;
+                    }
+                }
+            });
+            return best;
+        }
+
+        function renderPosActiveDiscountBanner() {
+            const active = (State.discounts || []).filter(d => d && d.is_active !== false && d.is_active !== 0);
+            if (active.length === 0) {
+                return `
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 16px; margin-bottom: 16px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: 10px; font-size: 12.5px; color: var(--text-muted);">
+                        <span>🏷️ <strong>No Active Pharmacy Discount Campaigns</strong> — Medicine-level discounts are disabled or paused.</span>
+                        <span style="font-size: 11.5px;">⚖️ <strong>Discount Decision Authority:</strong> Store Admin / Owner (POS Counter: Read-Only)</span>
+                    </div>
+                `;
+            }
+
+            const chips = active.map(d => `
+                <div style="display: inline-flex; align-items: center; gap: 8px; padding: 6px 11px; border-radius: 8px; background: var(--bg-surface); border: 1px solid rgba(16, 185, 129, 0.35); font-size: 12px;">
+                    <span class="badge badge-success" style="font-weight: 800;">${d.discount_pct}% OFF</span>
+                    <div>
+                        <strong style="color: var(--text-main);">${d.title}</strong>
+                        <span style="color: var(--text-muted); font-size: 11px;"> (${d.target_name || d.target_value})</span><br>
+                        <small style="color: var(--text-dim); font-size: 10.5px;">Decided by: <strong>${d.approved_by}</strong> [${d.approver_role}] • Valid till ${d.valid_until}</small>
+                    </div>
+                </div>
+            `).join("");
+
+            return `
+                <div style="padding: 12px 16px; margin-bottom: 16px; background: linear-gradient(135deg, rgba(16, 185, 129, 0.10), rgba(14, 165, 233, 0.08)); border: 1px solid rgba(16, 185, 129, 0.32); border-radius: 12px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px;">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <span style="font-size: 16px;">🏷️</span>
+                            <strong style="font-size: 13.5px; color: var(--success);">Running Pharmacy Discounts Now (${active.length} Active Offer${active.length > 1 ? 's' : ''})</strong>
+                        </div>
+                        <span style="font-size: 11.5px; padding: 3px 9px; border-radius: 999px; background: rgba(15, 118, 110, 0.12); color: var(--brand-primary); font-weight: 700;">
+                            ⚖️ Decided By: Store Admin / Owner (POS Auto-Applied • Cashier Read-Only)
+                        </span>
+                    </div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                        ${chips}
+                    </div>
+                </div>
+            `;
+        }
+
+        async function loadAdminDiscountsTab() {
+            const container = document.getElementById("admin-discounts-container");
+            if (!container) return;
+
+            const [discounts, meds] = await Promise.all([
+                callBridge("get_all_discounts", false),
+                (!State.medicines || State.medicines.length === 0) ? callBridge("get_all_medicines") : Promise.resolve(State.medicines)
+            ]);
+            if (Array.isArray(meds)) State.medicines = meds;
+            State.discounts = discounts || [];
+            const policyAllowed = isFeatureEnabled("policy.allow_store_discounts", true);
+
+            const rows = (State.discounts || []).map(d => `
+                <tr>
+                    <td>
+                        <strong>${d.title}</strong><br>
+                        <small style="color: var(--text-dim);"><code>${d.discount_id}</code> • Created ${String(d.created_at || '').slice(0, 10)}</small>
+                    </td>
+                    <td>
+                        <span class="badge badge-info">${d.scope}</span><br>
+                        <small style="color: var(--text-muted);">${d.target_name || d.target_value}</small>
+                    </td>
+                    <td><strong style="color: var(--success); font-size: 14px;">${Number(d.discount_pct).toFixed(1)}% OFF</strong></td>
+                    <td>
+                        <strong>${d.approved_by}</strong> <span class="badge badge-primary" style="font-size: 10px;">${d.approver_role}</span><br>
+                        <small style="color: var(--text-muted);">${d.reason || ''}</small>
+                    </td>
+                    <td><code>${d.valid_until}</code></td>
+                    <td><span class="badge ${d.is_active ? 'badge-success' : 'badge-warning'}">${d.is_active ? 'Active on POS' : 'Paused'}</span></td>
+                    <td>
+                        <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="toggleDiscountCampaignUI('${d.discount_id}', ${d.is_active ? 'false' : 'true'})">${d.is_active ? '⏸️ Pause' : '▶️ Activate'}</button>
+                        <button class="btn-danger" style="padding: 4px 8px; font-size: 11px; margin-left: 4px;" onclick="deleteDiscountCampaignUI('${d.discount_id}')">Delete</button>
+                    </td>
+                </tr>
+            `).join("");
+
+            container.innerHTML = `
+                <div class="card" style="margin-bottom: 18px; border-left: 4px solid var(--brand-primary);">
+                    <div class="card-header">
+                        <div class="card-title">⚖️ Who Decides & Governs Pharmacy Discounts? (RBAC Authority Matrix)</div>
+                        <span class="badge ${policyAllowed ? 'badge-success' : 'badge-danger'}">${policyAllowed ? 'Store Discounts Policy: ENABLED' : 'Blocked by Super Admin'}</span>
+                    </div>
+                    <div class="card-body">
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
+                            <div style="padding: 12px; border-radius: 10px; background: rgba(14, 165, 233, 0.08); border: 1px solid rgba(14, 165, 233, 0.25);">
+                                <strong style="color: var(--brand-primary);">👑 Store Admin / Owner</strong>
+                                <div style="font-size: 11px; font-weight: 700; color: var(--success); margin: 4px 0;">PRIMARY DISCOUNT AUTHORITY</div>
+                                <p style="font-size: 12px; color: var(--text-muted); margin: 0;">Decides discount %, selects target medicine / category / near-expiry clearance, sets end dates, and activates or pauses POS campaigns.</p>
+                            </div>
+                            <div style="padding: 12px; border-radius: 10px; background: rgba(139, 92, 246, 0.08); border: 1px solid rgba(139, 92, 246, 0.25);">
+                                <strong style="color: #7C3AED;">⚡ Super Admin (HQ)</strong>
+                                <div style="font-size: 11px; font-weight: 700; color: #7C3AED; margin: 4px 0;">GLOBAL POLICY & KILL-SWITCH</div>
+                                <p style="font-size: 12px; color: var(--text-muted); margin: 0;">Controls store-wide discount policy toggle (<code>policy.allow_store_discounts</code>) and enforces statutory <strong>Schedule X / Narcotics 0% Exclusion</strong>.</p>
+                            </div>
+                            <div style="padding: 12px; border-radius: 10px; background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.25);">
+                                <strong style="color: #D97706;">📦 Inventory Manager</strong>
+                                <div style="font-size: 11px; font-weight: 700; color: #D97706; margin: 4px 0;">NEAR-EXPIRY ADVISORY ONLY</div>
+                                <p style="font-size: 12px; color: var(--text-muted); margin: 0;">Identifies slow-moving or &lt;120-day batches for FEFO clearance; requires Store Admin sign-off to activate a campaign.</p>
+                            </div>
+                            <div style="padding: 12px; border-radius: 10px; background: rgba(100, 116, 139, 0.08); border: 1px solid rgba(100, 116, 139, 0.25);">
+                                <strong style="color: var(--text-main);">💳 Cashier (POS Counter)</strong>
+                                <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); margin: 4px 0;">READ-ONLY AUTO EXECUTION</div>
+                                <p style="font-size: 12px; color: var(--text-muted); margin: 0;">Views live Store Admin offers & approver name automatically on POS catalog and billing cart; strictly blocked from changing campaign rates.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">🏷️ Active & Scheduled Pharmacy Discount Campaigns</div>
+                        <button class="btn-primary" onclick="openCreateDiscountModal()">➕ Authorize New Discount</button>
+                    </div>
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Campaign</th>
+                                    <th>Scope & Medicine Target</th>
+                                    <th>Discount</th>
+                                    <th>Decided / Approved By</th>
+                                    <th>Valid Until</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${rows || '<tr><td colspan="7" style="text-align: center; padding: 24px; color: var(--text-muted);">No discount campaigns configured. Click "Authorize New Discount" to create one.</td></tr>'}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function toggleDiscountCampaignUI(discountId, nextState) {
+            const res = await callBridge("toggle_discount_campaign", discountId, nextState);
+            if (res && res.success) {
+                showToast("Discount Updated", `Campaign ${discountId} is now ${res.is_active ? "ACTIVE on Cashier POS" : "PAUSED"}.`, "info");
+                loadAdminDiscountsTab();
+            } else {
+                showToast("Authorization Error", (res && res.error) || "Could not update discount campaign.", "error");
+            }
+        }
+
+        async function deleteDiscountCampaignUI(discountId) {
+            if (!confirm(`Delete pharmacy discount campaign ${discountId}? This will immediately remove it from Cashier POS.`)) return;
+            const res = await callBridge("delete_discount_campaign", discountId);
+            if (res && res.success) {
+                showToast("Discount Deleted", `Campaign ${discountId} removed.`, "warning");
+                loadAdminDiscountsTab();
+            } else {
+                showToast("Delete Blocked", (res && res.error) || "Could not delete discount campaign.", "error");
+            }
+        }
+
+        function onDiscountScopeChange(scope) {
+            const container = document.getElementById("disc-target-wrap");
+            if (!container) return;
+            if (scope === "MEDICINE") {
+                const eligible = (State.medicines || []).filter(m => !String(m.schedule || "").includes("Schedule X"));
+                const opts = eligible.map(m => `<option value="${m.id}">${m.name} (${m.id} • ₹${Number(m.mrp || 0).toFixed(2)})</option>`).join("");
+                container.innerHTML = `
+                    <label class="form-label">Select Eligible Medicine (Schedule X Excluded)</label>
+                    <select id="disc-target-value" class="form-control">${opts}</select>
+                `;
+            } else if (scope === "CATEGORY") {
+                const cats = Array.from(new Set((State.medicines || []).map(m => m.category || m.schedule).filter(c => c && !String(c).toLowerCase().includes("schedule x"))));
+                const opts = cats.map(c => `<option value="${c}">${c}</option>`).join("");
+                container.innerHTML = `
+                    <label class="form-label">Target Medicine Category / Schedule</label>
+                    <select id="disc-target-value" class="form-control">${opts || '<option value="OTC">OTC</option>'}</select>
+                `;
+            } else if (scope === "NEAR_EXPIRY") {
+                container.innerHTML = `
+                    <label class="form-label">Near-Expiry Window (Days Before Expiry)</label>
+                    <input type="number" id="disc-target-value" class="form-control" value="120" min="7" max="365">
+                `;
+            } else {
+                container.innerHTML = `
+                    <label class="form-label">Target Scope</label>
+                    <input type="text" id="disc-target-value" class="form-control" value="Store-Wide (Non-Schedule X)" readonly>
+                `;
+            }
+        }
+
+        function openCreateDiscountModal() {
+            const approverName = State.currentUser ? State.currentUser.name : "Store Admin";
+            const approverRole = State.currentUser ? State.currentUser.role : State.activeRole;
+            const defaultValid = new Date(Date.now() + 60 * 86400000).toISOString().slice(0, 10);
+
+            openModal(
+                "🏷️ Authorize Pharmacy Discount Campaign",
+                `
+                <div style="padding: 10px 12px; border-radius: 8px; background: rgba(14, 165, 233, 0.08); border: 1px solid rgba(14, 165, 233, 0.25); margin-bottom: 14px; font-size: 12.5px;">
+                    ⚖️ <strong>Authorizing Decision Maker:</strong> ${approverName} (<code>${approverRole}</code>)<br>
+                    <small style="color: var(--text-muted);">Cashiers will automatically see this campaign and your name as the approver on their POS screens.</small>
+                </div>
+                <div class="form-group" style="margin-bottom: 12px;">
+                    <label class="form-label">Campaign Title *</label>
+                    <input type="text" id="disc-title" class="form-control" placeholder="e.g., Monsoon Wellness Fever Care Offer">
+                </div>
+                <div class="form-row">
+                    <div>
+                        <label class="form-label">Discount Scope *</label>
+                        <select id="disc-scope" class="form-control" onchange="onDiscountScopeChange(this.value)">
+                            <option value="MEDICINE">Specific Medicine SKU</option>
+                            <option value="CATEGORY">Medicine Category / OTC</option>
+                            <option value="NEAR_EXPIRY">Near-Expiry FEFO Clearance</option>
+                            <option value="ALL">Store-Wide (Non-Schedule X)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label">Discount Rate (% OFF, max 50%) *</label>
+                        <input type="number" id="disc-pct" class="form-control" value="10" min="0.5" max="50" step="0.5">
+                    </div>
+                </div>
+                <div class="form-group" id="disc-target-wrap" style="margin-bottom: 12px;"></div>
+                <div class="form-row">
+                    <div>
+                        <label class="form-label">Valid Until *</label>
+                        <input type="date" id="disc-valid-until" class="form-control" value="${defaultValid}">
+                    </div>
+                    <div>
+                        <label class="form-label">Activation</label>
+                        <label style="display: flex; align-items: center; gap: 8px; padding-top: 8px; font-size: 13px; cursor: pointer;">
+                            <input type="checkbox" id="disc-active-now" checked> Publish to Cashier POS immediately
+                        </label>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Admin Decision Rationale / Note</label>
+                    <input type="text" id="disc-reason" class="form-control" placeholder="e.g., Margin-approved patient relief offer for Q2">
+                </div>
+                `,
+                `<button class="btn-primary" onclick="submitCreateDiscount()">✅ Authorize & Publish Discount</button><button class="btn-secondary" onclick="closeModal()">Cancel</button>`
+            );
+            setTimeout(() => onDiscountScopeChange("MEDICINE"), 20);
+        }
+
+        async function submitCreateDiscount() {
+            const title = document.getElementById("disc-title")?.value.trim() || "";
+            const scope = document.getElementById("disc-scope")?.value || "MEDICINE";
+            const pct = parseFloat(document.getElementById("disc-pct")?.value || "0");
+            const targetEl = document.getElementById("disc-target-value");
+            const targetVal = targetEl ? targetEl.value.trim() : "";
+            const validUntil = document.getElementById("disc-valid-until")?.value || "";
+            const reason = document.getElementById("disc-reason")?.value.trim() || "Store Admin Authorized Offer";
+            const isActive = Boolean(document.getElementById("disc-active-now")?.checked);
+
+            let targetName = targetVal;
+            if (scope === "MEDICINE") {
+                const med = (State.medicines || []).find(m => m.id === targetVal);
+                if (med) targetName = med.name;
+            }
+
+            if (title.length < 3) {
+                showToast("Missing Title", "Please enter a campaign title (3+ characters).", "warning");
+                return;
+            }
+            if (!Number.isFinite(pct) || pct < 0.5 || pct > 50) {
+                showToast("Invalid Percentage", "Discount percentage must be between 0.5% and 50%.", "warning");
+                return;
+            }
+
+            const res = await callBridge("create_discount_campaign", {
+                title,
+                scope,
+                target_value: targetVal,
+                target_name: targetName,
+                discount_pct: pct,
+                valid_until: validUntil,
+                reason,
+                is_active: isActive
+            });
+            if (res && res.success) {
+                showToast("Discount Authorized", `${res.discount_pct}% OFF published by ${res.approved_by} (${res.discount_id}).`, "success");
+                closeModal();
+                loadAdminDiscountsTab();
+            } else {
+                showToast("Discount Blocked", (res && res.error) || "Could not create discount campaign.", "error");
             }
         }
 

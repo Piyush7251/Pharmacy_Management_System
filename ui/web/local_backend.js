@@ -137,7 +137,8 @@
             ["policy.strict_phone_validation", "policy", "Strict 10-Digit Phone Validation", "Enforces exactly 10-digit numeric mobile starting with 6-9 across all counter transactions", 1, "system"],
             ["policy.fefo_strict_block", "policy", "Block Expired Batch Dispensing", "Hard stops cashier from adding expired or < 30 days batches to billing cart", 1, "system"],
             ["policy.narcotic_doctor_reg", "policy", "Mandatory Doctor Registration No.", "Requires verified Medical Council Registration number for Schedule H and X drugs", 1, "system"],
-            ["policy.maintenance_mode", "policy", "Pharmacy Maintenance Mode", "Displays system maintenance broadcast banner across all operational terminals", 0, "system"]
+            ["policy.maintenance_mode", "policy", "Pharmacy Maintenance Mode", "Displays system maintenance broadcast banner across all operational terminals", 0, "system"],
+            ["policy.allow_store_discounts", "policy", "Allow Store-Level Discount Campaigns", "Allows Store Admin to run active POS medicine discounts; Super Admin retains kill-switch control", 1, "system"]
         ];
         return raw.map((r) => ({
             feature_key: r[0],
@@ -312,6 +313,7 @@
             ],
             z_reports: [],
             sales_returns: [],
+            discount_campaigns: defaultDiscountCampaigns(),
             system_features: defaultSystemFeatures(),
             settings: defaultSettings(),
             audit_logs: [
@@ -343,6 +345,59 @@
         }
     }
 
+    function futureDate(daysAhead) {
+        const d = new Date(Date.now() + daysAhead * 86400000);
+        return d.toISOString().slice(0, 10);
+    }
+
+    function defaultDiscountCampaigns() {
+        const nowStr = nowDateTime();
+        return [
+            {
+                discount_id: "DSC-2026-001",
+                title: "Wellness & OTC Preventive Care",
+                scope: "CATEGORY",
+                target_value: "OTC / Antiseptic",
+                target_name: "OTC / Antiseptic",
+                discount_pct: 10.0,
+                approved_by: "Vikram Mehta (Store Admin)",
+                approver_role: "Admin",
+                reason: "Store Admin quarterly wellness promotion (excludes Schedule H/X drugs).",
+                valid_until: futureDate(90),
+                is_active: true,
+                created_at: nowStr
+            },
+            {
+                discount_id: "DSC-2026-002",
+                title: "Chronic Care Relief — Telma-H",
+                scope: "MEDICINE",
+                target_value: "MED-004",
+                target_name: "Telma-H 40mg Tablet",
+                discount_pct: 8.0,
+                approved_by: "Vikram Mehta (Store Admin)",
+                approver_role: "Admin",
+                reason: "Manufacturer pass-through savings approved for regular hypertensive refills.",
+                valid_until: futureDate(45),
+                is_active: true,
+                created_at: nowStr
+            },
+            {
+                discount_id: "DSC-2026-003",
+                title: "Near-Expiry Clearance (< 120 Days)",
+                scope: "NEAR_EXPIRY",
+                target_value: "120",
+                target_name: "Batches expiring within 120 days",
+                discount_pct: 15.0,
+                approved_by: "Vikram Mehta (Store Admin)",
+                approver_role: "Admin",
+                reason: "FEFO wastage prevention drive — review with Inventory & Store Admin before activating.",
+                valid_until: futureDate(30),
+                is_active: false,
+                created_at: nowStr
+            }
+        ];
+    }
+
     function getDb() {
         let db = readRawDb();
         if (!db || !Array.isArray(db.staff) || !Array.isArray(db.medicines)) {
@@ -350,6 +405,7 @@
             writeRawDb(db);
         }
         if (!Array.isArray(db.sales_returns)) db.sales_returns = [];
+        if (!Array.isArray(db.discount_campaigns)) db.discount_campaigns = defaultDiscountCampaigns();
         return db;
     }
 
@@ -768,7 +824,8 @@
                     system_features: db.system_features.length,
                     adr_reports: db.adr_reports.length,
                     clinical_interventions: db.clinical_interventions.length,
-                    sales_returns: (db.sales_returns || []).length
+                    sales_returns: (db.sales_returns || []).length,
+                    discount_campaigns: (db.discount_campaigns || []).length
                 },
                 server_time: nowDateTime()
             };
@@ -1862,6 +1919,124 @@
             appendAudit(db, "Batch Quarantined", `Quarantined ${med.name} (${med.id}, Batch ${med.batch}); wrote off ${removedUnits} units. Reason: ${rs}.`, check.user, "WARN");
             writeRawDb(db);
             return { success: true, med_id: med.id, medicine_name: med.name, batch: med.batch, removed_units: removedUnits, reason: rs };
+        },
+
+        // --- 14. ADMIN-GOVERNED PHARMACY DISCOUNTS & OFFERS ---
+
+        get_all_discounts(activeOnly = false) {
+            const db = getDb();
+            const list = Array.isArray(db.discount_campaigns) ? db.discount_campaigns : [];
+            if (activeOnly) {
+                const policyFlag = (db.system_features || []).find((f) => f.feature_key === "policy.allow_store_discounts");
+                if (policyFlag && !policyFlag.enabled) return [];
+                const today = todayDate();
+                return deepClone(
+                    list
+                        .filter((d) => Boolean(d.is_active) && String(d.valid_until || "9999-12-31") >= today)
+                        .sort((a, b) => (Number(b.discount_pct) || 0) - (Number(a.discount_pct) || 0))
+                );
+            }
+            return deepClone(
+                list.slice().sort((a, b) => (Number(Boolean(b.is_active)) - Number(Boolean(a.is_active))) || (Number(b.discount_pct) || 0) - (Number(a.discount_pct) || 0))
+            );
+        },
+
+        create_discount_campaign(discountData) {
+            const check = requireRoles(["Admin", "Store Admin", "Super Admin"], "Access Denied: Only Store Admin or Super Admin is authorized to decide and approve medicine discounts.");
+            if (!check.ok) return { success: false, error: check.err };
+            const payload = discountData && typeof discountData === "object" ? discountData : {};
+            const title = String(payload.title || "").trim();
+            if (title.length < 3 || hasUnsafeMarkup(title)) return { success: false, error: "Campaign title must be at least 3 safe characters." };
+
+            const scope = String(payload.scope || "MEDICINE").trim().toUpperCase();
+            if (!["ALL", "CATEGORY", "MEDICINE", "NEAR_EXPIRY"].includes(scope)) {
+                return { success: false, error: "Discount scope must be ALL, CATEGORY, MEDICINE, or NEAR_EXPIRY." };
+            }
+
+            const pct = Number(payload.discount_pct);
+            if (!Number.isFinite(pct) || pct < 0.5 || pct > 50) {
+                return { success: false, error: "Discount percentage must be between 0.5% and 50%." };
+            }
+
+            const db = getDb();
+            let targetValue = String(payload.target_value || "").trim();
+            let targetName = String(payload.target_name || "").trim();
+
+            if (scope === "ALL") {
+                targetValue = "Store-Wide (Non-Schedule X)";
+                targetName = targetName || "All OTC & Eligible Medicines";
+            } else if (scope === "NEAR_EXPIRY") {
+                const days = parseInt(targetValue || "120", 10);
+                if (!Number.isFinite(days) || days < 1 || days > 365) return { success: false, error: "Near-expiry days must be 1..365." };
+                targetValue = String(days);
+                targetName = targetName || `Batches expiring within ${days} days`;
+            } else if (scope === "MEDICINE") {
+                const med = (db.medicines || []).find((m) => m.id === targetValue);
+                if (!med) return { success: false, error: `Target medicine '${targetValue}' was not found in inventory.` };
+                if (String(med.schedule || "").includes("Schedule X")) {
+                    return { success: false, error: `Statutory Block: Discounts cannot be applied to Schedule X / Narcotic drug '${med.name}'.` };
+                }
+                targetName = targetName || med.name;
+            } else if (scope === "CATEGORY") {
+                if (targetValue.length < 2 || hasUnsafeMarkup(targetValue)) return { success: false, error: "Target category is required." };
+                if (targetValue.toLowerCase().includes("schedule x")) {
+                    return { success: false, error: "Statutory Block: Schedule X / Narcotic categories are ineligible for promotional discounts." };
+                }
+                targetName = targetName || targetValue;
+            }
+
+            const validUntil = String(payload.valid_until || futureDate(90)).trim();
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(validUntil)) return { success: false, error: "Valid until date must be YYYY-MM-DD." };
+
+            const reason = String(payload.reason || "Store Admin Authorized Offer").trim();
+            if (hasUnsafeMarkup(reason)) return { success: false, error: "Governance note contains unsafe characters." };
+
+            const discountId = String(payload.discount_id || `DSC-${Date.now().toString().slice(-6)}`).trim();
+            const approver = check.user ? check.user.name : "Store Admin";
+            const approverRole = check.user ? check.user.role : "Admin";
+            const record = {
+                discount_id: discountId,
+                title,
+                scope,
+                target_value: targetValue,
+                target_name: targetName,
+                discount_pct: Number(pct.toFixed(2)),
+                approved_by: approver,
+                approver_role: approverRole,
+                reason,
+                valid_until: validUntil,
+                is_active: payload.is_active !== false,
+                created_at: nowDateTime()
+            };
+            db.discount_campaigns = db.discount_campaigns || [];
+            db.discount_campaigns.unshift(record);
+            appendAudit(db, "Discount Campaign Authorized", `${approver} (${approverRole}) created ${record.discount_pct}% OFF [${scope}: ${targetName}] (${discountId}) until ${validUntil}.`, check.user, "INFO");
+            writeRawDb(db);
+            return { success: true, ...deepClone(record) };
+        },
+
+        toggle_discount_campaign(discountId, isActive) {
+            const check = requireRoles(["Admin", "Store Admin", "Super Admin"], "Access Denied: Only Store Admin or Super Admin is authorized to decide and approve medicine discounts.");
+            if (!check.ok) return { success: false, error: check.err };
+            const db = getDb();
+            const rec = (db.discount_campaigns || []).find((d) => d.discount_id === discountId);
+            if (!rec) return { success: false, error: `Discount campaign '${discountId}' not found.` };
+            rec.is_active = Boolean(isActive);
+            appendAudit(db, "Discount Campaign Toggled", `${check.user ? check.user.name : "Store Admin"} set discount ${discountId} to ${rec.is_active ? "ACTIVE" : "PAUSED"}.`, check.user, rec.is_active ? "INFO" : "WARN");
+            writeRawDb(db);
+            return { success: true, discount_id: discountId, is_active: rec.is_active };
+        },
+
+        delete_discount_campaign(discountId) {
+            const check = requireRoles(["Admin", "Store Admin", "Super Admin"], "Access Denied: Only Store Admin or Super Admin is authorized to decide and approve medicine discounts.");
+            if (!check.ok) return { success: false, error: check.err };
+            const db = getDb();
+            const before = (db.discount_campaigns || []).length;
+            db.discount_campaigns = (db.discount_campaigns || []).filter((d) => d.discount_id !== discountId);
+            if (db.discount_campaigns.length === before) return { success: false, error: `Discount campaign '${discountId}' not found.` };
+            appendAudit(db, "Discount Campaign Deleted", `${check.user ? check.user.name : "Store Admin"} deleted discount campaign ${discountId}.`, check.user, "WARN");
+            writeRawDb(db);
+            return { success: true, discount_id: discountId };
         },
 
         get_activity_logs(limit = 50, level = "ALL", search = "") {

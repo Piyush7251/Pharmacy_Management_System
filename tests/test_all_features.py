@@ -1394,6 +1394,89 @@ class TestTQMPharmFeatures(unittest.TestCase):
         self.assertTrue(bridge.delete_medicine(med_id)["success"])
         bridge.logout()
 
+    def test_26_pharmacy_discount_governance(self):
+        """Verify Admin-governed pharmacy discounts, RBAC responsibility rules, Schedule X block & Super Admin kill-switch."""
+        from core.bridge import PharmacyBridge
+
+        bridge = PharmacyBridge()
+        ts = str(int(time.time()))[-6:]
+
+        # 1. Seeded discounts visible on Cashier POS (active_only=True excludes paused ones)
+        self.assertTrue(bridge.login("cashier", "cash123")["success"])
+        all_disc = bridge.get_all_discounts(False)
+        active_disc = bridge.get_all_discounts(True)
+        self.assertGreaterEqual(len(all_disc), 3)
+        self.assertTrue(any(d["discount_id"] == "DSC-2026-001" and d["approved_by"] for d in active_disc))
+        self.assertFalse(any(d["discount_id"] == "DSC-2026-003" for d in active_disc))
+
+        # 2. Cashier strictly blocked from deciding/modifying discounts
+        denied_create = bridge.create_discount_campaign({
+            "title": "Unauthorized Cashier Promo",
+            "scope": "MEDICINE",
+            "target_value": "MED-007",
+            "discount_pct": 10.0,
+        })
+        self.assertFalse(denied_create["success"])
+        self.assertIn("Access Denied", denied_create["error"])
+        self.assertFalse(bridge.toggle_discount_campaign("DSC-2026-001", False)["success"])
+        self.assertFalse(bridge.delete_discount_campaign("DSC-2026-001")["success"])
+        bridge.logout()
+
+        # 3. Pharmacist also blocked from deciding discount percentages
+        self.assertTrue(bridge.login("pharmacist", "pharma123")["success"])
+        self.assertFalse(bridge.create_discount_campaign({
+            "title": "Pharmacist Override Test",
+            "scope": "ALL",
+            "discount_pct": 5.0,
+        })["success"])
+        bridge.logout()
+
+        # 4. Store Admin can authorize, pause, activate & delete discounts + Schedule X blocked
+        self.assertTrue(bridge.login("admin", "admin123")["success"])
+        meds = bridge.get_all_medicines()
+        sched_x_med = next((m for m in meds if "Schedule X" in str(m.get("schedule", ""))), None)
+        if sched_x_med:
+            x_block = bridge.create_discount_campaign({
+                "title": "Illegal Narcotic Offer",
+                "scope": "MEDICINE",
+                "target_value": sched_x_med["id"],
+                "discount_pct": 10.0,
+            })
+            self.assertFalse(x_block["success"])
+            self.assertIn("Schedule X", x_block["error"])
+
+        disc_id = f"DSC-TST-{ts}"
+        created = bridge.create_discount_campaign({
+            "discount_id": disc_id,
+            "title": "Fever & Pain Relief Fest",
+            "scope": "MEDICINE",
+            "target_value": "MED-007",
+            "discount_pct": 12.5,
+            "reason": "Unit test Store Admin authorization",
+            "is_active": True,
+        })
+        self.assertTrue(created["success"], f"Admin create discount failed: {created}")
+        self.assertEqual(created["approver_role"], "Admin")
+        self.assertTrue(any(d["discount_id"] == disc_id for d in bridge.get_all_discounts(True)))
+
+        # Pause and verify removed from active POS feed
+        self.assertTrue(bridge.toggle_discount_campaign(disc_id, False)["success"])
+        self.assertFalse(any(d["discount_id"] == disc_id for d in bridge.get_all_discounts(True)))
+
+        # Re-activate and then clean up
+        self.assertTrue(bridge.toggle_discount_campaign(disc_id, True)["success"])
+        self.assertTrue(any(d["discount_id"] == disc_id for d in bridge.get_all_discounts(True)))
+        self.assertTrue(bridge.delete_discount_campaign(disc_id)["success"])
+        bridge.logout()
+
+        # 5. Super Admin global discount policy kill-switch
+        self.assertTrue(bridge.login("superadmin", "super123")["success"])
+        self.assertTrue(bridge.update_feature_flag("policy.allow_store_discounts", False)["success"])
+        self.assertEqual(bridge.get_all_discounts(True), [])
+        self.assertTrue(bridge.update_feature_flag("policy.allow_store_discounts", True)["success"])
+        self.assertGreaterEqual(len(bridge.get_all_discounts(True)), 1)
+        bridge.logout()
+
 if __name__ == "__main__":
     unittest.main()
 
