@@ -36,6 +36,8 @@ ALLOWED_ADR_CAUSALITIES = {"Certain", "Probable", "Possible", "Unlikely"}
 ALLOWED_PRESCRIBE_MODES = {"OTC / Minor Ailment", "Collaborative Practice (CPA)"}
 ALLOWED_REFUND_METHODS = {"Cash Refund", "UPI Reversal", "Card Reversal", "Store Credit Note"}
 ALLOWED_DISCOUNT_SCOPES = {"ALL", "CATEGORY", "MEDICINE", "NEAR_EXPIRY"}
+ALLOWED_TENANT_PLANS = {"Starter", "Pro Clinical", "Enterprise Chain"}
+ALLOWED_TENANT_STATUSES = {"Active", "Trial", "Suspended", "Expired"}
 
 
 def contains_unsafe_markup(val: Any) -> bool:
@@ -1678,7 +1680,7 @@ def validate_discount_campaign_data(d_data: Dict[str, Any]) -> Tuple[bool, Dict[
     if raw_valid is None or not str(raw_valid).strip():
         valid_until = (datetime.now() + timedelta(days=90)).strftime("%Y-%m-%d")
     else:
-        ok, valid_until, err = validate_iso_date(str(raw_valid), "Valid until date", allow_past=False)
+        ok, valid_until, err = validate_iso_date(str(raw_valid), "Valid until date", must_be_future_or_today=True)
         if not ok:
             return False, {}, err
 
@@ -1724,3 +1726,125 @@ def validate_discount_campaign_data(d_data: Dict[str, Any]) -> Tuple[bool, Dict[
         "approver_role": approver_role,
         "is_active": is_active,
     }, ""
+
+
+def validate_tenant_data(t_data: Dict[str, Any]) -> Tuple[bool, Dict[str, Any], str]:
+    """Validate a SaaS client pharmacy tenant payload for Super Admin licensing & onboarding."""
+    if not isinstance(t_data, dict):
+        return False, {}, "Client pharmacy payload must be an object."
+
+    ok, pharmacy_name, err = validate_required_text(t_data.get("pharmacy_name"), "Pharmacy name", 3, 120)
+    if not ok:
+        return False, {}, err
+
+    ok, owner_name, err = validate_required_text(t_data.get("owner_name"), "Owner / Director name", 2, 100)
+    if not ok:
+        return False, {}, err
+
+    ok, owner_phone, err = validate_required_text(t_data.get("owner_phone"), "Owner contact phone", 7, 20)
+    if not ok:
+        return False, {}, err
+
+    ok, owner_email, err = _validate_optional_text(t_data.get("owner_email"), "Owner email", 120, default="")
+    if not ok:
+        return False, {}, err
+
+    ok, city, err = validate_required_text(t_data.get("city"), "City / Region", 2, 80)
+    if not ok:
+        return False, {}, err
+
+    ok, drug_license, err = validate_required_text(t_data.get("drug_license"), "Drug License No.", 3, 60)
+    if not ok:
+        return False, {}, err
+
+    ok, gstin, err = _validate_optional_text(t_data.get("gstin"), "GSTIN", 20, default="")
+    if not ok:
+        return False, {}, err
+
+    raw_plan = str(t_data.get("plan") or "Pro Clinical").strip()
+    if raw_plan not in ALLOWED_TENANT_PLANS:
+        return False, {}, f"Subscription plan must be one of: {', '.join(sorted(ALLOWED_TENANT_PLANS))}."
+
+    default_fee = {"Starter": 1999.0, "Pro Clinical": 4999.0, "Enterprise Chain": 9999.0}[raw_plan]
+    ok, monthly_fee, err = parse_bounded_float(
+        t_data.get("monthly_fee", default_fee),
+        "Monthly license fee",
+        0.0,
+        500_000.0,
+    )
+    if not ok:
+        return False, {}, err
+
+    raw_status = str(t_data.get("status") or "Active").strip()
+    if raw_status not in ALLOWED_TENANT_STATUSES:
+        return False, {}, f"License status must be one of: {', '.join(sorted(ALLOWED_TENANT_STATUSES))}."
+
+    raw_expiry = t_data.get("license_expiry")
+    if raw_expiry is None or not str(raw_expiry).strip():
+        license_expiry = (datetime.now() + timedelta(days=365)).strftime("%Y-%m-%d")
+    else:
+        ok, license_expiry, err = validate_iso_date(str(raw_expiry), "License expiry date", must_be_future_or_today=False)
+        if not ok:
+            return False, {}, err
+
+    ok, max_terminals, err = parse_bounded_int(t_data.get("max_terminals", 5), "Max terminals", 1, 200)
+    if not ok:
+        return False, {}, err
+
+    raw_modules = t_data.get("modules")
+    if raw_modules is None:
+        modules = ["pos", "inventory", "admin"]
+    elif isinstance(raw_modules, list):
+        modules = [str(m).strip() for m in raw_modules if isinstance(m, str) and str(m).strip() and not contains_unsafe_markup(str(m))]
+        if not modules:
+            modules = ["pos"]
+    else:
+        return False, {}, "Enabled modules must be a list."
+
+    raw_admin_user = t_data.get("admin_username")
+    if raw_admin_user is None or not str(raw_admin_user).strip():
+        slug = re.sub(r"[^a-z0-9]", "", pharmacy_name.lower())[:10] or "client"
+        admin_username = f"admin_{slug}"
+    else:
+        ok, admin_username, err = validate_required_text(raw_admin_user, "Store Admin username", 3, 50)
+        if not ok:
+            return False, {}, err
+
+    ok, support_notes, err = _validate_optional_text(t_data.get("support_notes"), "Support notes", 300, default="")
+    if not ok:
+        return False, {}, err
+
+    tenant_id = None
+    if t_data.get("tenant_id") is not None and str(t_data.get("tenant_id")).strip():
+        ok, tenant_id, err = validate_identifier(t_data.get("tenant_id"), "Tenant ID", 3, 40)
+        if not ok:
+            return False, {}, err
+
+    license_key = None
+    if t_data.get("license_key") is not None and str(t_data.get("license_key")).strip():
+        ok, license_key, err = validate_required_text(t_data.get("license_key"), "License key", 8, 40)
+        if not ok:
+            return False, {}, err
+
+    clean_out: Dict[str, Any] = {
+        "pharmacy_name": pharmacy_name,
+        "owner_name": owner_name,
+        "owner_phone": owner_phone,
+        "owner_email": owner_email,
+        "city": city,
+        "drug_license": drug_license,
+        "gstin": gstin,
+        "plan": raw_plan,
+        "monthly_fee": round(monthly_fee, 2),
+        "status": raw_status,
+        "license_expiry": license_expiry,
+        "max_terminals": max_terminals,
+        "modules": modules,
+        "admin_username": admin_username,
+        "support_notes": support_notes,
+    }
+    if tenant_id:
+        clean_out["tenant_id"] = tenant_id
+    if license_key:
+        clean_out["license_key"] = license_key
+    return True, clean_out, ""

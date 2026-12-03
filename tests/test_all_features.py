@@ -1497,6 +1497,86 @@ class TestTQMPharmFeatures(unittest.TestCase):
             ):
                 self.assertIn(marker, content, f"Missing '{marker}' in {rel_path}")
 
+    def test_28_super_admin_multi_pharmacy_saas(self):
+        """Verify Super Admin can sell, license, maintain, suspend, and track MRR for multiple client pharmacies."""
+        from core.bridge import PharmacyBridge
+
+        bridge = PharmacyBridge()
+        ts = str(int(time.time()))[-5:]
+
+        # 1. Store Admin & Cashier are blocked from creating/modifying client tenants
+        self.assertTrue(bridge.login("admin", "admin123")["success"])
+        denied = bridge.create_tenant({
+            "pharmacy_name": "Unauthorized Store",
+            "owner_name": "Test Owner",
+            "owner_phone": "9800001111",
+            "city": "Pune",
+            "drug_license": "MH-01-9999",
+        })
+        self.assertFalse(denied["success"])
+        self.assertIn("Access Denied", denied["error"])
+        self.assertFalse(bridge.set_tenant_status("PHM-002", "Suspended")["success"])
+        bridge.logout()
+
+        # 2. Super Admin logs in -> seeded portfolio + MRR available
+        self.assertTrue(bridge.login("superadmin", "super123")["success"])
+        tenants = bridge.get_all_tenants()
+        self.assertGreaterEqual(len(tenants), 4)
+        self.assertTrue(any(t["tenant_id"] == "PHM-001" for t in tenants))
+
+        summary_before = bridge.get_saas_network_summary()
+        self.assertGreaterEqual(summary_before["total_tenants"], 4)
+        self.assertGreaterEqual(summary_before["monthly_recurring_revenue"], 14998.0)
+
+        # 3. Cannot delete primary flagship PHM-001
+        self.assertFalse(bridge.delete_tenant("PHM-001")["success"])
+
+        # 4. Provision/Sell a new pharmacy license -> increases MRR & tenant count
+        new_tid = f"PHM-TST-{ts}"
+        created = bridge.create_tenant({
+            "tenant_id": new_tid,
+            "pharmacy_name": "Apollo Care Wellness Pune",
+            "owner_name": "Dr. Neha Kulkarni",
+            "owner_phone": "9820099887",
+            "owner_email": "neha@apollowellness.in",
+            "city": "Pune",
+            "drug_license": "MH-PU1-2026-441",
+            "plan": "Enterprise Chain",
+            "monthly_fee": 9999.0,
+            "status": "Active",
+            "max_terminals": 10,
+            "modules": ["admin", "pharmacist", "pos", "inventory", "delivery"],
+        })
+        self.assertTrue(created["success"], f"Tenant onboard failed: {created}")
+        self.assertTrue(created["tenant"]["license_key"].startswith("TQM-"))
+
+        summary_after = bridge.get_saas_network_summary()
+        self.assertEqual(summary_after["total_tenants"], summary_before["total_tenants"] + 1)
+        self.assertAlmostEqual(
+            summary_after["monthly_recurring_revenue"],
+            summary_before["monthly_recurring_revenue"] + 9999.0,
+            places=2,
+        )
+
+        # 5. Maintain plan/modules & remotely suspend/reactivate
+        upd = bridge.update_tenant(new_tid, {
+            "plan": "Pro Clinical",
+            "monthly_fee": 4999.0,
+            "modules": ["admin", "pos", "inventory"],
+            "support_notes": "Upgraded GST training",
+        })
+        self.assertTrue(upd["success"], f"Tenant update failed: {upd}")
+        self.assertEqual(upd["tenant"]["plan"], "Pro Clinical")
+        self.assertEqual(upd["tenant"]["modules"], ["admin", "pos", "inventory"])
+
+        self.assertTrue(bridge.set_tenant_status(new_tid, "Suspended")["success"])
+        suspended_summary = bridge.get_saas_network_summary()
+        self.assertEqual(suspended_summary["suspended_count"], summary_before["suspended_count"] + 1)
+
+        self.assertTrue(bridge.set_tenant_status(new_tid, "Active")["success"])
+        self.assertTrue(bridge.delete_tenant(new_tid)["success"])
+        bridge.logout()
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -314,6 +314,7 @@
             z_reports: [],
             sales_returns: [],
             discount_campaigns: defaultDiscountCampaigns(),
+            pharmacy_tenants: defaultPharmacyTenants(),
             system_features: defaultSystemFeatures(),
             settings: defaultSettings(),
             audit_logs: [
@@ -398,6 +399,107 @@
         ];
     }
 
+    function defaultPharmacyTenants() {
+        const nowStr = nowDateTime();
+        return [
+            {
+                tenant_id: "PHM-001",
+                pharmacy_name: "Apex Central Pharmacy",
+                owner_name: "Dr. Rajesh Kulkarni",
+                owner_phone: "9820011223",
+                owner_email: "rajesh@apexcentral.in",
+                city: "Navi Mumbai",
+                drug_license: "MH-TZ2-441902",
+                gstin: "27AABCS1429B1Z2",
+                plan: "Enterprise Chain",
+                monthly_fee: 9999.0,
+                status: "Active",
+                license_key: "TQM-APEX-9901-ENT",
+                license_expiry: futureDate(365),
+                max_terminals: 12,
+                modules: ["admin", "pharmacist", "pos", "inventory", "delivery"],
+                admin_username: "admin",
+                support_notes: "Flagship primary terminal with full cold-chain & NDPS suite.",
+                created_at: nowStr,
+                last_sync: nowStr
+            },
+            {
+                tenant_id: "PHM-002",
+                pharmacy_name: "Sanjeevani Health & Meds",
+                owner_name: "Ananya Deshpande",
+                owner_phone: "9823045671",
+                owner_email: "owner@sanjeevani.in",
+                city: "Pune",
+                drug_license: "MH-PU4-319204",
+                gstin: "27AAECS7841C1Z9",
+                plan: "Pro Clinical",
+                monthly_fee: 4999.0,
+                status: "Active",
+                license_key: "TQM-SANJ-4821-PRO",
+                license_expiry: futureDate(180),
+                max_terminals: 6,
+                modules: ["admin", "pharmacist", "pos", "inventory"],
+                admin_username: "admin_sanjeevani",
+                support_notes: "Annual billing cycle; requested QR + POS discount governance.",
+                created_at: nowStr,
+                last_sync: nowStr
+            },
+            {
+                tenant_id: "PHM-003",
+                pharmacy_name: "CarePlus Chemist & Druggist",
+                owner_name: "Sandeep Joshi",
+                owner_phone: "9892177889",
+                owner_email: "careplus@chemist.in",
+                city: "Thane",
+                drug_license: "MH-TH1-208841",
+                gstin: "27AABFC5102N1Z4",
+                plan: "Starter",
+                monthly_fee: 1999.0,
+                status: "Trial",
+                license_key: "TQM-CARE-2204-TRL",
+                license_expiry: futureDate(14),
+                max_terminals: 2,
+                modules: ["pos", "inventory"],
+                admin_username: "admin_careplus",
+                support_notes: "14-day evaluation trial — follow up on Day 10 for Pro upgrade.",
+                created_at: nowStr,
+                last_sync: nowStr
+            },
+            {
+                tenant_id: "PHM-004",
+                pharmacy_name: "Lifeline 24x7 Pharmacy",
+                owner_name: "Farhan Patel",
+                owner_phone: "9825099812",
+                owner_email: "farhan@lifeline24x7.in",
+                city: "Surat",
+                drug_license: "GJ-SR2-559103",
+                gstin: "24AADFL9012M1Z8",
+                plan: "Pro Clinical",
+                monthly_fee: 4999.0,
+                status: "Suspended",
+                license_key: "TQM-LIFE-6618-PRO",
+                license_expiry: futureDate(60),
+                max_terminals: 5,
+                modules: ["admin", "pharmacist", "pos", "inventory"],
+                admin_username: "admin_lifeline",
+                support_notes: "Temporarily suspended pending monthly invoice settlement.",
+                created_at: nowStr,
+                last_sync: nowStr
+            }
+        ];
+    }
+
+    function hydrateTenant(t) {
+        const copy = deepClone(t);
+        if (!Array.isArray(copy.modules)) copy.modules = ["pos", "inventory", "admin"];
+        const expMs = Date.parse(String(copy.license_expiry || "").slice(0, 10));
+        const todayMs = Date.parse(todayDate());
+        copy.days_remaining = Number.isFinite(expMs) && Number.isFinite(todayMs)
+            ? Math.round((expMs - todayMs) / 86400000)
+            : 0;
+        return copy;
+    }
+
     function getDb() {
         let db = readRawDb();
         if (!db || !Array.isArray(db.staff) || !Array.isArray(db.medicines)) {
@@ -406,6 +508,7 @@
         }
         if (!Array.isArray(db.sales_returns)) db.sales_returns = [];
         if (!Array.isArray(db.discount_campaigns)) db.discount_campaigns = defaultDiscountCampaigns();
+        if (!Array.isArray(db.pharmacy_tenants)) db.pharmacy_tenants = defaultPharmacyTenants();
         return db;
     }
 
@@ -825,7 +928,8 @@
                     adr_reports: db.adr_reports.length,
                     clinical_interventions: db.clinical_interventions.length,
                     sales_returns: (db.sales_returns || []).length,
-                    discount_campaigns: (db.discount_campaigns || []).length
+                    discount_campaigns: (db.discount_campaigns || []).length,
+                    pharmacy_tenants: (db.pharmacy_tenants || []).length
                 },
                 server_time: nowDateTime()
             };
@@ -2037,6 +2141,158 @@
             appendAudit(db, "Discount Campaign Deleted", `${check.user ? check.user.name : "Store Admin"} deleted discount campaign ${discountId}.`, check.user, "WARN");
             writeRawDb(db);
             return { success: true, discount_id: discountId };
+        },
+
+        // --- 15. MULTI-PHARMACY SAAS & CLIENT LICENSE REGISTRY (SUPER ADMIN) ---
+
+        get_all_tenants() {
+            const db = getDb();
+            const order = { Active: 1, Trial: 2, Suspended: 3, Expired: 4 };
+            return (db.pharmacy_tenants || [])
+                .map(hydrateTenant)
+                .sort((a, b) => (order[a.status] || 9) - (order[b.status] || 9));
+        },
+
+        get_saas_network_summary() {
+            const list = Handlers.get_all_tenants();
+            const activeCount = list.filter((t) => t.status === "Active").length;
+            const trialCount = list.filter((t) => t.status === "Trial").length;
+            const suspendedCount = list.filter((t) => t.status === "Suspended" || t.status === "Expired").length;
+            const expiringSoon = list.filter((t) => (t.status === "Active" || t.status === "Trial") && t.days_remaining >= 0 && t.days_remaining <= 30).length;
+            const mrr = list.filter((t) => t.status === "Active").reduce((acc, t) => acc + (Number(t.monthly_fee) || 0), 0);
+            return {
+                total_tenants: list.length,
+                active_count: activeCount,
+                trial_count: trialCount,
+                suspended_count: suspendedCount,
+                expiring_soon_count: expiringSoon,
+                monthly_recurring_revenue: Number(mrr.toFixed(2))
+            };
+        },
+
+        create_tenant(tenantData) {
+            const check = requireRoles(["Super Admin"], "Access Denied: Multi-pharmacy tenant provisioning requires Super Admin authority.");
+            if (!check.ok) return { success: false, error: check.err };
+            const p = tenantData && typeof tenantData === "object" ? tenantData : {};
+            const name = String(p.pharmacy_name || "").trim();
+            const owner = String(p.owner_name || "").trim();
+            const phone = String(p.owner_phone || "").trim();
+            const city = String(p.city || "").trim();
+            const dl = String(p.drug_license || "").trim();
+            if (name.length < 3 || hasUnsafeMarkup(name)) return { success: false, error: "Pharmacy name must be at least 3 safe characters." };
+            if (owner.length < 2 || hasUnsafeMarkup(owner)) return { success: false, error: "Owner / Director name is required." };
+            if (phone.length < 7 || hasUnsafeMarkup(phone)) return { success: false, error: "Valid owner contact phone is required." };
+            if (city.length < 2 || hasUnsafeMarkup(city)) return { success: false, error: "City / Region is required." };
+            if (dl.length < 3 || hasUnsafeMarkup(dl)) return { success: false, error: "Valid Drug License number is required." };
+
+            const plan = ["Starter", "Pro Clinical", "Enterprise Chain"].includes(p.plan) ? p.plan : "Pro Clinical";
+            const defaultFee = plan === "Starter" ? 1999 : (plan === "Enterprise Chain" ? 9999 : 4999);
+            const fee = Number(p.monthly_fee !== undefined ? p.monthly_fee : defaultFee);
+            if (!Number.isFinite(fee) || fee < 0 || fee > 500000) return { success: false, error: "Invalid monthly license fee." };
+
+            const status = ["Active", "Trial", "Suspended", "Expired"].includes(p.status) ? p.status : "Active";
+            const expiry = String(p.license_expiry || futureDate(status === "Trial" ? 14 : 365)).trim();
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry)) return { success: false, error: "License expiry must be YYYY-MM-DD." };
+
+            const maxTerms = Math.max(1, Math.min(200, parseInt(p.max_terminals || 5, 10) || 5));
+            const modules = Array.isArray(p.modules) && p.modules.length > 0 ? p.modules.map(String) : ["admin", "pos", "inventory"];
+            const db = getDb();
+            const slug = name.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 4).padEnd(4, "X");
+            const randHex = Math.floor(1000 + Math.random() * 9000);
+            const tenantId = String(p.tenant_id || `PHM-${randHex}`).trim();
+            if ((db.pharmacy_tenants || []).some((t) => t.tenant_id === tenantId)) {
+                return { success: false, error: `Tenant ID '${tenantId}' already exists.` };
+            }
+            const licenseKey = String(p.license_key || `TQM-${slug}-${randHex}-${plan.slice(0, 3).toUpperCase()}`).trim();
+            const nowStr = nowDateTime();
+            const rec = {
+                tenant_id: tenantId,
+                pharmacy_name: name,
+                owner_name: owner,
+                owner_phone: phone,
+                owner_email: String(p.owner_email || "").trim(),
+                city,
+                drug_license: dl,
+                gstin: String(p.gstin || "").trim(),
+                plan,
+                monthly_fee: Number(fee.toFixed(2)),
+                status,
+                license_key: licenseKey,
+                license_expiry: expiry,
+                max_terminals: maxTerms,
+                modules,
+                admin_username: String(p.admin_username || `admin_${slug.toLowerCase()}`).trim(),
+                support_notes: String(p.support_notes || "").trim(),
+                created_at: nowStr,
+                last_sync: nowStr
+            };
+            db.pharmacy_tenants = db.pharmacy_tenants || [];
+            db.pharmacy_tenants.unshift(rec);
+            appendAudit(db, "Client Pharmacy Onboarded", `${check.user ? check.user.name : "Super Admin"} provisioned ${name} (${tenantId}, ${plan} @ ₹${rec.monthly_fee}/mo) with key ${licenseKey}.`, check.user, "INFO");
+            writeRawDb(db);
+            return { success: true, tenant: hydrateTenant(rec) };
+        },
+
+        update_tenant(tenantId, tenantData) {
+            const check = requireRoles(["Super Admin"], "Access Denied: Multi-pharmacy tenant provisioning requires Super Admin authority.");
+            if (!check.ok) return { success: false, error: check.err };
+            const db = getDb();
+            const idx = (db.pharmacy_tenants || []).findIndex((t) => t.tenant_id === tenantId);
+            if (idx === -1) return { success: false, error: `Client pharmacy '${tenantId}' not found.` };
+            const cur = db.pharmacy_tenants[idx];
+            const p = tenantData && typeof tenantData === "object" ? tenantData : {};
+            const next = {
+                ...cur,
+                pharmacy_name: p.pharmacy_name !== undefined ? String(p.pharmacy_name).trim() : cur.pharmacy_name,
+                owner_name: p.owner_name !== undefined ? String(p.owner_name).trim() : cur.owner_name,
+                owner_phone: p.owner_phone !== undefined ? String(p.owner_phone).trim() : cur.owner_phone,
+                owner_email: p.owner_email !== undefined ? String(p.owner_email).trim() : cur.owner_email,
+                city: p.city !== undefined ? String(p.city).trim() : cur.city,
+                drug_license: p.drug_license !== undefined ? String(p.drug_license).trim() : cur.drug_license,
+                gstin: p.gstin !== undefined ? String(p.gstin).trim() : cur.gstin,
+                plan: ["Starter", "Pro Clinical", "Enterprise Chain"].includes(p.plan) ? p.plan : cur.plan,
+                monthly_fee: p.monthly_fee !== undefined ? Number(p.monthly_fee) : cur.monthly_fee,
+                status: ["Active", "Trial", "Suspended", "Expired"].includes(p.status) ? p.status : cur.status,
+                license_expiry: p.license_expiry !== undefined ? String(p.license_expiry).trim() : cur.license_expiry,
+                max_terminals: p.max_terminals !== undefined ? Math.max(1, Math.min(200, parseInt(p.max_terminals, 10) || cur.max_terminals)) : cur.max_terminals,
+                modules: Array.isArray(p.modules) && p.modules.length > 0 ? p.modules.map(String) : cur.modules,
+                admin_username: p.admin_username !== undefined ? String(p.admin_username).trim() : cur.admin_username,
+                support_notes: p.support_notes !== undefined ? String(p.support_notes).trim() : cur.support_notes,
+                last_sync: nowDateTime()
+            };
+            db.pharmacy_tenants[idx] = next;
+            appendAudit(db, "Client Pharmacy Updated", `${check.user ? check.user.name : "Super Admin"} updated ${next.pharmacy_name} (${tenantId}): Plan=${next.plan}, Status=${next.status}.`, check.user, "INFO");
+            writeRawDb(db);
+            return { success: true, tenant: hydrateTenant(next) };
+        },
+
+        set_tenant_status(tenantId, status) {
+            const check = requireRoles(["Super Admin"], "Access Denied: Multi-pharmacy tenant provisioning requires Super Admin authority.");
+            if (!check.ok) return { success: false, error: check.err };
+            if (!["Active", "Trial", "Suspended", "Expired"].includes(status)) {
+                return { success: false, error: "Status must be Active, Trial, Suspended, or Expired." };
+            }
+            const db = getDb();
+            const rec = (db.pharmacy_tenants || []).find((t) => t.tenant_id === tenantId);
+            if (!rec) return { success: false, error: `Client pharmacy '${tenantId}' not found.` };
+            rec.status = status;
+            rec.last_sync = nowDateTime();
+            appendAudit(db, "Client License Status Changed", `${check.user ? check.user.name : "Super Admin"} set client ${tenantId} status to ${status}.`, check.user, status === "Suspended" || status === "Expired" ? "WARN" : "INFO");
+            writeRawDb(db);
+            return { success: true, tenant_id: tenantId, status };
+        },
+
+        delete_tenant(tenantId) {
+            const check = requireRoles(["Super Admin"], "Access Denied: Multi-pharmacy tenant provisioning requires Super Admin authority.");
+            if (!check.ok) return { success: false, error: check.err };
+            if (tenantId === "PHM-001") return { success: false, error: "Cannot delete primary flagship installation (PHM-001)." };
+            const db = getDb();
+            const before = (db.pharmacy_tenants || []).length;
+            db.pharmacy_tenants = (db.pharmacy_tenants || []).filter((t) => t.tenant_id !== tenantId);
+            if (db.pharmacy_tenants.length === before) return { success: false, error: `Client pharmacy '${tenantId}' not found.` };
+            appendAudit(db, "Client Pharmacy Removed", `${check.user ? check.user.name : "Super Admin"} removed client pharmacy tenant ${tenantId}.`, check.user, "WARN");
+            writeRawDb(db);
+            return { success: true, tenant_id: tenantId };
         },
 
         get_activity_logs(limit = 50, level = "ALL", search = "") {

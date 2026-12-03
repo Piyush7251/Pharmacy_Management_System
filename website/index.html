@@ -1942,7 +1942,11 @@
             activeAdminTab: "overview",
             activePharmaTab: "rxs",
             activeInvTab: "catalog",
-            activeSuperAdminTab: "modules",
+            activeSuperAdminTab: "tenants",
+            tenants: [],
+            saasSummary: null,
+            activeTenantId: "PHM-001",
+            tenantFilterStatus: "ALL",
             systemFeatures: [],
             featuresMap: {},
             autoSyncEnabled: true,
@@ -2514,10 +2518,13 @@
             let html = "";
             if (role === "Super Admin") {
                 const isInspecting = State.activeRole && State.activeRole !== "Super Admin";
-                const curTab = isInspecting ? "" : (State.activeSuperAdminTab || "modules");
+                const curTab = isInspecting ? "" : (State.activeSuperAdminTab || "tenants");
                 const activeInsp = State.activeRole;
                 html = `
                     <div class="nav-section-title">Super Admin Authority</div>
+                    <a class="nav-item ${curTab === 'tenants' ? 'active' : ''}" onclick="switchSuperAdminTab('tenants')">
+                        <span class="nav-icon">🏢</span> Client Pharmacies (SaaS)
+                    </a>
                     <a class="nav-item ${curTab === 'modules' ? 'active' : ''}" onclick="switchSuperAdminTab('modules')">
                         <span class="nav-icon">⚡</span> Dashboard Modules
                     </a>
@@ -2826,11 +2833,13 @@
 
             main.innerHTML = renderSkeleton();
 
-            const [features, stats, staffList, cfg] = await Promise.all([
+            const [features, stats, staffList, cfg, tenants, saasSummary] = await Promise.all([
                 callBridge("get_system_features"),
                 callBridge("get_system_overview_stats"),
                 callBridge("get_all_staff"),
-                callBridge("get_system_settings")
+                callBridge("get_system_settings"),
+                callBridge("get_all_tenants"),
+                callBridge("get_saas_network_summary")
             ]);
 
             State.systemFeatures = features || [];
@@ -2838,11 +2847,29 @@
             (features || []).forEach(f => {
                 State.featuresMap[f.feature_key] = Boolean(f.enabled);
             });
+            State.tenants = Array.isArray(tenants) ? tenants : [];
+            State.saasSummary = saasSummary || {
+                total_tenants: State.tenants.length,
+                active_count: State.tenants.filter(t => t.status === "Active").length,
+                trial_count: State.tenants.filter(t => t.status === "Trial").length,
+                suspended_count: State.tenants.filter(t => t.status === "Suspended" || t.status === "Expired").length,
+                expiring_soon_count: 0,
+                monthly_recurring_revenue: 0
+            };
+            const activeTenant = State.tenants.find(t => t.tenant_id === State.activeTenantId) || State.tenants[0] || null;
+            if (activeTenant) State.activeTenantId = activeTenant.tenant_id;
 
-            const activeTab = State.activeSuperAdminTab || "modules";
+            const activeTab = State.activeSuperAdminTab || "tenants";
             const totalFeatures = (features || []).length;
             const enabledFeatures = (features || []).filter(f => f.enabled).length;
             const activeDashboards = (features || []).filter(f => f.category === 'dashboard' && f.enabled).length;
+            const mrrFormatted = Number(State.saasSummary.monthly_recurring_revenue || 0).toLocaleString('en-IN');
+
+            const tenantOptionsHtml = State.tenants.map(t => `
+                <option value="${t.tenant_id}" ${activeTenant && t.tenant_id === activeTenant.tenant_id ? 'selected' : ''}>
+                    ${t.pharmacy_name} (${t.city}) — [${t.status}]
+                </option>
+            `).join("");
 
             let html = `
                 <!-- Super Admin Header Banner -->
@@ -2852,13 +2879,16 @@
                             <div style="display: flex; align-items: center; gap: 10px;">
                                 <span style="font-size: 28px;">⚡</span>
                                 <h2 style="font-size: 22px; font-weight: 800; color: #7C3AED; margin: 0;">Enterprise Super Admin Console</h2>
-                                <span class="badge" style="background: linear-gradient(135deg, #7C3AED, #4F46E5); color: #FFF; font-weight: 700; font-size: 11px;">Master System Authority</span>
+                                <span class="badge" style="background: linear-gradient(135deg, #7C3AED, #4F46E5); color: #FFF; font-weight: 700; font-size: 11px;">SaaS Network Authority</span>
                             </div>
                             <p style="color: var(--text-muted); font-size: 13px; margin: 4px 0 0 38px;">
-                                Configure which workstations & features are enabled for the pharmacy, manage store licensing, and govern TQM quality policies.
+                                Sell, provision, license, monitor, and maintain multiple client pharmacy installations from one central console.
                             </p>
                         </div>
-                        <div style="display: flex; gap: 10px; align-items: center;">
+                        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                            <button class="btn-primary" style="background: #10B981; border-color: #059669;" onclick="openOnboardTenantModal()" title="Sell and provision the system to a new pharmacy">
+                                ➕ Onboard New Pharmacy
+                            </button>
                             <button class="btn-secondary" onclick="loadSystemFeatures(); renderSuperAdminDashboard();" title="Reload all feature flags and database stats">
                                 🔄 Refresh Policies
                             </button>
@@ -2871,33 +2901,54 @@
                         </div>
                     </div>
 
-                    <!-- Quick Metrics Header Strip -->
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border);">
-                        <div class="super-card" style="border-top: 3px solid #10B981;">
-                            <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Workstations Active</div>
-                            <div style="font-size: 22px; font-weight: 800; color: #10B981; margin-top: 4px;">${activeDashboards} / 5 Stations</div>
-                            <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">Operational Workstation Modules</div>
+                    ${activeTenant ? `
+                    <!-- Active Client Pharmacy Context Switcher -->
+                    <div style="margin-top: 16px; padding: 12px 14px; border-radius: 10px; background: var(--bg-surface); border: 1px solid rgba(124, 58, 237, 0.25); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                            <span style="font-size: 12px; font-weight: 700; color: #7C3AED;">🏢 MANAGING PHARMACY:</span>
+                            <select id="super-active-tenant-select" class="form-control" style="max-width: 310px; font-weight: 700; font-size: 13px; padding: 5px 10px;" onchange="switchManagedTenant(this.value)">
+                                ${tenantOptionsHtml}
+                            </select>
+                            <span class="badge badge-info">${activeTenant.plan}</span>
+                            <span class="badge ${activeTenant.status === 'Active' ? 'badge-success' : (activeTenant.status === 'Trial' ? 'badge-warning' : 'badge-danger')}">${activeTenant.status}</span>
+                            <code style="font-size: 11.5px;">${activeTenant.license_key}</code>
                         </div>
+                        <div style="display: flex; gap: 8px;">
+                            <button class="btn-secondary" style="padding: 5px 10px; font-size: 12px;" onclick="openEditTenantModal('${activeTenant.tenant_id}')">⚙️ Maintain Plan & Modules</button>
+                            <button class="btn-secondary" style="padding: 5px 10px; font-size: 12px;" onclick="openTenantHandoverModal('${activeTenant.tenant_id}')">📋 Client Handover Kit</button>
+                        </div>
+                    </div>` : ''}
+
+                    <!-- Quick Metrics Header Strip -->
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border);">
                         <div class="super-card" style="border-top: 3px solid #7C3AED;">
-                            <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Feature Flags</div>
-                            <div style="font-size: 22px; font-weight: 800; color: #7C3AED; margin-top: 4px;">${enabledFeatures} / ${totalFeatures} Enabled</div>
-                            <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">Granular Feature Governance</div>
+                            <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Client Pharmacies</div>
+                            <div style="font-size: 22px; font-weight: 800; color: #7C3AED; margin-top: 4px;">${State.saasSummary.total_tenants} Stores (${State.saasSummary.active_count} Live)</div>
+                            <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">${State.saasSummary.trial_count} Trial • ${State.saasSummary.suspended_count} Suspended</div>
+                        </div>
+                        <div class="super-card" style="border-top: 3px solid #10B981;">
+                            <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">SaaS Monthly Revenue (MRR)</div>
+                            <div style="font-size: 22px; font-weight: 800; color: #10B981; margin-top: 4px;">₹ ${mrrFormatted} / mo</div>
+                            <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">Active Client Subscriptions</div>
                         </div>
                         <div class="super-card" style="border-top: 3px solid #0EA5E9;">
-                            <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Database Storage</div>
-                            <div style="font-size: 22px; font-weight: 800; color: #0EA5E9; margin-top: 4px;">${stats ? stats.db_size_kb : 320} KB</div>
-                            <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">17 SQLite Encrypted Tables</div>
+                            <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Workstations & Flags</div>
+                            <div style="font-size: 22px; font-weight: 800; color: #0EA5E9; margin-top: 4px;">${activeDashboards}/5 • ${enabledFeatures}/${totalFeatures}</div>
+                            <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">Stations & Feature Toggles</div>
                         </div>
                         <div class="super-card" style="border-top: 3px solid #F59E0B;">
-                            <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Staff Users</div>
-                            <div style="font-size: 22px; font-weight: 800; color: #F59E0B; margin-top: 4px;">${(staffList || []).length} Accounts</div>
-                            <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">Across 5 Department Roles</div>
+                            <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase;">Storage & Staff Users</div>
+                            <div style="font-size: 22px; font-weight: 800; color: #F59E0B; margin-top: 4px;">${stats ? stats.db_size_kb : 320} KB • ${(staffList || []).length}</div>
+                            <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">Encrypted SQLite + Active Roles</div>
                         </div>
                     </div>
                 </div>
 
                 <!-- Navigation Tabs -->
                 <div class="tabs-container" style="margin-bottom: 20px;">
+                    <div class="tab-button ${activeTab === 'tenants' ? 'active' : ''}" onclick="switchSuperAdminTab('tenants')">
+                        🏢 Client Pharmacies (${State.tenants.length})
+                    </div>
                     <div class="tab-button ${activeTab === 'modules' ? 'active' : ''}" onclick="switchSuperAdminTab('modules')">
                         🎛️ Dashboard Workstations (${activeDashboards}/5)
                     </div>
@@ -2928,6 +2979,9 @@
         }
 
         function renderSuperAdminTabBody(tab, features, stats, staffList, cfg) {
+            if (tab === "tenants") {
+                return renderTenantsControlTab(State.tenants || [], State.saasSummary || {});
+            }
             if (tab === "modules") {
                 const modules = [
                     {
@@ -3250,8 +3304,9 @@
                     { name: "Narcotic Register Logs", count: tc.narcotic_register || 0, icon: "🔒" },
                     { name: "End-of-Day Z-Reports", count: tc.z_reports || 0, icon: "📊" },
                     { name: "Forensic Audit Logs", count: tc.audit_logs || 0, icon: "📡" },
-                    { name: "Staff User Accounts", count: tc.staff || 0, icon: "👥" },
+                    { name: "Audit & Staff Accounts", count: tc.staff || 0, icon: "👥" },
                     { name: "Feature Flags Active", count: tc.system_features || 0, icon: "⚙️" },
+                    { name: "SaaS Client Pharmacies", count: tc.pharmacy_tenants || 0, icon: "🏢" },
                 ];
 
                 let tableTiles = tableItems.map(t => `
@@ -9678,6 +9733,468 @@
                 loadAdminDiscountsTab();
             } else {
                 showToast("Discount Blocked", (res && res.error) || "Could not create discount campaign.", "error");
+            }
+        }
+
+        // --- SECTION 15: MULTI-PHARMACY SAAS & CLIENT LICENSE CONTROL CENTER (SUPER ADMIN) ---
+
+        function buildTenantRowsHtml(tenantsList) {
+            if (!tenantsList || tenantsList.length === 0) {
+                return `<tr><td colspan="7" style="text-align: center; padding: 26px; color: var(--text-muted);">No client pharmacies match your filter. Click <strong>Onboard New Pharmacy</strong> to sell a new license.</td></tr>`;
+            }
+
+            const modLabels = {
+                admin: "Admin HQ",
+                pharmacist: "Pharmacist",
+                pos: "POS",
+                inventory: "Inventory",
+                delivery: "Delivery"
+            };
+
+            return tenantsList.map(t => {
+                const isSelected = t.tenant_id === State.activeTenantId;
+                const statusBadge = t.status === "Active"
+                    ? "badge-success"
+                    : (t.status === "Trial" ? "badge-warning" : "badge-danger");
+                const daysLeft = parseInt(t.days_remaining, 10);
+                const renewalNote = Number.isFinite(daysLeft)
+                    ? (daysLeft < 0 ? `<small style="color: var(--danger); font-weight: 700;">Expired ${Math.abs(daysLeft)}d ago</small>`
+                        : (daysLeft <= 30 ? `<small style="color: #D97706; font-weight: 700;">${daysLeft}d left</small>`
+                            : `<small style="color: var(--text-dim);">${daysLeft}d left</small>`))
+                    : "";
+                const modsHtml = (t.modules || []).map(m =>
+                    `<span class="badge badge-info" style="font-size: 10px; padding: 2px 6px;">${modLabels[m] || m}</span>`
+                ).join(" ");
+                const toggleAction = t.status === "Suspended" || t.status === "Expired"
+                    ? `<button class="btn-success" style="padding: 4px 8px; font-size: 11px;" onclick="toggleTenantStatusUI('${t.tenant_id}', 'Active')">▶️ Activate</button>`
+                    : `<button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="toggleTenantStatusUI('${t.tenant_id}', 'Suspended')">⏸️ Suspend</button>`;
+                const deleteBtn = t.tenant_id === "PHM-001"
+                    ? ""
+                    : `<button class="btn-danger" style="padding: 4px 8px; font-size: 11px;" onclick="deleteTenantUI('${t.tenant_id}')" title="Remove decommissioned client">🗑️</button>`;
+
+                return `
+                <tr style="${isSelected ? 'background: rgba(124, 58, 237, 0.06);' : ''}">
+                    <td>
+                        <strong>${t.pharmacy_name}</strong> ${isSelected ? '<span class="badge badge-primary" style="font-size: 10px;">MANAGING</span>' : ''}<br>
+                        <small style="color: var(--text-muted);"><code>${t.tenant_id}</code> • ${t.city} • DL: ${t.drug_license}</small>
+                    </td>
+                    <td>
+                        <strong>${t.owner_name}</strong><br>
+                        <small style="color: var(--text-muted);">📞 ${t.owner_phone}${t.owner_email ? ` • ${t.owner_email}` : ''}</small>
+                    </td>
+                    <td>
+                        <span class="badge badge-info">${t.plan}</span><br>
+                        <strong style="color: var(--success);">₹ ${Number(t.monthly_fee || 0).toLocaleString('en-IN')}/mo</strong> <small style="color: var(--text-dim);">(${t.max_terminals || 5} POS)</small>
+                    </td>
+                    <td>
+                        <code>${t.license_key}</code><br>
+                        <small style="color: var(--text-muted);">Exp: ${t.license_expiry}</small> ${renewalNote}
+                    </td>
+                    <td style="max-width: 210px;">
+                        <div style="display: flex; flex-wrap: wrap; gap: 4px;">${modsHtml}</div>
+                    </td>
+                    <td><span class="badge ${statusBadge}">${t.status}</span></td>
+                    <td>
+                        <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                            <button class="btn-primary" style="padding: 4px 8px; font-size: 11px; background: #7C3AED; border-color: #6D28D9;" onclick="switchManagedTenant('${t.tenant_id}')">🎯 Manage</button>
+                            <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="openEditTenantModal('${t.tenant_id}')">⚙️ Plan</button>
+                            <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="openTenantHandoverModal('${t.tenant_id}')">📋 Kit</button>
+                            ${toggleAction}
+                            ${deleteBtn}
+                        </div>
+                    </td>
+                </tr>
+                `;
+            }).join("");
+        }
+
+        function getFilteredTenants() {
+            const list = State.tenants || [];
+            const statusFilter = State.tenantFilterStatus || "ALL";
+            const q = String(State.tenantSearchQuery || "").trim().toLowerCase();
+            return list.filter(t => {
+                if (statusFilter !== "ALL" && t.status !== statusFilter) return false;
+                if (!q) return true;
+                return `${t.tenant_id} ${t.pharmacy_name} ${t.owner_name} ${t.city} ${t.license_key} ${t.plan}`.toLowerCase().includes(q);
+            });
+        }
+
+        function renderTenantsControlTab(tenants, summary) {
+            const filtered = getFilteredTenants();
+            const mrr = Number((summary && summary.monthly_recurring_revenue) || 0).toLocaleString('en-IN');
+            return `
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 18px;">
+                    <div class="card" style="margin-bottom: 0; border-left: 4px solid #7C3AED;">
+                        <div style="font-size: 11.5px; color: var(--text-muted); font-weight: 700;">SOLD PHARMACY LICENSES</div>
+                        <div style="font-size: 24px; font-weight: 800; color: #7C3AED; margin-top: 4px;">${summary.total_tenants || tenants.length} Clients</div>
+                        <small style="color: var(--text-muted);">${summary.active_count || 0} Active • ${summary.trial_count || 0} Trial</small>
+                    </div>
+                    <div class="card" style="margin-bottom: 0; border-left: 4px solid #10B981;">
+                        <div style="font-size: 11.5px; color: var(--text-muted); font-weight: 700;">MONTHLY RECURRING REVENUE</div>
+                        <div style="font-size: 24px; font-weight: 800; color: #10B981; margin-top: 4px;">₹ ${mrr}</div>
+                        <small style="color: var(--text-muted);">From Active Paying Pharmacies</small>
+                    </div>
+                    <div class="card" style="margin-bottom: 0; border-left: 4px solid #F59E0B;">
+                        <div style="font-size: 11.5px; color: var(--text-muted); font-weight: 700;">RENEWALS DUE (≤ 30 DAYS)</div>
+                        <div style="font-size: 24px; font-weight: 800; color: #F59E0B; margin-top: 4px;">${summary.expiring_soon_count || 0} Stores</div>
+                        <small style="color: var(--text-muted);">Upcoming Trial / Annual Renewals</small>
+                    </div>
+                    <div class="card" style="margin-bottom: 0; border-left: 4px solid #EF4444;">
+                        <div style="font-size: 11.5px; color: var(--text-muted); font-weight: 700;">SUSPENDED / HOLD</div>
+                        <div style="font-size: 24px; font-weight: 800; color: #EF4444; margin-top: 4px;">${summary.suspended_count || 0} Stores</div>
+                        <small style="color: var(--text-muted);">Remote License Lock Enforced</small>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header" style="flex-wrap: wrap; gap: 10px;">
+                        <div>
+                            <div class="card-title">🏢 All Client Pharmacies — License, Subscription & Maintenance Registry</div>
+                            <small style="color: var(--text-muted);">Sell new installations, issue license keys + onboarding kits, customize enabled modules per client, or suspend overdue stores.</small>
+                        </div>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                            <input type="text" id="tenant-search-input" class="form-control" style="max-width: 230px; padding: 6px 10px; font-size: 12.5px;" placeholder="🔍 Search store, city, owner, key..." value="${State.tenantSearchQuery || ''}" oninput="filterTenantsTable()">
+                            <select id="tenant-status-filter" class="form-control" style="max-width: 140px; padding: 6px 10px; font-size: 12.5px;" onchange="filterTenantsTable()">
+                                <option value="ALL" ${(State.tenantFilterStatus || 'ALL') === 'ALL' ? 'selected' : ''}>All Statuses</option>
+                                <option value="Active" ${State.tenantFilterStatus === 'Active' ? 'selected' : ''}>Active</option>
+                                <option value="Trial" ${State.tenantFilterStatus === 'Trial' ? 'selected' : ''}>Trial</option>
+                                <option value="Suspended" ${State.tenantFilterStatus === 'Suspended' ? 'selected' : ''}>Suspended</option>
+                            </select>
+                            <button class="btn-primary" style="background: #10B981; border-color: #059669;" onclick="openOnboardTenantModal()">➕ Onboard / Sell Pharmacy</button>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Pharmacy & License</th>
+                                    <th>Owner & Contact</th>
+                                    <th>Plan & MRR</th>
+                                    <th>License Key & Expiry</th>
+                                    <th>Enabled Modules</th>
+                                    <th>Status</th>
+                                    <th>Maintain Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tenants-table-body">
+                                ${buildTenantRowsHtml(filtered)}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        function switchManagedTenant(tenantId) {
+            const target = (State.tenants || []).find(t => t.tenant_id === tenantId);
+            if (!target) return;
+            State.activeTenantId = tenantId;
+            showToast("Switched Managed Pharmacy", `Now maintaining ${target.pharmacy_name} (${target.city}) [${target.plan} • ${target.status}].`, "info");
+            renderSuperAdminDashboard();
+        }
+
+        function filterTenantsTable() {
+            const searchEl = document.getElementById("tenant-search-input");
+            const statusEl = document.getElementById("tenant-status-filter");
+            State.tenantSearchQuery = searchEl ? searchEl.value : "";
+            State.tenantFilterStatus = statusEl ? statusEl.value : "ALL";
+            const tbody = document.getElementById("tenants-table-body");
+            if (tbody) {
+                tbody.innerHTML = buildTenantRowsHtml(getFilteredTenants());
+            }
+        }
+
+        function onTenantPlanChange(plan) {
+            const feeEl = document.getElementById("tn-fee");
+            const termEl = document.getElementById("tn-terminals");
+            const map = {
+                "Starter": { fee: 1999, terms: 2, mods: ["pos", "inventory"] },
+                "Pro Clinical": { fee: 4999, terms: 5, mods: ["admin", "pharmacist", "pos", "inventory"] },
+                "Enterprise Chain": { fee: 9999, terms: 15, mods: ["admin", "pharmacist", "pos", "inventory", "delivery"] }
+            };
+            const preset = map[plan] || map["Pro Clinical"];
+            if (feeEl) feeEl.value = preset.fee;
+            if (termEl) termEl.value = preset.terms;
+            ["admin", "pharmacist", "pos", "inventory", "delivery"].forEach(m => {
+                const chk = document.getElementById(`tn-mod-${m}`);
+                if (chk) chk.checked = preset.mods.includes(m);
+            });
+        }
+
+        function openOnboardTenantModal() {
+            const defaultExpiry = new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10);
+            openModal(
+                "🏢 Sell & Onboard New Client Pharmacy",
+                `
+                <div style="padding: 10px 12px; border-radius: 8px; background: rgba(124, 58, 237, 0.08); border: 1px solid rgba(124, 58, 237, 0.25); margin-bottom: 14px; font-size: 12.5px;">
+                    🔑 Provision a dedicated license key, set subscription pricing, and choose which workstation modules this buyer receives.
+                </div>
+                <div class="form-row">
+                    <div>
+                        <label class="form-label">Pharmacy Business Name *</label>
+                        <input type="text" id="tn-name" class="form-control" placeholder="e.g., MedCare Apollo Wellness">
+                    </div>
+                    <div>
+                        <label class="form-label">City / Region *</label>
+                        <input type="text" id="tn-city" class="form-control" placeholder="e.g., Bengaluru">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div>
+                        <label class="form-label">Owner / Director Name *</label>
+                        <input type="text" id="tn-owner" class="form-control" placeholder="e.g., Dr. Kavita Nair">
+                    </div>
+                    <div>
+                        <label class="form-label">Owner Contact Phone *</label>
+                        <input type="text" id="tn-phone" class="form-control" placeholder="e.g., 9845011223">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div>
+                        <label class="form-label">Drug License No. *</label>
+                        <input type="text" id="tn-dl" class="form-control" placeholder="e.g., KA-BLR-2026-8812">
+                    </div>
+                    <div>
+                        <label class="form-label">Owner Email / GSTIN</label>
+                        <input type="text" id="tn-email" class="form-control" placeholder="owner@pharmacy.in">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div>
+                        <label class="form-label">Subscription Plan *</label>
+                        <select id="tn-plan" class="form-control" onchange="onTenantPlanChange(this.value)">
+                            <option value="Starter">Starter (POS + Inventory)</option>
+                            <option value="Pro Clinical" selected>Pro Clinical (Full Store Suite)</option>
+                            <option value="Enterprise Chain">Enterprise Chain (+ Delivery Fleet)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label">Monthly Fee (₹) *</label>
+                        <input type="number" id="tn-fee" class="form-control" value="4999" min="0" max="500000">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div>
+                        <label class="form-label">Initial License Status</label>
+                        <select id="tn-status" class="form-control">
+                            <option value="Active" selected>Active (Paid)</option>
+                            <option value="Trial">Trial (14-Day Demo)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label">License Expiry Date</label>
+                        <input type="date" id="tn-expiry" class="form-control" value="${defaultExpiry}">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div>
+                        <label class="form-label">Max POS Terminals</label>
+                        <input type="number" id="tn-terminals" class="form-control" value="5" min="1" max="200">
+                    </div>
+                    <div>
+                        <label class="form-label">Client Admin Username</label>
+                        <input type="text" id="tn-admin-user" class="form-control" placeholder="Auto-generated if blank">
+                    </div>
+                </div>
+                <div class="form-group" style="margin-bottom: 12px;">
+                    <label class="form-label">Licensed Workstation Modules</label>
+                    <div style="display: flex; flex-wrap: wrap; gap: 12px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);">
+                        <label style="font-size: 12.5px; cursor: pointer;"><input type="checkbox" id="tn-mod-admin" checked> 👑 Store Admin</label>
+                        <label style="font-size: 12.5px; cursor: pointer;"><input type="checkbox" id="tn-mod-pharmacist" checked> 🩺 Pharmacist</label>
+                        <label style="font-size: 12.5px; cursor: pointer;"><input type="checkbox" id="tn-mod-pos" checked> 💳 Cashier POS</label>
+                        <label style="font-size: 12.5px; cursor: pointer;"><input type="checkbox" id="tn-mod-inventory" checked> 📦 Inventory</label>
+                        <label style="font-size: 12.5px; cursor: pointer;"><input type="checkbox" id="tn-mod-delivery"> 🛵 Delivery Fleet</label>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Onboarding / Maintenance Notes</label>
+                    <input type="text" id="tn-notes" class="form-control" placeholder="Setup notes, GST training completed, SLA tier...">
+                </div>
+                `,
+                `<button class="btn-success" onclick="submitOnboardTenant()">✅ Provision License & Onboard</button><button class="btn-secondary" onclick="closeModal()">Cancel</button>`
+            );
+        }
+
+        async function submitOnboardTenant() {
+            const modules = ["admin", "pharmacist", "pos", "inventory", "delivery"].filter(m => document.getElementById(`tn-mod-${m}`)?.checked);
+            const payload = {
+                pharmacy_name: document.getElementById("tn-name")?.value.trim() || "",
+                city: document.getElementById("tn-city")?.value.trim() || "",
+                owner_name: document.getElementById("tn-owner")?.value.trim() || "",
+                owner_phone: document.getElementById("tn-phone")?.value.trim() || "",
+                drug_license: document.getElementById("tn-dl")?.value.trim() || "",
+                owner_email: document.getElementById("tn-email")?.value.trim() || "",
+                plan: document.getElementById("tn-plan")?.value || "Pro Clinical",
+                monthly_fee: parseFloat(document.getElementById("tn-fee")?.value || "4999"),
+                status: document.getElementById("tn-status")?.value || "Active",
+                license_expiry: document.getElementById("tn-expiry")?.value || "",
+                max_terminals: parseInt(document.getElementById("tn-terminals")?.value || "5", 10),
+                admin_username: document.getElementById("tn-admin-user")?.value.trim() || "",
+                modules: modules.length ? modules : ["pos"],
+                support_notes: document.getElementById("tn-notes")?.value.trim() || ""
+            };
+
+            const res = await callBridge("create_tenant", payload);
+            if (res && res.success && res.tenant) {
+                State.activeTenantId = res.tenant.tenant_id;
+                showToast("Client Onboarded", `${res.tenant.pharmacy_name} provisioned! License: ${res.tenant.license_key}`, "success");
+                closeModal();
+                await renderSuperAdminDashboard();
+                openTenantHandoverModal(res.tenant.tenant_id);
+            } else {
+                showToast("Onboarding Failed", (res && res.error) || "Could not provision client pharmacy.", "error");
+            }
+        }
+
+        function openEditTenantModal(tenantId) {
+            const t = (State.tenants || []).find(item => item.tenant_id === tenantId);
+            if (!t) return;
+            const mods = Array.isArray(t.modules) ? t.modules : [];
+            openModal(
+                `⚙️ Maintain Client — ${t.pharmacy_name} (${t.tenant_id})`,
+                `
+                <div style="padding: 10px 12px; border-radius: 8px; background: rgba(14, 165, 233, 0.08); border: 1px solid rgba(14, 165, 233, 0.25); margin-bottom: 14px; font-size: 12.5px;">
+                    🔑 License Key: <code>${t.license_key}</code> • Client Admin: <code>${t.admin_username}</code>
+                </div>
+                <div class="form-row">
+                    <div>
+                        <label class="form-label">Pharmacy Name *</label>
+                        <input type="text" id="ed-tn-name" class="form-control" value="${t.pharmacy_name}">
+                    </div>
+                    <div>
+                        <label class="form-label">City *</label>
+                        <input type="text" id="ed-tn-city" class="form-control" value="${t.city}">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div>
+                        <label class="form-label">Subscription Plan</label>
+                        <select id="ed-tn-plan" class="form-control">
+                            <option value="Starter" ${t.plan === 'Starter' ? 'selected' : ''}>Starter</option>
+                            <option value="Pro Clinical" ${t.plan === 'Pro Clinical' ? 'selected' : ''}>Pro Clinical</option>
+                            <option value="Enterprise Chain" ${t.plan === 'Enterprise Chain' ? 'selected' : ''}>Enterprise Chain</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label">Monthly Fee (₹)</label>
+                        <input type="number" id="ed-tn-fee" class="form-control" value="${t.monthly_fee}">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div>
+                        <label class="form-label">License Status</label>
+                        <select id="ed-tn-status" class="form-control">
+                            <option value="Active" ${t.status === 'Active' ? 'selected' : ''}>Active</option>
+                            <option value="Trial" ${t.status === 'Trial' ? 'selected' : ''}>Trial</option>
+                            <option value="Suspended" ${t.status === 'Suspended' ? 'selected' : ''}>Suspended</option>
+                            <option value="Expired" ${t.status === 'Expired' ? 'selected' : ''}>Expired</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label">License Expiry Date</label>
+                        <input type="date" id="ed-tn-expiry" class="form-control" value="${t.license_expiry}">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div>
+                        <label class="form-label">Max POS Terminals</label>
+                        <input type="number" id="ed-tn-terminals" class="form-control" value="${t.max_terminals || 5}" min="1" max="200">
+                    </div>
+                    <div>
+                        <label class="form-label">Owner Phone</label>
+                        <input type="text" id="ed-tn-phone" class="form-control" value="${t.owner_phone}">
+                    </div>
+                </div>
+                <div class="form-group" style="margin-bottom: 12px;">
+                    <label class="form-label">Enabled Modules for This Client</label>
+                    <div style="display: flex; flex-wrap: wrap; gap: 12px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);">
+                        <label style="font-size: 12.5px; cursor: pointer;"><input type="checkbox" id="ed-tn-mod-admin" ${mods.includes('admin') ? 'checked' : ''}> 👑 Store Admin</label>
+                        <label style="font-size: 12.5px; cursor: pointer;"><input type="checkbox" id="ed-tn-mod-pharmacist" ${mods.includes('pharmacist') ? 'checked' : ''}> 🩺 Pharmacist</label>
+                        <label style="font-size: 12.5px; cursor: pointer;"><input type="checkbox" id="ed-tn-mod-pos" ${mods.includes('pos') ? 'checked' : ''}> 💳 Cashier POS</label>
+                        <label style="font-size: 12.5px; cursor: pointer;"><input type="checkbox" id="ed-tn-mod-inventory" ${mods.includes('inventory') ? 'checked' : ''}> 📦 Inventory</label>
+                        <label style="font-size: 12.5px; cursor: pointer;"><input type="checkbox" id="ed-tn-mod-delivery" ${mods.includes('delivery') ? 'checked' : ''}> 🛵 Delivery Fleet</label>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Support & Maintenance Notes</label>
+                    <input type="text" id="ed-tn-notes" class="form-control" value="${t.support_notes || ''}">
+                </div>
+                `,
+                `<button class="btn-primary" style="background: #7C3AED; border-color: #6D28D9;" onclick="submitUpdateTenant('${t.tenant_id}')">💾 Save Client Maintenance</button><button class="btn-secondary" onclick="closeModal()">Cancel</button>`
+            );
+        }
+
+        async function submitUpdateTenant(tenantId) {
+            const modules = ["admin", "pharmacist", "pos", "inventory", "delivery"].filter(m => document.getElementById(`ed-tn-mod-${m}`)?.checked);
+            const payload = {
+                pharmacy_name: document.getElementById("ed-tn-name")?.value.trim() || "",
+                city: document.getElementById("ed-tn-city")?.value.trim() || "",
+                plan: document.getElementById("ed-tn-plan")?.value || "Pro Clinical",
+                monthly_fee: parseFloat(document.getElementById("ed-tn-fee")?.value || "4999"),
+                status: document.getElementById("ed-tn-status")?.value || "Active",
+                license_expiry: document.getElementById("ed-tn-expiry")?.value || "",
+                max_terminals: parseInt(document.getElementById("ed-tn-terminals")?.value || "5", 10),
+                owner_phone: document.getElementById("ed-tn-phone")?.value.trim() || "",
+                modules: modules.length ? modules : ["pos"],
+                support_notes: document.getElementById("ed-tn-notes")?.value.trim() || ""
+            };
+            const res = await callBridge("update_tenant", tenantId, payload);
+            if (res && res.success) {
+                showToast("Client Updated", `${res.tenant.pharmacy_name} settings & modules saved.`, "success");
+                closeModal();
+                renderSuperAdminDashboard();
+            } else {
+                showToast("Update Failed", (res && res.error) || "Could not update client pharmacy.", "error");
+            }
+        }
+
+        async function toggleTenantStatusUI(tenantId, nextStatus) {
+            const res = await callBridge("set_tenant_status", tenantId, nextStatus);
+            if (res && res.success) {
+                showToast("License Status Updated", `Client ${tenantId} is now ${nextStatus}.`, nextStatus === "Active" ? "success" : "warning");
+                renderSuperAdminDashboard();
+            } else {
+                showToast("Status Update Failed", (res && res.error) || "Could not change status.", "error");
+            }
+        }
+
+        function openTenantHandoverModal(tenantId) {
+            const t = (State.tenants || []).find(item => item.tenant_id === tenantId);
+            if (!t) return;
+            const summaryText = `TQM Pharm Enterprise — Client Activation Kit\nPharmacy: ${t.pharmacy_name} (${t.city})\nTenant ID: ${t.tenant_id}\nLicense Key: ${t.license_key}\nPlan: ${t.plan} (₹${t.monthly_fee}/mo, ${t.max_terminals} terminals)\nValid Until: ${t.license_expiry}\nEnabled Modules: ${(t.modules || []).join(', ')}\nStore Admin Login: ${t.admin_username}\nDrug License: ${t.drug_license}`;
+            openModal(
+                `📋 Client Activation & Handover Kit — ${t.pharmacy_name}`,
+                `
+                <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 10px;">
+                    Share these credentials and license activation details with the pharmacy buyer:
+                </p>
+                <textarea id="tenant-handover-text" class="form-control" rows="9" readonly style="font-family: monospace; font-size: 12.5px;">${summaryText}</textarea>
+                `,
+                `<button class="btn-primary" onclick="copyTenantHandoverText()">📋 Copy Activation Kit</button><button class="btn-secondary" onclick="closeModal()">Done</button>`
+            );
+        }
+
+        function copyTenantHandoverText() {
+            const el = document.getElementById("tenant-handover-text");
+            if (!el) return;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(el.value).catch(() => {});
+            } else {
+                el.select();
+                try { document.execCommand("copy"); } catch (_e) {}
+            }
+            showToast("Copied to Clipboard", "Client pharmacy license key & handover details copied.", "success");
+        }
+
+        async function deleteTenantUI(tenantId) {
+            if (!confirm(`Remove client pharmacy ${tenantId} from your Super Admin registry?`)) return;
+            const res = await callBridge("delete_tenant", tenantId);
+            if (res && res.success) {
+                if (State.activeTenantId === tenantId) State.activeTenantId = "PHM-001";
+                showToast("Client Removed", `Client pharmacy ${tenantId} removed from registry.`, "warning");
+                renderSuperAdminDashboard();
+            } else {
+                showToast("Delete Blocked", (res && res.error) || "Could not remove client.", "error");
             }
         }
 

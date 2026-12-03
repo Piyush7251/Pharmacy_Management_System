@@ -33,6 +33,8 @@ from core.db import (
     generate_auto_reorder_po, quarantine_expired_batch,
     get_all_discounts, create_discount_campaign,
     toggle_discount_campaign, delete_discount_campaign,
+    get_all_tenants, get_saas_network_summary, create_tenant,
+    update_tenant, set_tenant_status, delete_tenant,
 )
 from config.settings import get_settings, save_settings, save_settings_validated, reset_to_defaults
 from core.validators import (
@@ -1112,3 +1114,99 @@ class PharmacyBridge:
             )
             return {"success": True, "discount_id": discount_id}
         return {"success": False, "error": err or "Failed to delete discount campaign."}
+
+    # --- 15. MULTI-PHARMACY SAAS & CLIENT LICENSE REGISTRY (SUPER ADMIN) ---
+
+    def get_all_tenants(self) -> List[Dict[str, Any]]:
+        """List all onboarded client pharmacy installations."""
+        return get_all_tenants()
+
+    def get_saas_network_summary(self) -> Dict[str, Any]:
+        """Return portfolio MRR, active/trial/suspended counts, and expiring license summary."""
+        return get_saas_network_summary()
+
+    def create_tenant(self, tenant_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Sell & provision a new client pharmacy system with license key (Super Admin Only)."""
+        if self._current_user and self._current_user.get("role") != "Super Admin":
+            return {
+                "success": False,
+                "error": "Access Denied: Multi-pharmacy tenant provisioning requires Super Admin authority.",
+            }
+        ok, res = create_tenant(tenant_data)
+        if ok:
+            u_name = self._current_user.get("name", "Super Admin") if self._current_user else "Super Admin"
+            log_activity(
+                action="Client Pharmacy Onboarded",
+                details=(
+                    f"{u_name} provisioned {res['pharmacy_name']} ({res['tenant_id']}, {res['plan']} "
+                    f"@ ₹{res['monthly_fee']:.0f}/mo) with License Key {res['license_key']}."
+                ),
+                user_name=u_name,
+                role="Super Admin",
+                level="INFO",
+            )
+            return {"success": True, "tenant": res}
+        return {"success": False, "error": res.get("error", "Failed to onboard client pharmacy.")}
+
+    def update_tenant(self, tenant_id: str, tenant_data: Dict[str, Any]) -> Dict[str, Any]:
+        """Update a client pharmacy's subscription plan, fee, license expiry, or enabled modules (Super Admin Only)."""
+        if self._current_user and self._current_user.get("role") != "Super Admin":
+            return {
+                "success": False,
+                "error": "Access Denied: Multi-pharmacy tenant provisioning requires Super Admin authority.",
+            }
+        ok, res = update_tenant(tenant_id, tenant_data)
+        if ok:
+            u_name = self._current_user.get("name", "Super Admin") if self._current_user else "Super Admin"
+            log_activity(
+                action="Client Pharmacy Updated",
+                details=(
+                    f"{u_name} updated {res['pharmacy_name']} ({res['tenant_id']}): "
+                    f"Plan={res['plan']} (₹{res['monthly_fee']:.0f}/mo), Status={res['status']}, Modules={','.join(res.get('modules', []))}."
+                ),
+                user_name=u_name,
+                role="Super Admin",
+                level="INFO",
+            )
+            return {"success": True, "tenant": res}
+        return {"success": False, "error": res.get("error", "Failed to update client pharmacy.")}
+
+    def set_tenant_status(self, tenant_id: str, status: str) -> Dict[str, Any]:
+        """Suspend, reactivate, trial, or expire a client pharmacy license remotely (Super Admin Only)."""
+        if self._current_user and self._current_user.get("role") != "Super Admin":
+            return {
+                "success": False,
+                "error": "Access Denied: Multi-pharmacy tenant provisioning requires Super Admin authority.",
+            }
+        ok, res = set_tenant_status(tenant_id, status)
+        if ok:
+            u_name = self._current_user.get("name", "Super Admin") if self._current_user else "Super Admin"
+            log_activity(
+                action="Client License Status Changed",
+                details=f"{u_name} set client {res['tenant_id']} status to {res['status']}.",
+                user_name=u_name,
+                role="Super Admin",
+                level="WARN" if res["status"] in ("Suspended", "Expired") else "INFO",
+            )
+            return {"success": True, **res}
+        return {"success": False, "error": res.get("error", "Failed to change client status.")}
+
+    def delete_tenant(self, tenant_id: str) -> Dict[str, Any]:
+        """Remove a decommissioned client pharmacy installation (Super Admin Only)."""
+        if self._current_user and self._current_user.get("role") != "Super Admin":
+            return {
+                "success": False,
+                "error": "Access Denied: Multi-pharmacy tenant provisioning requires Super Admin authority.",
+            }
+        ok, err = delete_tenant(tenant_id)
+        if ok:
+            u_name = self._current_user.get("name", "Super Admin") if self._current_user else "Super Admin"
+            log_activity(
+                action="Client Pharmacy Removed",
+                details=f"{u_name} removed client pharmacy tenant {tenant_id}.",
+                user_name=u_name,
+                role="Super Admin",
+                level="WARN",
+            )
+            return {"success": True, "tenant_id": tenant_id}
+        return {"success": False, "error": err or "Failed to remove client pharmacy."}

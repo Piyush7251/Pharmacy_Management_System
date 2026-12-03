@@ -32,6 +32,8 @@ from core.validators import (
     validate_clinical_intervention_data,
     validate_sales_return_data,
     validate_discount_campaign_data,
+    validate_tenant_data,
+    ALLOWED_TENANT_STATUSES,
     parse_bounded_int,
 )
 
@@ -497,6 +499,31 @@ def init_db():
     );
     """)
 
+    # 22. Multi-Pharmacy SaaS Client Tenants & License Registry
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS pharmacy_tenants (
+        tenant_id TEXT PRIMARY KEY,
+        pharmacy_name TEXT NOT NULL,
+        owner_name TEXT NOT NULL,
+        owner_phone TEXT NOT NULL,
+        owner_email TEXT,
+        city TEXT NOT NULL,
+        drug_license TEXT NOT NULL,
+        gstin TEXT,
+        plan TEXT NOT NULL DEFAULT 'Pro Clinical',
+        monthly_fee REAL NOT NULL DEFAULT 4999.0,
+        status TEXT NOT NULL DEFAULT 'Active',
+        license_key TEXT UNIQUE NOT NULL,
+        license_expiry TEXT NOT NULL,
+        max_terminals INTEGER DEFAULT 5,
+        modules_json TEXT NOT NULL,
+        admin_username TEXT NOT NULL,
+        support_notes TEXT,
+        created_at TEXT NOT NULL,
+        last_sync TEXT
+    );
+    """)
+
     # Seed initial default data
     seed_initial_data(cursor)
     
@@ -719,6 +746,25 @@ def seed_initial_data(cursor):
         INSERT INTO discount_campaigns (discount_id, title, scope, target_value, target_name, discount_pct, approved_by, approver_role, reason, valid_until, is_active, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, sample_discounts)
+
+    # 17. Sample SaaS Client Pharmacies Managed by Super Admin
+    cursor.execute("SELECT COUNT(*) as count FROM pharmacy_tenants")
+    if cursor.fetchone()["count"] == 0:
+        t_now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        exp_365 = (datetime.now() + timedelta(days=365)).strftime("%Y-%m-%d")
+        exp_180 = (datetime.now() + timedelta(days=180)).strftime("%Y-%m-%d")
+        exp_14 = (datetime.now() + timedelta(days=14)).strftime("%Y-%m-%d")
+        exp_60 = (datetime.now() + timedelta(days=60)).strftime("%Y-%m-%d")
+        sample_tenants = [
+            ("PHM-001", "Apex Central Pharmacy", "Dr. Rajesh Kulkarni", "9820011223", "rajesh@apexcentral.in", "Navi Mumbai", "MH-TZ2-441902", "27AABCS1429B1Z2", "Enterprise Chain", 9999.0, "Active", "TQM-APEX-9901-ENT", exp_365, 12, '["admin", "pharmacist", "pos", "inventory", "delivery"]', "admin", "Flagship primary terminal with full cold-chain & NDPS suite.", t_now, t_now),
+            ("PHM-002", "Sanjeevani Health & Meds", "Ananya Deshpande", "9823045671", "owner@sanjeevani.in", "Pune", "MH-PU4-319204", "27AAECS7841C1Z9", "Pro Clinical", 4999.0, "Active", "TQM-SANJ-4821-PRO", exp_180, 6, '["admin", "pharmacist", "pos", "inventory"]', "admin_sanjeevani", "Annual billing cycle; requested QR + POS discount governance.", t_now, t_now),
+            ("PHM-003", "CarePlus Chemist & Druggist", "Sandeep Joshi", "9892177889", "careplus@chemist.in", "Thane", "MH-TH1-208841", "27AABFC5102N1Z4", "Starter", 1999.0, "Trial", "TQM-CARE-2204-TRL", exp_14, 2, '["pos", "inventory"]', "admin_careplus", "14-day evaluation trial — follow up on Day 10 for Pro upgrade.", t_now, t_now),
+            ("PHM-004", "Lifeline 24x7 Pharmacy", "Farhan Patel", "9825099812", "farhan@lifeline24x7.in", "Surat", "GJ-SR2-559103", "24AADFL9012M1Z8", "Pro Clinical", 4999.0, "Suspended", "TQM-LIFE-6618-PRO", exp_60, 5, '["admin", "pharmacist", "pos", "inventory"]', "admin_lifeline", "Temporarily suspended pending monthly invoice settlement.", t_now, t_now),
+        ]
+        cursor.executemany("""
+        INSERT INTO pharmacy_tenants (tenant_id, pharmacy_name, owner_name, owner_phone, owner_email, city, drug_license, gstin, plan, monthly_fee, status, license_key, license_expiry, max_terminals, modules_json, admin_username, support_notes, created_at, last_sync)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, sample_tenants)
 
 
 
@@ -2079,7 +2125,8 @@ def get_system_overview_stats():
         "patients", "narcotic_register", "purchase_orders", "suppliers",
         "temperature_logs", "refill_schedules", "z_reports",
         "consignment_batches", "supplier_payouts", "audit_logs", "system_features",
-        "adr_reports", "clinical_interventions", "sales_returns", "discount_campaigns"
+        "adr_reports", "clinical_interventions", "sales_returns", "discount_campaigns",
+        "pharmacy_tenants"
     ]
     counts = {}
     for t in tables:
@@ -2596,6 +2643,207 @@ def delete_discount_campaign(discount_id: str) -> Tuple[bool, str]:
         cur.execute("DELETE FROM discount_campaigns WHERE discount_id = ?", (clean_id,))
         if cur.rowcount == 0:
             return False, f"Discount campaign '{clean_id}' not found."
+        conn.commit()
+        return True, ""
+    finally:
+        conn.close()
+
+
+# --- MULTI-PHARMACY SAAS & CLIENT LICENSE REGISTRY (SUPER ADMIN) ---
+
+def _hydrate_tenant_row(row: Dict[str, Any]) -> Dict[str, Any]:
+    """Parse JSON modules and calculate days remaining until license expiry."""
+    d = dict(row)
+    try:
+        d["modules"] = json.loads(d.get("modules_json") or "[]")
+    except Exception:
+        d["modules"] = ["pos", "inventory", "admin"]
+    try:
+        exp_date = datetime.strptime(str(d.get("license_expiry") or "")[:10], "%Y-%m-%d").date()
+        d["days_remaining"] = (exp_date - datetime.now().date()).days
+    except Exception:
+        d["days_remaining"] = 0
+    return d
+
+
+def get_all_tenants() -> List[Dict[str, Any]]:
+    """List all onboarded client pharmacy installations managed by Super Admin."""
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM pharmacy_tenants ORDER BY CASE status WHEN 'Active' THEN 1 WHEN 'Trial' THEN 2 WHEN 'Suspended' THEN 3 ELSE 4 END, created_at DESC")
+    rows = [_hydrate_tenant_row(dict(r)) for r in cur.fetchall()]
+    conn.close()
+    return rows
+
+
+def get_saas_network_summary() -> Dict[str, Any]:
+    """Compute portfolio MRR, active/trial/suspended counts, and upcoming renewals."""
+    tenants = get_all_tenants()
+    active_cnt = sum(1 for t in tenants if t.get("status") == "Active")
+    trial_cnt = sum(1 for t in tenants if t.get("status") == "Trial")
+    suspended_cnt = sum(1 for t in tenants if t.get("status") in ("Suspended", "Expired"))
+    expiring_soon = sum(1 for t in tenants if t.get("status") in ("Active", "Trial") and 0 <= int(t.get("days_remaining", 999)) <= 30)
+    mrr = sum(float(t.get("monthly_fee") or 0.0) for t in tenants if t.get("status") == "Active")
+    return {
+        "total_tenants": len(tenants),
+        "active_count": active_cnt,
+        "trial_count": trial_cnt,
+        "suspended_count": suspended_cnt,
+        "expiring_soon_count": expiring_soon,
+        "monthly_recurring_revenue": round(mrr, 2),
+    }
+
+
+def create_tenant(t_data: Dict[str, Any]) -> Tuple[bool, Dict[str, Any]]:
+    """Provision and sell a new client pharmacy tenant with a unique license key."""
+    ok, clean, err = validate_tenant_data(t_data)
+    if not ok:
+        return False, {"error": err}
+
+    tenant_id = clean.get("tenant_id") or f"PHM-{secrets.token_hex(2).upper()}"
+    prefix = "".join(ch for ch in clean["pharmacy_name"].upper() if ch.isalnum())[:4].ljust(4, "X")
+    license_key = clean.get("license_key") or f"TQM-{prefix}-{secrets.token_hex(2).upper()}-{secrets.token_hex(2).upper()}"
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    modules_json = json.dumps(clean["modules"])
+
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("""
+        INSERT INTO pharmacy_tenants (
+            tenant_id, pharmacy_name, owner_name, owner_phone, owner_email, city,
+            drug_license, gstin, plan, monthly_fee, status, license_key,
+            license_expiry, max_terminals, modules_json, admin_username,
+            support_notes, created_at, last_sync
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            tenant_id,
+            clean["pharmacy_name"],
+            clean["owner_name"],
+            clean["owner_phone"],
+            clean["owner_email"],
+            clean["city"],
+            clean["drug_license"],
+            clean["gstin"],
+            clean["plan"],
+            clean["monthly_fee"],
+            clean["status"],
+            license_key,
+            clean["license_expiry"],
+            clean["max_terminals"],
+            modules_json,
+            clean["admin_username"],
+            clean["support_notes"],
+            now_str,
+            now_str,
+        ))
+        conn.commit()
+        cur.execute("SELECT * FROM pharmacy_tenants WHERE tenant_id = ?", (tenant_id,))
+        row = _hydrate_tenant_row(dict(cur.fetchone()))
+        return True, row
+    except sqlite3.IntegrityError:
+        return False, {"error": f"Tenant ID '{tenant_id}' or License Key '{license_key}' already exists."}
+    except Exception as e:
+        return False, {"error": str(e)}
+    finally:
+        conn.close()
+
+
+def update_tenant(tenant_id: str, t_data: Dict[str, Any]) -> Tuple[bool, Dict[str, Any]]:
+    """Update a client pharmacy's subscription plan, fee, license expiry, modules, or profile."""
+    ok_id, clean_id, err_id = validate_identifier(tenant_id, "Tenant ID", 3, 40)
+    if not ok_id:
+        return False, {"error": err_id}
+    if not isinstance(t_data, dict):
+        return False, {"error": "Update payload must be an object."}
+
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT * FROM pharmacy_tenants WHERE tenant_id = ?", (clean_id,))
+        existing = cur.fetchone()
+        if not existing:
+            return False, {"error": f"Client pharmacy '{clean_id}' not found."}
+        merged = _hydrate_tenant_row(dict(existing))
+        merged.update(t_data)
+        merged["tenant_id"] = clean_id
+        merged["license_key"] = dict(existing)["license_key"]
+
+        ok, clean, err = validate_tenant_data(merged)
+        if not ok:
+            return False, {"error": err}
+
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        cur.execute("""
+        UPDATE pharmacy_tenants
+        SET pharmacy_name = ?, owner_name = ?, owner_phone = ?, owner_email = ?, city = ?,
+            drug_license = ?, gstin = ?, plan = ?, monthly_fee = ?, status = ?,
+            license_expiry = ?, max_terminals = ?, modules_json = ?, admin_username = ?,
+            support_notes = ?, last_sync = ?
+        WHERE tenant_id = ?
+        """, (
+            clean["pharmacy_name"],
+            clean["owner_name"],
+            clean["owner_phone"],
+            clean["owner_email"],
+            clean["city"],
+            clean["drug_license"],
+            clean["gstin"],
+            clean["plan"],
+            clean["monthly_fee"],
+            clean["status"],
+            clean["license_expiry"],
+            clean["max_terminals"],
+            json.dumps(clean["modules"]),
+            clean["admin_username"],
+            clean["support_notes"],
+            now_str,
+            clean_id,
+        ))
+        conn.commit()
+        cur.execute("SELECT * FROM pharmacy_tenants WHERE tenant_id = ?", (clean_id,))
+        return True, _hydrate_tenant_row(dict(cur.fetchone()))
+    except Exception as e:
+        return False, {"error": str(e)}
+    finally:
+        conn.close()
+
+
+def set_tenant_status(tenant_id: str, status: str) -> Tuple[bool, Dict[str, Any]]:
+    """Remotely activate, trial, suspend, or expire a client pharmacy license."""
+    ok_id, clean_id, err_id = validate_identifier(tenant_id, "Tenant ID", 3, 40)
+    if not ok_id:
+        return False, {"error": err_id}
+    clean_status = str(status or "").strip()
+    if clean_status not in ALLOWED_TENANT_STATUSES:
+        return False, {"error": f"Status must be one of: {', '.join(sorted(ALLOWED_TENANT_STATUSES))}."}
+
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        cur.execute("UPDATE pharmacy_tenants SET status = ?, last_sync = ? WHERE tenant_id = ?", (clean_status, now_str, clean_id))
+        if cur.rowcount == 0:
+            return False, {"error": f"Client pharmacy '{clean_id}' not found."}
+        conn.commit()
+        return True, {"tenant_id": clean_id, "status": clean_status}
+    finally:
+        conn.close()
+
+
+def delete_tenant(tenant_id: str) -> Tuple[bool, str]:
+    """Remove a decommissioned client pharmacy tenant (flagship PHM-001 protected)."""
+    ok_id, clean_id, err_id = validate_identifier(tenant_id, "Tenant ID", 3, 40)
+    if not ok_id:
+        return False, err_id
+    if clean_id == "PHM-001":
+        return False, "Cannot delete primary flagship installation (PHM-001)."
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("DELETE FROM pharmacy_tenants WHERE tenant_id = ?", (clean_id,))
+        if cur.rowcount == 0:
+            return False, f"Client pharmacy '{clean_id}' not found."
         conn.commit()
         return True, ""
     finally:
