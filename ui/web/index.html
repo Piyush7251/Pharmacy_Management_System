@@ -1746,10 +1746,26 @@
                 width: 32px;
                 height: 32px;
                 font-size: 18px;
+                flex-shrink: 0;
+            }
+            .brand-box > div {
+                min-width: 0;
+                overflow: hidden;
             }
             .brand-title {
-                font-size: 14px;
-                max-width: 38vw;
+                font-size: 13.5px;
+                max-width: 100%;
+            }
+            .brand-title span {
+                display: none;
+            }
+            .pos-cart-summary > div:first-child {
+                flex-wrap: wrap;
+                gap: 6px;
+            }
+            #pos-discount-select {
+                max-width: 100% !important;
+                width: 100%;
             }
             .view-title-group h1 {
                 font-size: 19px;
@@ -2886,6 +2902,7 @@
         }
 
         async function handleLogout() {
+            closeMobileSidebar();
             await callBridge("logout");
             State.currentUser = null;
             State.activeRole = null;
@@ -3106,6 +3123,7 @@
                 `;
             }
             sidebar.innerHTML = html;
+            closeMobileSidebar();
             updateMobileBottomNav(role);
         }
 
