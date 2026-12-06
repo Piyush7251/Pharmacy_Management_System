@@ -694,7 +694,8 @@
             tenantSearch: "",
             pendingDraftBill: null,
             isFinalizing: false,
-            activeTenantId: "PHM-001"
+            activeTenantId: "PHM-001",
+            webTransportMode: (location.protocol === "file:" || location.hostname.endsWith("github.io")) ? "local" : "api"
         };
 
         const ROLE_CREDS = [
@@ -709,7 +710,7 @@
         // Hybrid RPC bridge: uses FastAPI /api/* when available, falls back cleanly to local_backend.js
         async function callBridge(method, ...args) {
             try {
-                if (location.protocol !== "file:") {
+                if (MobileState.webTransportMode === "api") {
                     try {
                         const token = localStorage.getItem("tqmpharm_session_token") || "";
                         const headers = { "Content-Type": "application/json" };
@@ -719,7 +720,9 @@
                             headers,
                             body: JSON.stringify({ args })
                         });
-                        if (res.ok) {
+                        if (res.status === 404 || res.status === 405) {
+                            MobileState.webTransportMode = "local";
+                        } else if (res.ok) {
                             const data = await res.json();
                             if (method === "login" && data && data.success && data.token) {
                                 localStorage.setItem("tqmpharm_session_token", data.token);
@@ -729,7 +732,7 @@
                             return data;
                         }
                     } catch (_net) {
-                        // Fall through to standalone local_backend.js
+                        MobileState.webTransportMode = "local";
                     }
                 }
                 if (window.TQMWebLocalBackend && window.TQMWebLocalBackend.hasMethod(method)) {
@@ -1179,15 +1182,23 @@
                         <button type="button" class="m-chip ${MobileState.posFilter === k ? 'active' : ''}" onclick="setMobilePosFilter('${k}')">${lbl}</button>
                     `).join("")}
                 </div>
-                ${medCards || '<div class="m-card" style="text-align: center; color: var(--text-muted);">No matching medicines found.</div>'}
+                <div id="m-pos-cards">
+                    ${medCards || '<div class="m-card" style="text-align: center; color: var(--text-muted);">No matching medicines found.</div>'}
+                </div>
             `;
         }
 
         function onMobilePosSearch(val) {
             MobileState.posSearch = val;
-            renderCashierMobilePos(document.getElementById("m-main"), MobileState.role === "Pharmacist");
-            const el = document.getElementById("m-pos-search");
-            if (el) { el.focus(); el.setSelectionRange(val.length, val.length); }
+            const host = document.getElementById("m-pos-cards");
+            if (!host) {
+                renderCashierMobilePos(document.getElementById("m-main"), MobileState.role === "Pharmacist");
+                return;
+            }
+            const tmp = document.createElement("div");
+            renderCashierMobilePos(tmp, MobileState.role === "Pharmacist");
+            const nextCards = tmp.querySelector("#m-pos-cards");
+            if (nextCards) host.innerHTML = nextCards.innerHTML;
         }
 
         function setMobilePosFilter(f) {
