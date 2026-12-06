@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="description" content="TQM Pharm Enterprise — Clinical Decision Support, Pharmacy POS, FEFO Inventory, Pharmacovigilance & Home Delivery Website">
     <meta name="theme-color" content="#0D9488">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230D9488'/%3E%3Crect x='27' y='14' width='10' height='36' rx='3' fill='%23FFFFFF'/%3E%3Crect x='14' y='27' width='36' height='10' rx='3' fill='%23FFFFFF'/%3E%3C/svg%3E">
@@ -1596,6 +1596,271 @@
             .station-tile {
                 flex-wrap: wrap;
                 gap: 8px;
+            }
+        }
+
+        /* --- MOBILE WEB OPTIMIZATION (PHONES & SMALL TABLETS) --- */
+        html {
+            -webkit-text-size-adjust: 100%;
+            text-size-adjust: 100%;
+        }
+
+        @supports (height: 100dvh) {
+            body { height: 100dvh; }
+            .app-body { height: calc(100dvh - var(--header-h)); }
+            #login-view { height: 100dvh; }
+        }
+
+        @media (max-width: 960px) {
+            body {
+                width: 100%;
+            }
+            /* Header: compact icon-only controls so nothing overflows */
+            header {
+                gap: 8px;
+                padding-left: max(12px, env(safe-area-inset-left));
+                padding-right: max(12px, env(safe-area-inset-right));
+            }
+            .brand-box {
+                min-width: 0;
+                flex: 1 1 auto;
+            }
+            .brand-title {
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                max-width: 46vw;
+            }
+            .header-actions {
+                gap: 6px;
+                flex-shrink: 0;
+            }
+            .header-actions .btn-theme,
+            .header-actions .btn-logout {
+                font-size: 0;
+                padding: 8px 10px;
+                min-width: 38px;
+                min-height: 38px;
+                justify-content: center;
+            }
+            .header-actions .btn-theme span,
+            .header-actions .btn-logout span {
+                font-size: 16px;
+            }
+            .user-identity-meta {
+                display: none;
+            }
+            sidebar#sidebar-nav {
+                width: min(82vw, 290px);
+                left: calc(-1 * min(82vw, 290px) - 10px);
+                padding-bottom: calc(16px + env(safe-area-inset-bottom));
+                -webkit-overflow-scrolling: touch;
+            }
+            sidebar#sidebar-nav .nav-item {
+                padding: 12px 14px;
+                font-size: 14px;
+                min-height: 44px;
+            }
+            main {
+                padding: 16px;
+                padding-bottom: calc(24px + env(safe-area-inset-bottom));
+                -webkit-overflow-scrolling: touch;
+            }
+            /* Horizontally swipeable tab strips instead of wrapping/overflowing */
+            .tab-bar,
+            .tabs-container {
+                overflow-x: auto;
+                flex-wrap: nowrap;
+                white-space: nowrap;
+                scrollbar-width: none;
+                -webkit-overflow-scrolling: touch;
+            }
+            .tab-bar::-webkit-scrollbar,
+            .tabs-container::-webkit-scrollbar {
+                display: none;
+            }
+            .tab-btn,
+            .tab-button {
+                flex: 0 0 auto;
+                padding: 10px 14px;
+            }
+            .card-header {
+                flex-wrap: wrap;
+                gap: 10px;
+            }
+            .card-body {
+                padding: 14px;
+            }
+            .stats-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 12px;
+            }
+            .analytics-grid {
+                grid-template-columns: 1fr;
+            }
+            .pos-grid {
+                height: auto;
+                gap: 16px;
+            }
+            .pos-grid > .card {
+                max-height: 70vh;
+            }
+            .pos-cart-panel {
+                min-height: 340px;
+            }
+            .pos-cart-items {
+                max-height: 280px;
+            }
+            .pos-cart-summary {
+                padding: 14px;
+            }
+            /* Wide data tables scroll sideways inside their card with a smooth touch feel */
+            .table-responsive {
+                -webkit-overflow-scrolling: touch;
+                max-width: 100%;
+            }
+            .table-responsive table {
+                min-width: 560px;
+            }
+            .table-responsive td,
+            .table-responsive th {
+                padding: 10px 10px;
+            }
+            /* Stack inline multi-column rows inside modals & forms */
+            .form-row {
+                grid-template-columns: 1fr;
+                gap: 12px;
+            }
+        }
+
+        @media (max-width: 640px) {
+            /* Prevent iOS auto-zoom on focus and enlarge touch targets */
+            input, select, textarea, .form-control {
+                font-size: 16px !important;
+                min-height: 42px;
+            }
+            .btn-primary, .btn-secondary, .btn-danger, .btn-success {
+                min-height: 40px;
+            }
+            .brand-logo {
+                width: 32px;
+                height: 32px;
+                font-size: 18px;
+            }
+            .brand-title {
+                font-size: 14px;
+                max-width: 38vw;
+            }
+            .view-title-group h1 {
+                font-size: 19px;
+            }
+            .view-title-group p {
+                font-size: 12.5px;
+            }
+            .view-header > div[style*="display: flex"] {
+                flex-wrap: wrap;
+                width: 100%;
+            }
+            .stats-grid {
+                grid-template-columns: 1fr 1fr;
+                gap: 10px;
+            }
+            .stat-card {
+                padding: 14px;
+            }
+            .stat-card-value {
+                font-size: 20px;
+            }
+            .card {
+                border-radius: 12px;
+            }
+            .pos-grid > .card {
+                max-height: 62vh;
+            }
+            .pos-cart-item {
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+            /* Modals become full-width bottom sheets */
+            .modal-overlay {
+                padding: 0;
+                align-items: flex-end;
+            }
+            .modal-card {
+                max-width: 100%;
+                max-height: 92dvh;
+                border-radius: 18px 18px 0 0;
+                animation: modalSheetIn 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+            }
+            .modal-header {
+                padding: 14px 16px;
+                position: sticky;
+                top: 0;
+                background: var(--bg-surface);
+                z-index: 2;
+            }
+            .modal-body {
+                padding: 16px;
+            }
+            .modal-footer {
+                padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+                flex-wrap: wrap;
+                position: sticky;
+                bottom: 0;
+                border-radius: 0;
+            }
+            .modal-footer button {
+                flex: 1 1 calc(50% - 10px);
+                justify-content: center;
+            }
+            /* Toasts span the width at the top */
+            #toast-container {
+                top: 10px;
+                left: 10px;
+                right: 10px;
+                align-items: stretch;
+            }
+            #toast-container > * {
+                max-width: 100%;
+            }
+            .login-top-bar {
+                padding: 10px 14px;
+            }
+            .login-main-container {
+                padding: 12px;
+            }
+            .station-selection-card,
+            .login-form-card {
+                padding: 16px;
+                border-radius: 14px;
+            }
+            .station-tile {
+                padding: 12px;
+            }
+            .kanban-grid {
+                gap: 14px;
+            }
+        }
+
+        @media (max-width: 380px) {
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+            .modal-footer button {
+                flex-basis: 100%;
+            }
+        }
+
+        @keyframes modalSheetIn {
+            from { opacity: 0; transform: translateY(40px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Touch devices: remove sticky hover states and speed up taps */
+        @media (hover: none) and (pointer: coarse) {
+            button, a, .nav-item, .tab-btn, .tab-button, .station-tile {
+                touch-action: manipulation;
+                -webkit-tap-highlight-color: transparent;
             }
         }
 

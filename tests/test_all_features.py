@@ -158,6 +158,11 @@ class TestTQMPharmFeatures(unittest.TestCase):
 
     def test_07_patient_loyalty_update(self):
         p = get_patient_by_phone("9876543210")
+        # Ensure a deterministic precondition: the shared SQLite DB may hold < 100 points
+        # after earlier runs (balance clamps at 0), which would make deduct/restore asymmetric.
+        if p["loyalty_points"] < 100:
+            update_patient_loyalty(p["id"], 100 - p["loyalty_points"])
+            p = get_patient_by_phone("9876543210")
         initial_points = p["loyalty_points"]
         
         # Deduct 100 points
@@ -1576,6 +1581,23 @@ class TestTQMPharmFeatures(unittest.TestCase):
         self.assertTrue(bridge.set_tenant_status(new_tid, "Active")["success"])
         self.assertTrue(bridge.delete_tenant(new_tid)["success"])
         bridge.logout()
+
+    def test_29_mobile_web_optimization(self):
+        """Verify mobile-first responsive layer (bottom-sheet modals, swipeable tabs, safe-area, no iOS zoom)."""
+        root_dir = os.path.dirname(os.path.dirname(__file__))
+        for rel_path in ("ui/web/index.html", "ui/desktop/index.html", "website/index.html"):
+            with open(os.path.join(root_dir, rel_path), "r", encoding="utf-8") as fh:
+                content = fh.read()
+            for marker in (
+                "viewport-fit=cover",
+                "MOBILE WEB OPTIMIZATION",
+                "modalSheetIn",
+                "env(safe-area-inset-bottom)",
+                "font-size: 16px !important",
+                "@media (max-width: 380px)",
+                "@media (hover: none) and (pointer: coarse)",
+            ):
+                self.assertIn(marker, content, f"Missing '{marker}' in {rel_path}")
 
 if __name__ == "__main__":
     unittest.main()
