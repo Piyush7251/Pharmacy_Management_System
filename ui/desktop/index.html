@@ -1524,6 +1524,43 @@
             transition: width .4s var(--ease);
         }
 
+        /* --- SUPER ADMIN TAB STRIP --- */
+        .tabs-container {
+            display: flex;
+            gap: 8px;
+            overflow-x: auto;
+            flex-wrap: nowrap;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+            padding-bottom: 4px;
+        }
+        .tabs-container::-webkit-scrollbar {
+            display: none;
+        }
+        .tab-button {
+            flex: 0 0 auto;
+            padding: 8px 14px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--text-muted);
+            background: var(--bg-surface);
+            border: 1px solid var(--border);
+            cursor: pointer;
+            white-space: nowrap;
+            transition: all 0.16s var(--ease);
+        }
+        .tab-button:hover {
+            color: var(--text-main);
+            border-color: var(--brand-primary);
+        }
+        .tab-button.active {
+            background: #7C3AED;
+            color: #FFFFFF;
+            border-color: #7C3AED;
+            box-shadow: 0 2px 8px rgba(124, 58, 237, 0.25);
+        }
+
         /* --- RESPONSIVE WEBSITE SUPPORT (TABLET & MOBILE) --- */
         @media (max-width: 960px) {
             .mobile-menu-btn {
@@ -1714,7 +1751,7 @@
             .pos-cart-summary {
                 padding: 14px;
             }
-            /* Wide data tables scroll sideways inside their card with a smooth touch feel */
+            /* Wide data tables scroll sideways inside tablet wrappers */
             .table-responsive {
                 -webkit-overflow-scrolling: touch;
                 max-width: 100%;
@@ -1742,6 +1779,25 @@
             .btn-primary, .btn-secondary, .btn-danger, .btn-success {
                 min-height: 40px;
             }
+            .mobile-menu-btn {
+                width: 40px;
+                height: 40px;
+                font-size: 18px;
+                flex-shrink: 0;
+            }
+            .header-actions .btn-theme,
+            .header-actions .btn-logout {
+                min-width: 40px;
+                min-height: 40px;
+                padding: 8px;
+            }
+            .notif-badge {
+                top: -2px;
+                right: -2px;
+            }
+            .user-identity-chip {
+                display: none !important;
+            }
             .brand-logo {
                 width: 32px;
                 height: 32px;
@@ -1753,7 +1809,7 @@
                 overflow: hidden;
             }
             .brand-title {
-                font-size: 13.5px;
+                font-size: 14px;
                 max-width: 100%;
             }
             .brand-title span {
@@ -1774,28 +1830,158 @@
                 font-size: 12.5px;
             }
             .view-header > div[style*="display: flex"] {
-                flex-wrap: wrap;
+                display: grid !important;
+                grid-template-columns: 1fr 1fr;
+                gap: 8px;
                 width: 100%;
+            }
+            .view-header > div[style*="display: flex"] > * {
+                width: 100%;
+                justify-content: center;
+            }
+            #pos-auto-sync-status {
+                grid-column: 1 / -1;
+                justify-content: center;
+                min-height: 36px;
+            }
+            /* Compact single-row horizontal scroll for active discounts banner */
+            #pos-active-discounts-banner > div > div:last-child {
+                flex-wrap: nowrap !important;
+                overflow-x: auto;
+                scrollbar-width: none;
+                -webkit-overflow-scrolling: touch;
+                padding-bottom: 2px;
+            }
+            #pos-active-discounts-banner > div > div:last-child::-webkit-scrollbar {
+                display: none;
+            }
+            #pos-active-discounts-banner > div > div:last-child > div {
+                flex: 0 0 245px;
+            }
+            /* Transform wide desktop tables into clean stacked cards on phones */
+            .table-responsive {
+                overflow-x: visible;
+            }
+            .table-responsive table,
+            .table-responsive tbody {
+                display: block;
+                width: 100%;
+                min-width: 0 !important;
+            }
+            .table-responsive thead {
+                display: none;
+            }
+            .table-responsive tbody tr {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                background: var(--bg-surface);
+                border: 1px solid var(--border);
+                border-radius: 12px;
+                padding: 12px;
+                margin-bottom: 10px;
+                box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+            }
+            .table-responsive tbody td {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: 6px;
+                padding: 2px 0;
+                border: none;
+                text-align: left !important;
+                width: 100%;
+            }
+            .table-responsive tbody td:first-child {
+                display: block;
+                padding-bottom: 6px;
+                border-bottom: 1px solid var(--border-light);
+            }
+            .table-responsive tbody td:last-child {
+                padding-top: 6px;
+                border-top: 1px dashed var(--border);
+                justify-content: flex-start;
+            }
+            .table-responsive td button {
+                min-height: 38px;
+                padding: 6px 12px !important;
+            }
+            /* Cashier POS catalog row card: full-width Product + Batch/Stock/MRP strip + 100% + Add button */
+            #pos-catalog-body tr {
+                display: grid;
+                grid-template-columns: 1fr auto auto;
+                align-items: center;
+                gap: 8px 10px;
+            }
+            #pos-catalog-body td:first-child {
+                grid-column: 1 / -1;
+            }
+            #pos-catalog-body td:nth-child(2) {
+                grid-column: 1;
+                justify-content: flex-start;
+                padding: 0;
+            }
+            #pos-catalog-body td:nth-child(3) {
+                grid-column: 2;
+                justify-content: center;
+                padding: 0;
+            }
+            #pos-catalog-body td:nth-child(4) {
+                grid-column: 3;
+                justify-content: flex-end;
+                padding: 0;
+            }
+            #pos-catalog-body td:last-child {
+                grid-column: 1 / -1;
+                padding-top: 6px;
+            }
+            #pos-catalog-body td:last-child button {
+                width: 100%;
+                justify-content: center;
+            }
+            /* Super Admin toolbar & SaaS search inputs full width */
+            #tenant-search-input,
+            #tenant-status-filter,
+            .card-header button[onclick="openOnboardTenantModal()"] {
+                max-width: 100% !important;
+                width: 100%;
+                min-height: 42px;
             }
             .stats-grid {
                 grid-template-columns: 1fr 1fr;
                 gap: 10px;
             }
             .stat-card {
-                padding: 14px;
+                padding: 12px;
             }
             .stat-card-value {
                 font-size: 20px;
+            }
+            .stat-card-sub {
+                flex-wrap: wrap;
+                gap: 4px;
             }
             .card {
                 border-radius: 12px;
             }
             .pos-grid > .card {
-                max-height: 62vh;
+                max-height: none;
             }
             .pos-cart-item {
                 flex-wrap: wrap;
                 gap: 8px;
+            }
+            /* Login screen polish */
+            .login-top-bar .btn-theme,
+            .login-top-bar .btn-secondary {
+                min-height: 40px;
+                padding: 8px 12px;
+                font-size: 13px !important;
+            }
+            #btn-login-submit,
+            button[onclick="quickInstantLogin()"] {
+                min-height: 44px;
             }
             /* Modals become full-width bottom sheets */
             .modal-overlay {
@@ -1989,6 +2175,8 @@
             }
             .station-tile {
                 padding: 10px;
+                min-height: 60px;
+                height: 100%;
                 flex-direction: column;
                 align-items: flex-start;
                 gap: 6px;
@@ -2198,7 +2386,7 @@
 
                         <!-- Role Station Tiles -->
                         <div class="station-list">
-                            <div class="station-tile" id="tile-SuperAdmin" onclick="selectStationRole('Super Admin', 'superadmin', 'super123')" style="border-left: 4px solid #7C3AED; background: rgba(124, 58, 237, 0.04);">
+                            <div class="station-tile" id="tile-SuperAdmin" onclick="selectStationRole('Super Admin', 'superadmin', 'super123')" style="background: rgba(124, 58, 237, 0.04);">
                                 <div class="station-tile-info">
                                     <div class="station-icon" style="background: rgba(124, 58, 237, 0.12); color: #7C3AED;">⚡</div>
                                     <div class="station-details">
@@ -2540,11 +2728,21 @@
             }
         }
 
+        function scrollActiveTabIntoView() {
+            setTimeout(() => {
+                const active = document.querySelector(".tab-bar .tab-btn.active, .tabs-container .tab-button.active");
+                if (active && active.scrollIntoView) {
+                    active.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+                }
+            }, 60);
+        }
+
         function switchSuperAdminTab(tabName) {
             State.activeSuperAdminTab = tabName;
             State.activeRole = "Super Admin";
             updateSidebarForRole("Super Admin");
             renderSuperAdminDashboard();
+            scrollActiveTabIntoView();
         }
 
         function toggleMobileSidebar() {
@@ -3127,14 +3325,23 @@
             updateMobileBottomNav(role);
         }
 
+        function setMobileCashierNavActive(targetLabel) {
+            document.querySelectorAll("#mobile-bottom-nav .mobile-nav-btn").forEach(btn => {
+                const isMatch = btn.textContent.includes(targetLabel);
+                btn.classList.toggle("active", isMatch);
+            });
+        }
+
         function scrollToMobilePosCart() {
             const cart = document.querySelector(".pos-cart-panel");
             if (cart) cart.scrollIntoView({ behavior: "smooth", block: "start" });
+            setMobileCashierNavActive("Cart");
         }
 
         function scrollToMobilePosCatalog() {
             const search = document.getElementById("pos-search") || document.querySelector(".pos-grid");
             if (search) search.scrollIntoView({ behavior: "smooth", block: "start" });
+            setMobileCashierNavActive("Catalog");
         }
 
         function updateMobileBottomNav(role) {
@@ -3422,12 +3629,12 @@
                 <div class="card" style="margin-bottom: 20px; border-left: 5px solid #7C3AED; background: linear-gradient(135deg, rgba(124, 58, 237, 0.06), transparent);">
                     <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 15px;">
                         <div>
-                            <div style="display: flex; align-items: center; gap: 10px;">
-                                <span style="font-size: 28px;">⚡</span>
-                                <h2 style="font-size: 22px; font-weight: 800; color: #7C3AED; margin: 0;">Enterprise Super Admin Console</h2>
+                            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                <span style="font-size: 26px;">⚡</span>
+                                <h2 style="font-size: 20px; font-weight: 800; color: #7C3AED; margin: 0;">Enterprise Super Admin Console</h2>
                                 <span class="badge" style="background: linear-gradient(135deg, #7C3AED, #4F46E5); color: #FFF; font-weight: 700; font-size: 11px;">SaaS Network Authority</span>
                             </div>
-                            <p style="color: var(--text-muted); font-size: 13px; margin: 4px 0 0 38px;">
+                            <p style="color: var(--text-muted); font-size: 13px; margin: 6px 0 0 0;">
                                 Sell, provision, license, monitor, and maintain multiple client pharmacy installations from one central console.
                             </p>
                         </div>
@@ -3522,6 +3729,7 @@
             `;
 
             main.innerHTML = html;
+            scrollActiveTabIntoView();
         }
 
         function renderSuperAdminTabBody(tab, features, stats, staffList, cfg) {
@@ -4165,6 +4373,7 @@
             `;
 
             main.innerHTML = html;
+            scrollActiveTabIntoView();
             ensureSupervisorBanner();
             if (State.activeAdminTab === "analytics") {
                 setTimeout(loadAdminAnalyticsCharts, 50);
@@ -5290,6 +5499,7 @@
             `;
 
             main.innerHTML = html;
+            scrollActiveTabIntoView();
             ensureSupervisorBanner();
         }
 
@@ -8733,6 +8943,7 @@
             `;
 
             main.innerHTML = html;
+            scrollActiveTabIntoView();
             ensureSupervisorBanner();
         }
 
@@ -10374,22 +10585,22 @@
             const mrr = Number((summary && summary.monthly_recurring_revenue) || 0).toLocaleString('en-IN');
             return `
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 18px;">
-                    <div class="card" style="margin-bottom: 0; border-left: 4px solid #7C3AED;">
+                    <div class="card" style="margin-bottom: 0; padding: 14px 16px; border-left: 4px solid #7C3AED;">
                         <div style="font-size: 11.5px; color: var(--text-muted); font-weight: 700;">SOLD PHARMACY LICENSES</div>
                         <div style="font-size: 24px; font-weight: 800; color: #7C3AED; margin-top: 4px;">${summary.total_tenants || tenants.length} Clients</div>
                         <small style="color: var(--text-muted);">${summary.active_count || 0} Active • ${summary.trial_count || 0} Trial</small>
                     </div>
-                    <div class="card" style="margin-bottom: 0; border-left: 4px solid #10B981;">
+                    <div class="card" style="margin-bottom: 0; padding: 14px 16px; border-left: 4px solid #10B981;">
                         <div style="font-size: 11.5px; color: var(--text-muted); font-weight: 700;">MONTHLY RECURRING REVENUE</div>
                         <div style="font-size: 24px; font-weight: 800; color: #10B981; margin-top: 4px;">₹ ${mrr}</div>
                         <small style="color: var(--text-muted);">From Active Paying Pharmacies</small>
                     </div>
-                    <div class="card" style="margin-bottom: 0; border-left: 4px solid #F59E0B;">
+                    <div class="card" style="margin-bottom: 0; padding: 14px 16px; border-left: 4px solid #F59E0B;">
                         <div style="font-size: 11.5px; color: var(--text-muted); font-weight: 700;">RENEWALS DUE (≤ 30 DAYS)</div>
                         <div style="font-size: 24px; font-weight: 800; color: #F59E0B; margin-top: 4px;">${summary.expiring_soon_count || 0} Stores</div>
                         <small style="color: var(--text-muted);">Upcoming Trial / Annual Renewals</small>
                     </div>
-                    <div class="card" style="margin-bottom: 0; border-left: 4px solid #EF4444;">
+                    <div class="card" style="margin-bottom: 0; padding: 14px 16px; border-left: 4px solid #EF4444;">
                         <div style="font-size: 11.5px; color: var(--text-muted); font-weight: 700;">SUSPENDED / HOLD</div>
                         <div style="font-size: 24px; font-weight: 800; color: #EF4444; margin-top: 4px;">${summary.suspended_count || 0} Stores</div>
                         <small style="color: var(--text-muted);">Remote License Lock Enforced</small>

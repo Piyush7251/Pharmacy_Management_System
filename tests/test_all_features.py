@@ -1601,6 +1601,9 @@ class TestTQMPharmFeatures(unittest.TestCase):
                 "function updateMobileBottomNav(",
                 "function scrollToMobilePosCart(",
                 "grid-template-columns: 1fr 1fr",
+                "#pos-catalog-body tr",
+                ".tabs-container",
+                "function scrollActiveTabIntoView(",
             ):
                 self.assertIn(marker, content, f"Missing '{marker}' in {rel_path}")
 
