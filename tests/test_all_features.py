@@ -1599,56 +1599,6 @@ class TestTQMPharmFeatures(unittest.TestCase):
             ):
                 self.assertIn(marker, content, f"Missing '{marker}' in {rel_path}")
 
-    def test_30_custom_mobile_website(self):
-        """Verify dedicated mobile web app (mobile.html), PWA manifest, FastAPI routes, and local_backend parity."""
-        import json
-        import re
-        root_dir = os.path.dirname(os.path.dirname(__file__))
-
-        with open(os.path.join(root_dir, "ui", "web", "mobile.html"), "r", encoding="utf-8") as f1:
-            web_mobile = f1.read()
-        with open(os.path.join(root_dir, "website", "mobile.html"), "r", encoding="utf-8") as f2:
-            site_mobile = f2.read()
-        self.assertEqual(web_mobile, site_mobile, "ui/web/mobile.html and website/mobile.html must stay synced")
-
-        for marker in (
-            "m-botnav",
-            "m-sheet-overlay",
-            "m-float-cart",
-            "editMobileDraftBill",
-            "cancelMobileDraftBill",
-            "finalizeMobileDraftBill",
-            "renderSuperAdminClientsTab",
-            "renderOffersTab",
-            "switchToDesktopMode",
-        ):
-            self.assertIn(marker, web_mobile, f"Missing mobile feature '{marker}'")
-
-        # Ensure every callBridge("...") method used in mobile.html exists in local_backend.js
-        with open(os.path.join(root_dir, "website", "local_backend.js"), "r", encoding="utf-8") as f3:
-            local_js = f3.read()
-        for rpc_name in sorted(set(re.findall(r'callBridge\(\s*["\']([a-zA-Z0-9_]+)["\']', web_mobile))):
-            self.assertTrue(
-                bool(re.search(rf"\b{re.escape(rpc_name)}\s*\(", local_js)),
-                f"Missing handler '{rpc_name}' in local_backend.js",
-            )
-
-        # Validate PWA manifest JSON
-        with open(os.path.join(root_dir, "website", "manifest.json"), "r", encoding="utf-8") as mf:
-            manifest = json.load(mf)
-        self.assertEqual(manifest.get("start_url"), "./mobile.html")
-        self.assertEqual(manifest.get("display"), "standalone")
-
-        # Validate FastAPI /mobile.html and /manifest.json routes + index.html switcher
-        with open(os.path.join(root_dir, "web_app.py"), "r", encoding="utf-8") as f4:
-            web_app_py = f4.read()
-        self.assertIn('@app.get("/mobile.html"', web_app_py)
-        self.assertIn('@app.get("/manifest.json"', web_app_py)
-        with open(os.path.join(root_dir, "website", "index.html"), "r", encoding="utf-8") as f5:
-            index_html = f5.read()
-        self.assertIn("openMobileAppView", index_html)
-        self.assertIn("mobile.html", index_html)
-
 if __name__ == "__main__":
     unittest.main()
 

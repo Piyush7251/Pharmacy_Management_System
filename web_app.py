@@ -107,28 +107,6 @@ async def serve_web_app():
     return FileResponse(web_file, media_type="text/html")
 
 
-@app.get("/mobile.html", response_class=FileResponse, tags=["Web Application"])
-async def serve_mobile_web_app():
-    """Serve the dedicated mobile companion web application interface."""
-    candidates = [
-        os.path.join(BASE_DIR, "ui", "web", "mobile.html"),
-        os.path.join(BASE_DIR, "website", "mobile.html"),
-    ]
-    for path in candidates:
-        if os.path.exists(path):
-            return FileResponse(path, media_type="text/html")
-    raise HTTPException(status_code=404, detail="Mobile web interface file not found.")
-
-
-@app.get("/manifest.json", tags=["Web Application"])
-async def serve_pwa_manifest():
-    """Serve PWA Web App Manifest for installable mobile access."""
-    manifest_path = os.path.join(BASE_DIR, "website", "manifest.json")
-    if os.path.exists(manifest_path):
-        return FileResponse(manifest_path, media_type="application/manifest+json")
-    raise HTTPException(status_code=404, detail="PWA manifest not found.")
-
-
 @app.get("/local_backend.js", tags=["Web Application"])
 async def serve_local_backend_js():
     """Serve the standalone client-side fallback engine script."""
