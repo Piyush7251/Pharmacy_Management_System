@@ -1,0 +1,1836 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0D9488">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230D9488'/%3E%3Crect x='27' y='14' width='10' height='36' rx='3' fill='%23FFFFFF'/%3E%3Crect x='14' y='27' width='36' height='10' rx='3' fill='%23FFFFFF'/%3E%3C/svg%3E">
+    <title>TQM Pharm Mobile — Pharmacy Companion App</title>
+    <style>
+        :root {
+            --bg-app: #F1F5F9;
+            --bg-surface: #FFFFFF;
+            --bg-subtle: #F8FAFC;
+            --bg-hover: #E2E8F0;
+            --border: #E2E8F0;
+            --text-main: #0F172A;
+            --text-muted: #475569;
+            --text-dim: #94A3B8;
+            --brand: #0D9488;
+            --brand-dark: #0F766E;
+            --brand-soft: rgba(13, 148, 136, 0.12);
+            --purple: #7C3AED;
+            --purple-soft: rgba(124, 58, 237, 0.12);
+            --success: #16A34A;
+            --success-soft: rgba(22, 163, 74, 0.12);
+            --warning: #D97706;
+            --warning-soft: rgba(217, 119, 6, 0.13);
+            --danger: #DC2626;
+            --danger-soft: rgba(220, 38, 38, 0.12);
+            --info: #2563EB;
+            --info-soft: rgba(37, 99, 235, 0.12);
+            --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05);
+            --shadow-md: 0 10px 28px rgba(15, 23, 42, 0.10);
+            --topbar-h: 58px;
+            --botnav-h: 64px;
+        }
+
+        [data-theme="dark"] {
+            --bg-app: #0B1120;
+            --bg-surface: #111827;
+            --bg-subtle: #1E293B;
+            --bg-hover: #334155;
+            --border: #1F2937;
+            --text-main: #F8FAFC;
+            --text-muted: #94A3B8;
+            --text-dim: #64748B;
+            --brand: #14B8A6;
+            --brand-dark: #0D9488;
+            --brand-soft: rgba(20, 184, 166, 0.18);
+            --purple-soft: rgba(139, 92, 246, 0.18);
+            --success-soft: rgba(34, 197, 94, 0.18);
+            --warning-soft: rgba(245, 158, 11, 0.18);
+            --danger-soft: rgba(239, 68, 68, 0.18);
+            --info-soft: rgba(59, 130, 246, 0.18);
+            --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.35);
+            --shadow-md: 0 14px 36px rgba(0, 0, 0, 0.6);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html {
+            -webkit-text-size-adjust: 100%;
+        }
+
+        body {
+            background: var(--bg-app);
+            color: var(--text-main);
+            min-height: 100vh;
+            min-height: 100dvh;
+            display: flex;
+            justify-content: center;
+        }
+
+        /* Mobile shell constrained cleanly on desktop monitors, full-bleed on phones */
+        .mobile-shell {
+            width: 100%;
+            max-width: 520px;
+            min-height: 100vh;
+            min-height: 100dvh;
+            background: var(--bg-app);
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            box-shadow: var(--shadow-md);
+        }
+
+        /* Top Sticky Glass Bar */
+        .m-topbar {
+            position: sticky;
+            top: 0;
+            z-index: 40;
+            height: calc(var(--topbar-h) + env(safe-area-inset-top));
+            padding: env(safe-area-inset-top) 14px 0 14px;
+            background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .m-brand {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            min-width: 0;
+        }
+
+        .m-logo {
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, var(--brand), #0284C7);
+            color: #FFF;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            flex-shrink: 0;
+            box-shadow: 0 3px 8px rgba(13, 148, 136, 0.28);
+        }
+
+        .m-title-wrap {
+            min-width: 0;
+        }
+
+        .m-title {
+            font-size: 14.5px;
+            font-weight: 800;
+            letter-spacing: -0.2px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .m-subtitle {
+            font-size: 11px;
+            color: var(--text-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .m-top-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .m-icon-btn {
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--bg-surface);
+            color: var(--text-main);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 15px;
+            cursor: pointer;
+            position: relative;
+            touch-action: manipulation;
+        }
+
+        .m-icon-btn:active {
+            transform: scale(0.94);
+        }
+
+        .m-dot-badge {
+            position: absolute;
+            top: -4px;
+            right: -4px;
+            min-width: 17px;
+            height: 17px;
+            border-radius: 999px;
+            background: var(--danger);
+            color: #FFF;
+            font-size: 10px;
+            font-weight: 800;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 0 4px;
+            border: 2px solid var(--bg-surface);
+        }
+
+        /* Scrollable App Content */
+        .m-content {
+            flex: 1;
+            padding: 14px 14px calc(var(--botnav-h) + 84px + env(safe-area-inset-bottom)) 14px;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        /* Bottom Navigation Bar (Thumb Zone) */
+        .m-botnav {
+            position: fixed;
+            bottom: 0;
+            width: 100%;
+            max-width: 520px;
+            height: calc(var(--botnav-h) + env(safe-area-inset-bottom));
+            padding-bottom: env(safe-area-inset-bottom);
+            background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border-top: 1px solid var(--border);
+            display: none;
+            grid-template-columns: repeat(4, 1fr);
+            z-index: 45;
+        }
+
+        .m-botnav.visible {
+            display: grid;
+        }
+
+        .m-nav-btn {
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            font-size: 10.5px;
+            font-weight: 600;
+            cursor: pointer;
+            position: relative;
+            touch-action: manipulation;
+        }
+
+        .m-nav-btn .ico {
+            font-size: 19px;
+            line-height: 1;
+            padding: 4px 12px;
+            border-radius: 999px;
+            transition: background 0.18s;
+        }
+
+        .m-nav-btn.active {
+            color: var(--brand);
+            font-weight: 800;
+        }
+
+        .m-nav-btn.active .ico {
+            background: var(--brand-soft);
+        }
+
+        .m-nav-pill {
+            position: absolute;
+            top: 6px;
+            right: 22%;
+            background: var(--brand);
+            color: #FFF;
+            font-size: 9.5px;
+            font-weight: 800;
+            min-width: 16px;
+            height: 16px;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0 4px;
+        }
+
+        /* Cards, Pills & Buttons */
+        .m-card {
+            background: var(--bg-surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 14px;
+            margin-bottom: 12px;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .m-hero {
+            border-radius: 18px;
+            padding: 16px;
+            margin-bottom: 14px;
+            color: #FFFFFF;
+            background: linear-gradient(135deg, #0D9488 0%, #0284C7 100%);
+            box-shadow: 0 8px 20px rgba(13, 148, 136, 0.25);
+        }
+
+        .m-hero-purple {
+            background: linear-gradient(135deg, #7C3AED 0%, #4F46E5 100%);
+            box-shadow: 0 8px 20px rgba(124, 58, 237, 0.28);
+        }
+
+        .m-kpi-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+
+        .m-kpi {
+            background: var(--bg-surface);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 12px;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .m-kpi-label {
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.3px;
+        }
+
+        .m-kpi-val {
+            font-size: 19px;
+            font-weight: 800;
+            margin-top: 4px;
+        }
+
+        .m-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 3px 8px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .b-success { background: var(--success-soft); color: var(--success); }
+        .b-warning { background: var(--warning-soft); color: var(--warning); }
+        .b-danger  { background: var(--danger-soft); color: var(--danger); }
+        .b-info    { background: var(--info-soft); color: var(--info); }
+        .b-purple  { background: var(--purple-soft); color: var(--purple); }
+        .b-teal    { background: var(--brand-soft); color: var(--brand); }
+
+        .m-btn {
+            border: 1px solid transparent;
+            border-radius: 11px;
+            padding: 10px 14px;
+            font-size: 13.5px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            min-height: 40px;
+            touch-action: manipulation;
+            transition: transform 0.1s;
+        }
+
+        .m-btn:active { transform: scale(0.97); }
+        .m-btn-brand { background: var(--brand); color: #FFF; }
+        .m-btn-purple { background: var(--purple); color: #FFF; }
+        .m-btn-success { background: var(--success); color: #FFF; }
+        .m-btn-danger { background: var(--danger); color: #FFF; }
+        .m-btn-ghost { background: var(--bg-subtle); color: var(--text-main); border-color: var(--border); }
+        .m-btn-sm { padding: 6px 11px; font-size: 12px; min-height: 34px; border-radius: 9px; }
+        .m-btn-block { width: 100%; }
+
+        .m-input, .m-select, .m-textarea {
+            width: 100%;
+            padding: 10px 12px;
+            border-radius: 11px;
+            border: 1px solid var(--border);
+            background: var(--bg-subtle);
+            color: var(--text-main);
+            font-size: 16px; /* Prevents iOS auto-zoom */
+            outline: none;
+        }
+
+        .m-input:focus, .m-select:focus, .m-textarea:focus {
+            border-color: var(--brand);
+            background: var(--bg-surface);
+        }
+
+        .m-label {
+            display: block;
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--text-muted);
+            margin-bottom: 5px;
+        }
+
+        .m-field { margin-bottom: 12px; }
+
+        /* Horizontal Chips & Carousels */
+        .m-hscroll {
+            display: flex;
+            gap: 8px;
+            overflow-x: auto;
+            padding-bottom: 4px;
+            scrollbar-width: none;
+            -webkit-overflow-scrolling: touch;
+        }
+        .m-hscroll::-webkit-scrollbar { display: none; }
+
+        .m-chip {
+            flex: 0 0 auto;
+            padding: 7px 13px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: var(--bg-surface);
+            color: var(--text-muted);
+            font-size: 12.5px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .m-chip.active {
+            background: var(--brand);
+            color: #FFF;
+            border-color: var(--brand);
+        }
+
+        /* Floating Sticky Cart Bar (Cashier POS) */
+        .m-float-cart {
+            position: fixed;
+            bottom: calc(var(--botnav-h) + 10px + env(safe-area-inset-bottom));
+            left: 50%;
+            transform: translateX(-50%);
+            width: calc(100% - 28px);
+            max-width: 492px;
+            background: linear-gradient(135deg, #0F172A, #1E293B);
+            color: #FFF;
+            border-radius: 15px;
+            padding: 11px 14px;
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            box-shadow: 0 10px 26px rgba(15, 23, 42, 0.35);
+            z-index: 42;
+            cursor: pointer;
+        }
+
+        .m-float-cart.visible { display: flex; }
+
+        /* Login View Cards */
+        .m-role-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin: 14px 0;
+        }
+
+        .m-role-tile {
+            background: var(--bg-surface);
+            border: 2px solid var(--border);
+            border-radius: 14px;
+            padding: 12px;
+            cursor: pointer;
+            transition: all 0.15s;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .m-role-tile.active {
+            border-color: var(--brand);
+            background: var(--brand-soft);
+        }
+
+        /* Bottom Sheet Modal */
+        .m-sheet-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.55);
+            backdrop-filter: blur(4px);
+            z-index: 100;
+            display: none;
+            align-items: flex-end;
+            justify-content: center;
+        }
+
+        .m-sheet-overlay.active { display: flex; }
+
+        .m-sheet {
+            width: 100%;
+            max-width: 520px;
+            max-height: 90dvh;
+            background: var(--bg-surface);
+            border-radius: 22px 22px 0 0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            animation: mSheetUp 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+            box-shadow: var(--shadow-md);
+        }
+
+        @keyframes mSheetUp {
+            from { transform: translateY(50px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        .m-sheet-handle {
+            width: 40px;
+            height: 4px;
+            border-radius: 999px;
+            background: var(--border);
+            margin: 9px auto 4px auto;
+            flex-shrink: 0;
+        }
+
+        .m-sheet-hdr {
+            padding: 10px 16px 12px 16px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .m-sheet-body {
+            padding: 16px;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            flex: 1;
+        }
+
+        .m-sheet-ftr {
+            padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+            border-top: 1px solid var(--border);
+            background: var(--bg-subtle);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .m-sheet-ftr .m-btn {
+            flex: 1 1 calc(50% - 8px);
+        }
+
+        /* Toast Banner */
+        .m-toast {
+            position: fixed;
+            top: calc(12px + env(safe-area-inset-top));
+            left: 50%;
+            transform: translateX(-50%) translateY(-20px);
+            width: calc(100% - 24px);
+            max-width: 490px;
+            padding: 11px 14px;
+            border-radius: 13px;
+            background: #0F172A;
+            color: #FFF;
+            font-size: 13px;
+            font-weight: 600;
+            z-index: 200;
+            box-shadow: var(--shadow-md);
+            opacity: 0;
+            pointer-events: none;
+            transition: all 0.2s;
+            border-left: 4px solid var(--brand);
+        }
+
+        .m-toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        /* Toggle Switch */
+        .m-switch {
+            position: relative;
+            width: 46px;
+            height: 26px;
+            flex-shrink: 0;
+        }
+        .m-switch input { opacity: 0; width: 0; height: 0; }
+        .m-slider {
+            position: absolute;
+            inset: 0;
+            background: var(--bg-hover);
+            border-radius: 999px;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .m-slider:before {
+            content: "";
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            left: 3px;
+            bottom: 3px;
+            background: #FFF;
+            border-radius: 50%;
+            transition: 0.2s;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+        }
+        .m-switch input:checked + .m-slider { background: var(--brand); }
+        .m-switch input:checked + .m-slider:before { transform: translateX(20px); }
+
+        @media print {
+            .m-topbar, .m-botnav, .m-float-cart, .m-sheet-ftr { display: none !important; }
+            .mobile-shell { box-shadow: none; max-width: 100%; }
+            .m-sheet-overlay { position: static; background: none; display: block !important; }
+            .m-sheet { max-height: none; box-shadow: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="mobile-shell">
+        <!-- TOP APP BAR -->
+        <header class="m-topbar">
+            <div class="m-brand">
+                <div class="m-logo">💊</div>
+                <div class="m-title-wrap">
+                    <div class="m-title" id="m-hdr-title">TQM Pharm Mobile</div>
+                    <div class="m-subtitle" id="m-hdr-sub">Sign in to Pharmacy Workstation</div>
+                </div>
+            </div>
+            <div class="m-top-actions">
+                <button type="button" class="m-icon-btn" id="m-btn-notif" onclick="openMobileNotifications()" title="Live Operational Alerts" style="display: none;">
+                    🔔<span class="m-dot-badge" id="m-notif-count">0</span>
+                </button>
+                <button type="button" class="m-icon-btn" onclick="switchToDesktopMode()" title="Open Full Desktop View">🖥️</button>
+                <button type="button" class="m-icon-btn" id="m-btn-theme" onclick="toggleMobileTheme()" title="Toggle Theme">🌙</button>
+                <button type="button" class="m-icon-btn" id="m-btn-logout" onclick="mobileLogout()" title="Sign Out" style="display: none;">🔒</button>
+            </div>
+        </header>
+
+        <!-- MAIN DYNAMIC CONTENT -->
+        <main class="m-content" id="m-main"></main>
+
+        <!-- FLOATING STICKY CART BAR (CASHIER) -->
+        <div class="m-float-cart" id="m-float-cart" onclick="switchMobileTab('cart')">
+            <div>
+                <div style="font-size: 13.5px; font-weight: 800;" id="m-float-cart-label">🛒 0 items</div>
+                <div style="font-size: 11px; opacity: 0.8;" id="m-float-cart-sub">Tap to review cart & checkout</div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <strong style="font-size: 15px; color: #5EEAD4;" id="m-float-cart-total">₹ 0.00</strong>
+                <span style="font-size: 16px;">➔</span>
+            </div>
+        </div>
+
+        <!-- BOTTOM NAVIGATION BAR -->
+        <nav class="m-botnav" id="m-botnav"></nav>
+    </div>
+
+    <!-- BOTTOM SHEET MODAL -->
+    <div class="m-sheet-overlay" id="m-sheet-overlay" onclick="if(event.target === this) closeSheet();">
+        <div class="m-sheet">
+            <div class="m-sheet-handle"></div>
+            <div class="m-sheet-hdr">
+                <strong id="m-sheet-title" style="font-size: 15.5px;">Details</strong>
+                <button type="button" class="m-icon-btn" style="width: 32px; height: 32px;" onclick="closeSheet()">✕</button>
+            </div>
+            <div class="m-sheet-body" id="m-sheet-body"></div>
+            <div class="m-sheet-ftr" id="m-sheet-ftr"></div>
+        </div>
+    </div>
+
+    <!-- TOAST -->
+    <div class="m-toast" id="m-toast"></div>
+
+    <script src="local_backend.js"></script>
+    <script>
+        const MobileState = {
+            user: null,
+            role: null,
+            tab: "default",
+            theme: localStorage.getItem("tqmpharm_theme") || "light",
+            medicines: [],
+            discounts: [],
+            prescriptions: [],
+            invoices: [],
+            deliveries: [],
+            staff: [],
+            auditLogs: [],
+            tenants: [],
+            saasSummary: null,
+            features: [],
+            alerts: [],
+            cart: [],
+            customerPhone: "",
+            customerName: "",
+            customerRecord: null,
+            redeemLoyalty: false,
+            extraPromoPct: 0,
+            posSearch: "",
+            posFilter: "ALL",
+            tenantSearch: "",
+            pendingDraftBill: null,
+            isFinalizing: false,
+            activeTenantId: "PHM-001"
+        };
+
+        const ROLE_CREDS = [
+            { role: "Super Admin", label: "Super Admin", sub: "SaaS & Multi-Store", user: "superadmin", pass: "super123", icon: "⚡", color: "#7C3AED" },
+            { role: "Admin", label: "Store Admin", sub: "Offers & Staff HQ", user: "admin", pass: "admin123", icon: "👑", color: "#0D9488" },
+            { role: "Cashier", label: "Cashier POS", sub: "Express Billing", user: "cashier", pass: "cash123", icon: "💳", color: "#0284C7" },
+            { role: "Pharmacist", label: "Pharmacist", sub: "Rx & Safety CDSS", user: "pharmacist", pass: "pharma123", icon: "🩺", color: "#16A34A" },
+            { role: "Inventory Manager", label: "Inventory", sub: "FEFO & Reorder", user: "inventory", pass: "inv123", icon: "📦", color: "#D97706" },
+            { role: "Delivery Agent", label: "Delivery", sub: "Dispatch & OTP", user: "delivery", pass: "deliv123", icon: "🛵", color: "#EA580C" }
+        ];
+
+        // Hybrid RPC bridge: uses FastAPI /api/* when available, falls back cleanly to local_backend.js
+        async function callBridge(method, ...args) {
+            try {
+                if (location.protocol !== "file:") {
+                    try {
+                        const token = localStorage.getItem("tqmpharm_session_token") || "";
+                        const headers = { "Content-Type": "application/json" };
+                        if (token) headers["X-Session-Token"] = token;
+                        const res = await fetch(`/api/${method}`, {
+                            method: "POST",
+                            headers,
+                            body: JSON.stringify({ args })
+                        });
+                        if (res.ok) {
+                            const data = await res.json();
+                            if (method === "login" && data && data.success && data.token) {
+                                localStorage.setItem("tqmpharm_session_token", data.token);
+                            } else if (method === "logout") {
+                                localStorage.removeItem("tqmpharm_session_token");
+                            }
+                            return data;
+                        }
+                    } catch (_net) {
+                        // Fall through to standalone local_backend.js
+                    }
+                }
+                if (window.TQMWebLocalBackend && window.TQMWebLocalBackend.hasMethod(method)) {
+                    return await window.TQMWebLocalBackend.invoke(method, args);
+                }
+                return null;
+            } catch (err) {
+                console.error("[MobileRPC]", method, err);
+                return null;
+            }
+        }
+
+        function applyTheme() {
+            document.documentElement.setAttribute("data-theme", MobileState.theme);
+            const btn = document.getElementById("m-btn-theme");
+            if (btn) btn.textContent = MobileState.theme === "dark" ? "☀️" : "🌙";
+        }
+
+        function toggleMobileTheme() {
+            MobileState.theme = MobileState.theme === "dark" ? "light" : "dark";
+            localStorage.setItem("tqmpharm_theme", MobileState.theme);
+            applyTheme();
+        }
+
+        function switchToDesktopMode() {
+            sessionStorage.setItem("tqmpharm_force_desktop", "1");
+            window.location.href = "index.html?desktop=1";
+        }
+
+        let toastTimer = null;
+        function showMobileToast(msg, type = "info") {
+            const el = document.getElementById("m-toast");
+            if (!el) return;
+            const colors = { info: "var(--brand)", success: "var(--success)", warning: "var(--warning)", error: "var(--danger)" };
+            el.style.borderLeftColor = colors[type] || "var(--brand)";
+            el.textContent = msg;
+            el.classList.add("show");
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+        }
+
+        function openSheet(title, bodyHtml, footerHtml = "") {
+            document.getElementById("m-sheet-title").textContent = title;
+            document.getElementById("m-sheet-body").innerHTML = bodyHtml;
+            const ftr = document.getElementById("m-sheet-ftr");
+            ftr.innerHTML = footerHtml;
+            ftr.style.display = footerHtml ? "flex" : "none";
+            document.getElementById("m-sheet-overlay").classList.add("active");
+        }
+
+        function closeSheet() {
+            document.getElementById("m-sheet-overlay").classList.remove("active");
+            if (MobileState.pendingDraftBill && !MobileState.isFinalizing) {
+                MobileState.pendingDraftBill = null;
+            }
+        }
+
+        function defaultTabForRole(role) {
+            if (role === "Super Admin") return "clients";
+            if (role === "Admin" || role === "Store Admin") return "home";
+            if (role === "Cashier") return "pos";
+            if (role === "Pharmacist") return "rx";
+            if (role === "Inventory Manager") return "stock";
+            if (role === "Delivery Agent") return "pending";
+            return "pos";
+        }
+
+        function renderLoginScreen() {
+            document.getElementById("m-botnav").classList.remove("visible");
+            document.getElementById("m-float-cart").classList.remove("visible");
+            document.getElementById("m-btn-logout").style.display = "none";
+            document.getElementById("m-btn-notif").style.display = "none";
+            document.getElementById("m-hdr-title").textContent = "TQM Pharm Mobile";
+            document.getElementById("m-hdr-sub").textContent = "Tap your workstation to sign in";
+
+            const sel = MobileState.loginRole || "Cashier";
+            const tiles = ROLE_CREDS.map(r => `
+                <div class="m-role-tile ${sel === r.role ? 'active' : ''}" onclick="selectMobileLoginRole('${r.role}', '${r.user}', '${r.pass}')">
+                    <div style="display: flex; align-items: center; justify-content: space-between;">
+                        <span style="font-size: 20px;">${r.icon}</span>
+                        <span class="m-badge" style="background: ${r.color}1F; color: ${r.color}; font-size: 10px;">${r.user}</span>
+                    </div>
+                    <strong style="font-size: 13.5px; margin-top: 2px;">${r.label}</strong>
+                    <small style="color: var(--text-muted); font-size: 11px;">${r.sub}</small>
+                </div>
+            `).join("");
+
+            const curCred = ROLE_CREDS.find(r => r.role === sel) || ROLE_CREDS[2];
+            document.getElementById("m-main").innerHTML = `
+                <div class="m-hero" style="margin-top: 4px;">
+                    <div style="font-size: 11.5px; font-weight: 700; opacity: 0.85;">APEX CENTRAL PHARMACY • MOBILE WORKSTATION</div>
+                    <div style="font-size: 20px; font-weight: 800; margin-top: 4px;">Fast Counter & Cloud SaaS</div>
+                    <div style="font-size: 12.5px; opacity: 0.9; margin-top: 4px;">POS billing, live discounts, prescriptions, FEFO stock & multi-pharmacy licensing on the go.</div>
+                </div>
+
+                <div style="font-size: 12px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 6px;">1. Select Workstation Role</div>
+                <div class="m-role-grid">${tiles}</div>
+
+                <div class="m-card">
+                    <div style="font-size: 12px; font-weight: 800; color: var(--text-muted); text-transform: uppercase; margin-bottom: 10px;">2. Sign In Credentials</div>
+                    <div class="m-field">
+                        <label class="m-label" for="m-login-user">Username</label>
+                        <input class="m-input" id="m-login-user" value="${MobileState.loginUser || curCred.user}" autocomplete="username">
+                    </div>
+                    <div class="m-field">
+                        <label class="m-label" for="m-login-pass">Password</label>
+                        <input class="m-input" id="m-login-pass" type="password" value="${MobileState.loginPass || curCred.pass}" autocomplete="current-password">
+                    </div>
+                    <div style="display: grid; gap: 8px; margin-top: 4px;">
+                        <button type="button" class="m-btn m-btn-brand m-btn-block" onclick="submitMobileLogin()">🔐 Sign In to ${curCred.label}</button>
+                        <button type="button" class="m-btn m-btn-ghost m-btn-block" onclick="submitMobileLogin()">⚡ 1-Tap Instant Demo Login</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function selectMobileLoginRole(role, user, pass) {
+            MobileState.loginRole = role;
+            MobileState.loginUser = user;
+            MobileState.loginPass = pass;
+            renderLoginScreen();
+        }
+
+        async function submitMobileLogin() {
+            const u = document.getElementById("m-login-user")?.value.trim() || "cashier";
+            const p = document.getElementById("m-login-pass")?.value || "cash123";
+            const res = await callBridge("login", u, p);
+            if (res && res.success && res.user) {
+                MobileState.user = res.user;
+                MobileState.role = res.user.role;
+                MobileState.tab = defaultTabForRole(res.user.role);
+                showMobileToast(`Signed in as ${res.user.name} (${res.user.role})`, "success");
+                await loadRoleWorkspace();
+            } else {
+                showMobileToast((res && res.error) || "Invalid username or password.", "error");
+            }
+        }
+
+        async function mobileLogout() {
+            await callBridge("logout");
+            MobileState.user = null;
+            MobileState.role = null;
+            MobileState.cart = [];
+            MobileState.pendingDraftBill = null;
+            renderLoginScreen();
+            showMobileToast("Workstation signed out", "info");
+        }
+
+        async function loadRoleWorkspace() {
+            if (!MobileState.user) {
+                renderLoginScreen();
+                return;
+            }
+            const u = MobileState.user;
+            document.getElementById("m-btn-logout").style.display = "inline-flex";
+            document.getElementById("m-btn-notif").style.display = "inline-flex";
+            document.getElementById("m-hdr-title").textContent = u.name;
+            document.getElementById("m-hdr-sub").textContent = `${u.role} • ${u.id || 'STF'}`;
+
+            const [meds, discounts, rx, invs, delivs, alerts] = await Promise.all([
+                callBridge("get_all_medicines"),
+                callBridge("get_all_discounts", u.role === "Cashier"),
+                callBridge("get_all_prescriptions"),
+                callBridge("get_all_invoices", 40),
+                callBridge("get_all_deliveries"),
+                callBridge("get_notification_alerts")
+            ]);
+
+            MobileState.medicines = meds || [];
+            MobileState.discounts = discounts || [];
+            MobileState.prescriptions = rx || [];
+            MobileState.invoices = invs || [];
+            MobileState.deliveries = delivs || [];
+            MobileState.alerts = alerts || [];
+
+            if (u.role === "Admin" || u.role === "Store Admin" || u.role === "Super Admin") {
+                const [staff, logs] = await Promise.all([
+                    callBridge("get_all_staff"),
+                    callBridge("get_activity_logs", 30, "ALL", "")
+                ]);
+                MobileState.staff = staff || [];
+                MobileState.auditLogs = logs || [];
+            }
+
+            if (u.role === "Super Admin") {
+                const [tenants, summary, features] = await Promise.all([
+                    callBridge("get_all_tenants"),
+                    callBridge("get_saas_network_summary"),
+                    callBridge("get_system_features")
+                ]);
+                MobileState.tenants = tenants || [];
+                MobileState.saasSummary = summary || {};
+                MobileState.features = features || [];
+            }
+
+            const notifEl = document.getElementById("m-notif-count");
+            if (notifEl) {
+                notifEl.textContent = MobileState.alerts.length;
+                notifEl.style.display = MobileState.alerts.length > 0 ? "inline-flex" : "none";
+            }
+
+            renderBottomNav();
+            renderActiveMobileTab();
+        }
+
+        function renderBottomNav() {
+            const nav = document.getElementById("m-botnav");
+            const r = MobileState.role;
+            let items = [];
+            if (r === "Cashier") {
+                items = [
+                    { id: "pos", icon: "💊", label: "POS" },
+                    { id: "cart", icon: "🛒", label: "Cart", count: MobileState.cart.length },
+                    { id: "offers", icon: "🏷️", label: "Offers", count: MobileState.discounts.length },
+                    { id: "sales", icon: "🧾", label: "Sales" }
+                ];
+            } else if (r === "Super Admin") {
+                items = [
+                    { id: "clients", icon: "🏢", label: "Clients", count: (MobileState.tenants || []).length },
+                    { id: "flags", icon: "⚙️", label: "Modules" },
+                    { id: "overview", icon: "📊", label: "Overview" },
+                    { id: "audit", icon: "🛡️", label: "Audit" }
+                ];
+            } else if (r === "Admin" || r === "Store Admin") {
+                items = [
+                    { id: "home", icon: "👑", label: "HQ Home" },
+                    { id: "offers", icon: "🏷️", label: "Discounts", count: (MobileState.discounts || []).filter(d => d.is_active).length },
+                    { id: "staff", icon: "👥", label: "Staff" },
+                    { id: "audit", icon: "🛡️", label: "Audit" }
+                ];
+            } else if (r === "Pharmacist") {
+                const pendingRx = (MobileState.prescriptions || []).filter(x => (x.status || "").includes("Pending")).length;
+                items = [
+                    { id: "rx", icon: "📋", label: "Rx Queue", count: pendingRx },
+                    { id: "meds", icon: "💊", label: "Catalog" },
+                    { id: "offers", icon: "🏷️", label: "Offers" },
+                    { id: "alerts", icon: "🔔", label: "Alerts", count: (MobileState.alerts || []).length }
+                ];
+            } else if (r === "Inventory Manager") {
+                const lowCnt = (MobileState.medicines || []).filter(m => (parseInt(m.stock, 10) || 0) <= 25).length;
+                items = [
+                    { id: "stock", icon: "📦", label: "Stock" },
+                    { id: "alerts", icon: "⚠️", label: "Alerts", count: lowCnt },
+                    { id: "reorder", icon: "📑", label: "Reorder" },
+                    { id: "offers", icon: "🏷️", label: "Offers" }
+                ];
+            } else {
+                const pendDel = (MobileState.deliveries || []).filter(d => d.status !== "Delivered & Settled").length;
+                items = [
+                    { id: "pending", icon: "📦", label: "To Pack" },
+                    { id: "transit", icon: "🛵", label: "Transit", count: pendDel },
+                    { id: "done", icon: "✅", label: "Delivered" },
+                    { id: "all", icon: "📋", label: "All" }
+                ];
+            }
+
+            nav.innerHTML = items.map(it => `
+                <button type="button" class="m-nav-btn ${MobileState.tab === it.id ? 'active' : ''}" onclick="switchMobileTab('${it.id}')">
+                    <span class="ico">${it.icon}</span>
+                    <span>${it.label}</span>
+                    ${it.count ? `<span class="m-nav-pill">${it.count}</span>` : ''}
+                </button>
+            `).join("");
+            nav.classList.add("visible");
+        }
+
+        function switchMobileTab(tabId) {
+            MobileState.tab = tabId;
+            renderBottomNav();
+            renderActiveMobileTab();
+            document.getElementById("m-main").scrollTop = 0;
+        }
+
+        function getBestMedDiscount(med) {
+            if (!med || String(med.schedule || "").includes("Schedule X")) return null;
+            const active = (MobileState.discounts || []).filter(d => d && d.is_active !== false && d.is_active !== 0);
+            let best = null;
+            const cat = String(med.category || "").toLowerCase();
+            const sched = String(med.schedule || "").toLowerCase();
+            const dte = parseInt(med.days_to_expiry, 10) || 0;
+            active.forEach(d => {
+                const sc = String(d.scope || "").toUpperCase();
+                const tv = String(d.target_value || "").trim();
+                let hit = false;
+                if (sc === "MEDICINE" && med.id === tv) hit = true;
+                else if (sc === "CATEGORY") hit = cat.includes(tv.toLowerCase()) || sched.includes(tv.toLowerCase());
+                else if (sc === "NEAR_EXPIRY") hit = dte > 0 && dte <= (parseInt(tv, 10) || 120);
+                else if (sc === "ALL") hit = true;
+                if (hit && (!best || Number(d.discount_pct) > Number(best.discount_pct))) best = d;
+            });
+            return best;
+        }
+
+        function computeMobileCart() {
+            let mrpSub = 0;
+            let campaignDisc = 0;
+            MobileState.cart.forEach(item => {
+                const mrp = Number(item.med.mrp || 0);
+                const lineMrp = mrp * item.qty;
+                mrpSub += lineMrp;
+                const d = getBestMedDiscount(item.med);
+                if (d) campaignDisc += lineMrp * (Number(d.discount_pct || 0) / 100);
+            });
+            campaignDisc = Number(campaignDisc.toFixed(2));
+            const afterCamp = Math.max(0, mrpSub - campaignDisc);
+            const extraPct = Math.max(0, Math.min(50, Number(MobileState.extraPromoPct) || 0));
+            const extraDisc = Number((afterCamp * (extraPct / 100)).toFixed(2));
+            const afterExtra = Math.max(0, afterCamp - extraDisc);
+            let loyaltyUsed = 0;
+            if (MobileState.redeemLoyalty && MobileState.customerRecord && (MobileState.customerRecord.loyalty_points || 0) > 0 && afterExtra > 1) {
+                loyaltyUsed = Math.min(Number(MobileState.customerRecord.loyalty_points), Math.floor(afterExtra * 0.5));
+            }
+            const totalDisc = Number((campaignDisc + extraDisc + loyaltyUsed).toFixed(2));
+            const total = mrpSub > 0 ? Number(Math.max(1, mrpSub - totalDisc).toFixed(2)) : 0;
+            const gst = Number((total * 0.12).toFixed(2));
+            return { mrpSub: Number(mrpSub.toFixed(2)), campaignDisc, extraDisc, loyaltyUsed, totalDisc, total, gst };
+        }
+
+        function updateFloatingCartBar() {
+            const bar = document.getElementById("m-float-cart");
+            if (MobileState.role !== "Cashier" || MobileState.tab === "cart" || MobileState.cart.length === 0) {
+                bar.classList.remove("visible");
+                return;
+            }
+            const calc = computeMobileCart();
+            const units = MobileState.cart.reduce((s, x) => s + x.qty, 0);
+            document.getElementById("m-float-cart-label").textContent = `🛒 ${units} unit${units > 1 ? 's' : ''} (${MobileState.cart.length} SKU)`;
+            document.getElementById("m-float-cart-sub").textContent = calc.campaignDisc > 0 ? `Saved ₹${calc.campaignDisc.toFixed(2)} via Store Offers` : "Tap to open Cart & Draft Checkout";
+            document.getElementById("m-float-cart-total").textContent = `₹ ${calc.total.toFixed(2)}`;
+            bar.classList.add("visible");
+        }
+
+        function renderActiveMobileTab() {
+            updateFloatingCartBar();
+            const main = document.getElementById("m-main");
+            const r = MobileState.role;
+            const t = MobileState.tab;
+
+            if (r === "Cashier") {
+                if (t === "pos") return renderCashierMobilePos(main);
+                if (t === "cart") return renderCashierMobileCart(main);
+                if (t === "offers") return renderOffersTab(main, true);
+                if (t === "sales") return renderSalesTab(main);
+            } else if (r === "Super Admin") {
+                if (t === "clients") return renderSuperAdminClientsTab(main);
+                if (t === "flags") return renderSuperAdminFlagsTab(main);
+                if (t === "overview") return renderOverviewTab(main);
+                if (t === "audit") return renderAuditTab(main);
+            } else if (r === "Admin" || r === "Store Admin") {
+                if (t === "home") return renderAdminHomeTab(main);
+                if (t === "offers") return renderOffersTab(main, false);
+                if (t === "staff") return renderStaffTab(main);
+                if (t === "audit") return renderAuditTab(main);
+            } else if (r === "Pharmacist") {
+                if (t === "rx") return renderPharmacistRxTab(main);
+                if (t === "meds") return renderCashierMobilePos(main, true);
+                if (t === "offers") return renderOffersTab(main, true);
+                if (t === "alerts") return renderAlertsTab(main);
+            } else if (r === "Inventory Manager") {
+                if (t === "stock") return renderInventoryStockTab(main);
+                if (t === "alerts") return renderAlertsTab(main);
+                if (t === "reorder") return renderInventoryReorderTab(main);
+                if (t === "offers") return renderOffersTab(main, true);
+            } else {
+                return renderDeliveryTab(main, t);
+            }
+        }
+
+        // --- CASHIER MOBILE POS ---
+        function renderCashierMobilePos(main, readOnlyCatalog = false) {
+            const activeDiscs = (MobileState.discounts || []).filter(d => d && d.is_active !== false);
+            const offerStrip = activeDiscs.length > 0 ? `
+                <div style="margin-bottom: 12px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                        <strong style="font-size: 12.5px; color: var(--success);">🏷️ Live Store Offers (${activeDiscs.length})</strong>
+                        <small style="font-size: 11px; color: var(--text-muted);">By Store Admin</small>
+                    </div>
+                    <div class="m-hscroll">
+                        ${activeDiscs.map(d => `
+                            <div class="m-card" style="flex: 0 0 230px; margin-bottom: 0; padding: 10px 12px; border-left: 4px solid var(--success);">
+                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <span class="m-badge b-success">${d.discount_pct}% OFF</span>
+                                    <small style="font-size: 10px; color: var(--text-dim);">Till ${d.valid_until}</small>
+                                </div>
+                                <div style="font-size: 13px; font-weight: 800; margin-top: 5px;">${d.title}</div>
+                                <div style="font-size: 11px; color: var(--text-muted);">${d.target_name || d.target_value}</div>
+                                <div style="font-size: 10.5px; color: var(--text-dim); margin-top: 3px;">Decided by: <strong>${d.approved_by}</strong></div>
+                            </div>
+                        `).join("")}
+                    </div>
+                </div>
+            ` : '';
+
+            const q = MobileState.posSearch.toLowerCase();
+            const f = MobileState.posFilter;
+            const filtered = (MobileState.medicines || []).filter(m => {
+                if (q && !`${m.name} ${m.generic} ${m.batch} ${m.id} ${m.category}`.toLowerCase().includes(q)) return false;
+                if (f === "OFFER" && !getBestMedDiscount(m)) return false;
+                if (f === "OTC" && String(m.schedule || "") !== "OTC") return false;
+                if (f === "LOW" && (parseInt(m.stock, 10) || 0) > 25) return false;
+                return true;
+            });
+
+            const medCards = filtered.map(m => {
+                const mrp = Number(m.mrp || 0);
+                const stock = parseInt(m.stock, 10) || 0;
+                const disc = getBestMedDiscount(m);
+                const net = disc ? Number((mrp * (1 - disc.discount_pct / 100)).toFixed(2)) : mrp;
+                const inCart = MobileState.cart.find(c => c.med.id === m.id);
+                return `
+                <div class="m-card" style="padding: 12px;">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
+                        <div style="min-width: 0; flex: 1;">
+                            <div style="font-size: 14px; font-weight: 800;">${m.name}</div>
+                            <div style="font-size: 11.5px; color: var(--text-muted);">${m.generic || ''}</div>
+                            <div style="display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px;">
+                                <span class="m-badge ${stock < 20 ? 'b-danger' : 'b-teal'}">Stock: ${stock}</span>
+                                <span class="m-badge b-info">${m.batch || 'STD'}</span>
+                                ${disc ? `<span class="m-badge b-success">🏷️ ${disc.discount_pct}% OFF • ${disc.approved_by}</span>` : ''}
+                            </div>
+                        </div>
+                        <div style="text-align: right; flex-shrink: 0;">
+                            ${disc ? `<div style="font-size: 11px; text-decoration: line-through; color: var(--text-dim);">₹${mrp.toFixed(2)}</div><div style="font-size: 16px; font-weight: 800; color: var(--success);">₹${net.toFixed(2)}</div>`
+                                   : `<div style="font-size: 16px; font-weight: 800; color: var(--brand);">₹${mrp.toFixed(2)}</div>`}
+                            ${readOnlyCatalog ? `<small style="font-size: 10.5px; color: var(--text-dim);">${m.schedule || 'OTC'}</small>` : `
+                            <div style="margin-top: 8px;">
+                                ${inCart ? `
+                                    <div style="display: inline-flex; align-items: center; gap: 6px; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 9px; padding: 2px;">
+                                        <button type="button" class="m-btn m-btn-ghost m-btn-sm" style="padding: 2px 9px;" onclick="mobileCartDelta('${m.id}', -1)">−</button>
+                                        <strong style="min-width: 18px; text-align: center; font-size: 13px;">${inCart.qty}</strong>
+                                        <button type="button" class="m-btn m-btn-brand m-btn-sm" style="padding: 2px 9px;" onclick="mobileCartDelta('${m.id}', 1)">+</button>
+                                    </div>
+                                ` : `<button type="button" class="m-btn m-btn-brand m-btn-sm" onclick="mobileAddToCart('${m.id}')">+ Add</button>`}
+                            </div>`}
+                        </div>
+                    </div>
+                </div>`;
+            }).join("");
+
+            main.innerHTML = `
+                ${!readOnlyCatalog ? offerStrip : ''}
+                <div style="margin-bottom: 10px;">
+                    <input type="search" id="m-pos-search" class="m-input" placeholder="🔍 Search medicine, generic or batch..." value="${MobileState.posSearch}" oninput="onMobilePosSearch(this.value)">
+                </div>
+                <div class="m-hscroll" style="margin-bottom: 12px;">
+                    ${[["ALL", "All SKUs"], ["OFFER", "🏷️ On Offer"], ["OTC", "OTC"], ["LOW", "⚠️ Low Stock"]].map(([k, lbl]) => `
+                        <button type="button" class="m-chip ${MobileState.posFilter === k ? 'active' : ''}" onclick="setMobilePosFilter('${k}')">${lbl}</button>
+                    `).join("")}
+                </div>
+                ${medCards || '<div class="m-card" style="text-align: center; color: var(--text-muted);">No matching medicines found.</div>'}
+            `;
+        }
+
+        function onMobilePosSearch(val) {
+            MobileState.posSearch = val;
+            renderCashierMobilePos(document.getElementById("m-main"), MobileState.role === "Pharmacist");
+            const el = document.getElementById("m-pos-search");
+            if (el) { el.focus(); el.setSelectionRange(val.length, val.length); }
+        }
+
+        function setMobilePosFilter(f) {
+            MobileState.posFilter = f;
+            renderActiveMobileTab();
+        }
+
+        function mobileAddToCart(medId) {
+            const med = MobileState.medicines.find(m => m.id === medId);
+            if (!med) return;
+            if ((parseInt(med.days_to_expiry, 10) || 1) <= 0) {
+                showMobileToast(`${med.name} is expired & blocked by FEFO`, "error");
+                return;
+            }
+            if ((parseInt(med.stock, 10) || 0) <= 0) {
+                showMobileToast(`${med.name} is out of stock`, "warning");
+                return;
+            }
+            const ex = MobileState.cart.find(c => c.med.id === medId);
+            if (ex) ex.qty = Math.min(med.stock, ex.qty + 1);
+            else MobileState.cart.push({ med, qty: 1 });
+            renderBottomNav();
+            renderActiveMobileTab();
+            showMobileToast(`Added ${med.name} to cart`, "success");
+        }
+
+        function mobileCartDelta(medId, delta) {
+            const item = MobileState.cart.find(c => c.med.id === medId);
+            if (!item) return;
+            const next = item.qty + delta;
+            if (next > (item.med.stock || 0)) {
+                showMobileToast(`Only ${item.med.stock} units available`, "warning");
+                return;
+            }
+            item.qty = next;
+            if (item.qty <= 0) MobileState.cart = MobileState.cart.filter(c => c.med.id !== medId);
+            renderBottomNav();
+            renderActiveMobileTab();
+        }
+
+        function renderCashierMobileCart(main) {
+            if (MobileState.cart.length === 0) {
+                main.innerHTML = `
+                    <div class="m-card" style="text-align: center; padding: 36px 16px;">
+                        <div style="font-size: 38px;">🛒</div>
+                        <h3 style="margin-top: 10px;">Your Billing Cart is Empty</h3>
+                        <p style="font-size: 13px; color: var(--text-muted); margin-top: 6px;">Add medicines from the POS catalog to calculate offers and generate GST bills.</p>
+                        <button type="button" class="m-btn m-btn-brand" style="margin-top: 14px;" onclick="switchMobileTab('pos')">💊 Browse POS Catalog</button>
+                    </div>
+                `;
+                return;
+            }
+
+            const calc = computeMobileCart();
+            const itemsHtml = MobileState.cart.map(i => {
+                const disc = getBestMedDiscount(i.med);
+                const mrp = Number(i.med.mrp || 0);
+                const netUnit = disc ? Number((mrp * (1 - disc.discount_pct / 100)).toFixed(2)) : mrp;
+                return `
+                <div class="m-card" style="padding: 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+                    <div style="min-width: 0; flex: 1;">
+                        <strong style="font-size: 13.5px;">${i.med.name}</strong>
+                        <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
+                            ${disc ? `<span style="text-decoration: line-through;">₹${mrp.toFixed(2)}</span> <strong style="color: var(--success);">₹${netUnit.toFixed(2)}</strong> • 🏷️ ${disc.discount_pct}% OFF` : `₹${mrp.toFixed(2)} each`}
+                        </div>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 6px;">
+                        <button type="button" class="m-btn m-btn-ghost m-btn-sm" onclick="mobileCartDelta('${i.med.id}', -1)">−</button>
+                        <strong style="min-width: 18px; text-align: center;">${i.qty}</strong>
+                        <button type="button" class="m-btn m-btn-brand m-btn-sm" onclick="mobileCartDelta('${i.med.id}', 1)">+</button>
+                    </div>
+                </div>`;
+            }).join("");
+
+            main.innerHTML = `
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                    <strong style="font-size: 15px;">🛒 Billing Cart (${MobileState.cart.length} SKUs)</strong>
+                    <button type="button" class="m-btn m-btn-ghost m-btn-sm" onclick="MobileState.cart=[]; renderBottomNav(); renderActiveMobileTab();">Clear All</button>
+                </div>
+                ${itemsHtml}
+                <div class="m-card">
+                    <div class="m-field">
+                        <label class="m-label">Customer 10-Digit Mobile (Optional / Loyalty)</label>
+                        <input type="tel" id="m-cust-phone" class="m-input" maxlength="10" inputmode="numeric" placeholder="e.g., 9876543210" value="${MobileState.customerPhone}" oninput="onMobilePhoneInput(this.value)">
+                    </div>
+                    <div class="m-field">
+                        <label class="m-label">Customer Name</label>
+                        <input type="text" id="m-cust-name" class="m-input" placeholder="Counter Customer" value="${MobileState.customerName}" oninput="MobileState.customerName=this.value">
+                    </div>
+                    <div class="m-field" style="margin-bottom: 4px;">
+                        <label class="m-label">Extra Counter Promo (Senior / Staff)</label>
+                        <select class="m-select" onchange="MobileState.extraPromoPct=Number(this.value)||0; renderActiveMobileTab();">
+                            <option value="0" ${MobileState.extraPromoPct === 0 ? 'selected' : ''}>No Extra Promo (0%)</option>
+                            <option value="5" ${MobileState.extraPromoPct === 5 ? 'selected' : ''}>5% Store Promo</option>
+                            <option value="10" ${MobileState.extraPromoPct === 10 ? 'selected' : ''}>10% Senior Citizen</option>
+                            <option value="15" ${MobileState.extraPromoPct === 15 ? 'selected' : ''}>15% Hospital / Staff</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="m-card" style="background: var(--bg-subtle);">
+                    <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px;">
+                        <span style="color: var(--text-muted);">Subtotal (MRP)</span><strong>₹ ${calc.mrpSub.toFixed(2)}</strong>
+                    </div>
+                    ${calc.campaignDisc > 0 ? `<div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; color: var(--success); font-weight: 700;"><span>🏷️ Pharmacy Offer Savings (Admin)</span><span>- ₹ ${calc.campaignDisc.toFixed(2)}</span></div>` : ''}
+                    ${calc.totalDisc > 0 ? `<div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 5px; color: var(--success);"><span>Total Discount</span><span>- ₹ ${calc.totalDisc.toFixed(2)}</span></div>` : ''}
+                    <div style="display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 8px;">
+                        <span style="color: var(--text-muted);">GST (Included 12%)</span><span>₹ ${calc.gst.toFixed(2)}</span>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; font-size: 18px; font-weight: 800; color: var(--brand); border-top: 1px solid var(--border); padding-top: 8px; margin-bottom: 12px;">
+                        <span>Payable Total</span><span>₹ ${calc.total.toFixed(2)}</span>
+                    </div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px;">
+                        <button type="button" class="m-btn m-btn-success" onclick="stageMobileDraftBill('Cash')">💵 Cash</button>
+                        <button type="button" class="m-btn m-btn-brand" onclick="stageMobileDraftBill('UPI / QR')">📱 UPI</button>
+                        <button type="button" class="m-btn m-btn-ghost" onclick="stageMobileDraftBill('Card')">💳 Card</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function onMobilePhoneInput(raw) {
+            const digits = String(raw || "").replace(/\D/g, "").slice(0, 10);
+            MobileState.customerPhone = digits;
+            const el = document.getElementById("m-cust-phone");
+            if (el && el.value !== digits) el.value = digits;
+        }
+
+        function stageMobileDraftBill(method) {
+            if (MobileState.cart.length === 0) return;
+            const phone = MobileState.customerPhone;
+            if (phone && !/^[6-9]\d{9}$/.test(phone)) {
+                showMobileToast("Mobile must be 10 digits starting with 6-9", "error");
+                return;
+            }
+            const calc = computeMobileCart();
+            const invData = {
+                invoice_id: `INV-${Date.now().toString().slice(-8)}`,
+                timestamp: new Date().toISOString().replace("T", " ").slice(0, 19),
+                patient_name: (MobileState.customerName || "").trim() || "Counter Customer",
+                patient_phone: phone,
+                cashier_name: MobileState.user ? MobileState.user.name : "Cashier",
+                payment_method: method,
+                subtotal: Number(Math.max(0, calc.total - calc.gst).toFixed(2)),
+                gst_amount: calc.gst,
+                total_amount: calc.total,
+                discount_amount: calc.totalDisc,
+                campaign_discount_amount: calc.campaignDisc,
+                loyalty_points_redeemed: calc.loyaltyUsed,
+                items: MobileState.cart.map(i => ({
+                    med_id: i.med.id,
+                    name: i.med.name,
+                    batch: i.med.batch,
+                    qty: i.qty,
+                    rate: i.med.mrp,
+                    amount: i.med.mrp * i.qty
+                }))
+            };
+            MobileState.pendingDraftBill = invData;
+            openMobileReceiptSheet(invData, true);
+        }
+
+        function openMobileReceiptSheet(inv, isDraft = false) {
+            const rows = (inv.items || []).map(i => `
+                <div style="display: flex; justify-content: space-between; font-size: 12.5px; padding: 5px 0; border-bottom: 1px dashed var(--border);">
+                    <span>${i.name} × ${i.qty}</span>
+                    <strong>₹ ${Number(i.amount).toFixed(2)}</strong>
+                </div>
+            `).join("");
+            const body = `
+                ${isDraft ? `
+                <div style="background: var(--warning-soft); color: var(--warning); padding: 10px; border-radius: 10px; font-size: 12px; font-weight: 700; margin-bottom: 12px;">
+                    ⚠️ Draft Bill Preview (Not Finalized) — Stock is not deducted yet. Tap Edit or Cancel below before Print or Done.
+                </div>` : ''}
+                <div style="font-size: 13px; margin-bottom: 10px;">
+                    <div><strong>${inv.invoice_id}</strong> • ${inv.timestamp}</div>
+                    <div>Customer: <strong>${inv.patient_name}</strong></div>
+                    ${isDraft ? `
+                    <div style="margin-top: 6px; display: flex; align-items: center; gap: 8px;">
+                        <span>Payment:</span>
+                        <select class="m-select" style="width: auto; padding: 4px 10px; font-size: 14px;" onchange="if(MobileState.pendingDraftBill){MobileState.pendingDraftBill.payment_method=this.value;}">
+                            <option value="Cash" ${inv.payment_method === 'Cash' ? 'selected' : ''}>💵 Cash</option>
+                            <option value="UPI / QR" ${inv.payment_method === 'UPI / QR' ? 'selected' : ''}>📱 UPI / QR</option>
+                            <option value="Card" ${inv.payment_method === 'Card' ? 'selected' : ''}>💳 Card</option>
+                        </select>
+                    </div>` : `<div>Payment: <strong>${inv.payment_method}</strong></div>`}
+                </div>
+                <div style="margin-bottom: 10px;">${rows}</div>
+                <div style="text-align: right; font-size: 13px; line-height: 1.6;">
+                    <div>Subtotal: ₹ ${Number(inv.subtotal || 0).toFixed(2)}</div>
+                    ${Number(inv.discount_amount || 0) > 0 ? `<div style="color: var(--success);">Savings: - ₹ ${Number(inv.discount_amount).toFixed(2)}</div>` : ''}
+                    <div>GST (12%): ₹ ${Number(inv.gst_amount || 0).toFixed(2)}</div>
+                    <div style="font-size: 17px; font-weight: 800; color: var(--brand);">TOTAL: ₹ ${Number(inv.total_amount || 0).toFixed(2)}</div>
+                </div>
+            `;
+            const footer = isDraft ? `
+                <button type="button" class="m-btn m-btn-ghost" onclick="editMobileDraftBill()">✏️ Edit Bill</button>
+                <button type="button" class="m-btn m-btn-danger" onclick="cancelMobileDraftBill()">❌ Cancel Bill</button>
+                <button type="button" class="m-btn m-btn-brand" onclick="finalizeMobileDraftBill(true)">🖨️ Print & Finalize</button>
+                <button type="button" class="m-btn m-btn-success" onclick="finalizeMobileDraftBill(false)">✅ Done (Save)</button>
+            ` : `
+                <button type="button" class="m-btn m-btn-brand" onclick="window.print()">🖨️ Print</button>
+                <button type="button" class="m-btn m-btn-ghost" onclick="closeSheet()">Done</button>
+            `;
+            openSheet(isDraft ? `📝 Draft Bill — ${inv.invoice_id}` : `🧾 Receipt — ${inv.invoice_id}`, body, footer);
+        }
+
+        function editMobileDraftBill() {
+            MobileState.pendingDraftBill = null;
+            closeSheet();
+            showMobileToast("Returned to cart to edit bill", "info");
+        }
+
+        function cancelMobileDraftBill() {
+            MobileState.pendingDraftBill = null;
+            MobileState.cart = [];
+            MobileState.customerPhone = "";
+            MobileState.customerName = "";
+            closeSheet();
+            renderBottomNav();
+            switchMobileTab("pos");
+            showMobileToast("Bill cancelled — no invoice saved", "warning");
+        }
+
+        async function finalizeMobileDraftBill(shouldPrint) {
+            if (!MobileState.pendingDraftBill || MobileState.isFinalizing) return;
+            MobileState.isFinalizing = true;
+            const inv = MobileState.pendingDraftBill;
+            try {
+                const res = await callBridge("create_invoice", inv);
+                if (res && res.success) {
+                    MobileState.pendingDraftBill = null;
+                    MobileState.cart = [];
+                    MobileState.customerPhone = "";
+                    MobileState.customerName = "";
+                    showMobileToast(`Invoice ${inv.invoice_id} saved (${inv.payment_method})`, "success");
+                    await loadRoleWorkspace();
+                    if (shouldPrint) {
+                        openMobileReceiptSheet(inv, false);
+                        setTimeout(() => window.print(), 150);
+                    } else {
+                        closeSheet();
+                    }
+                } else {
+                    showMobileToast((res && res.error) || "Could not finalize invoice", "error");
+                }
+            } finally {
+                MobileState.isFinalizing = false;
+            }
+        }
+
+        // --- OFFERS / DISCOUNTS GOVERNANCE TAB ---
+        function renderOffersTab(main, readOnly) {
+            const list = MobileState.discounts || [];
+            const cards = list.map(d => `
+                <div class="m-card" style="border-left: 4px solid ${d.is_active ? 'var(--success)' : 'var(--warning)'};">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span class="m-badge b-success" style="font-size: 12px;">${d.discount_pct}% OFF</span>
+                        <span class="m-badge ${d.is_active ? 'b-teal' : 'b-warning'}">${d.is_active ? 'Active on POS' : 'Paused'}</span>
+                    </div>
+                    <div style="font-size: 14.5px; font-weight: 800; margin-top: 6px;">${d.title}</div>
+                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">Scope: <strong>${d.scope}</strong> • ${d.target_name || d.target_value}</div>
+                    <div style="font-size: 11.5px; color: var(--text-dim); margin-top: 6px;">⚖️ Decided by: <strong>${d.approved_by}</strong> [${d.approver_role}] • Valid till ${d.valid_until}</div>
+                    ${!readOnly ? `
+                    <div style="display: flex; gap: 8px; margin-top: 10px;">
+                        <button type="button" class="m-btn m-btn-ghost m-btn-sm" onclick="toggleMobileDiscount('${d.discount_id}', ${!d.is_active})">${d.is_active ? '⏸️ Pause' : '▶️ Activate'}</button>
+                        <button type="button" class="m-btn m-btn-danger m-btn-sm" onclick="deleteMobileDiscount('${d.discount_id}')">🗑️ Delete</button>
+                    </div>` : ''}
+                </div>
+            `).join("");
+
+            main.innerHTML = `
+                <div class="m-card" style="background: var(--brand-soft); border-color: transparent;">
+                    <strong style="font-size: 13px; color: var(--brand);">⚖️ Who Decides Pharmacy Discounts?</strong>
+                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">Store Admin approves medicine & category offers (Schedule X excluded). Super Admin controls the policy kill-switch. Cashiers see & apply offers read-only.</div>
+                    ${!readOnly ? `<button type="button" class="m-btn m-btn-brand m-btn-sm m-btn-block" style="margin-top: 10px;" onclick="openMobileCreateDiscountSheet()">➕ Authorize New Discount</button>` : ''}
+                </div>
+                ${cards || '<div class="m-card" style="text-align: center; color: var(--text-muted);">No active discount campaigns.</div>'}
+            `;
+        }
+
+        function openMobileCreateDiscountSheet() {
+            const medOpts = (MobileState.medicines || []).filter(m => !String(m.schedule || "").includes("Schedule X"))
+                .map(m => `<option value="${m.id}">${m.name} (₹${Number(m.mrp || 0).toFixed(0)})</option>`).join("");
+            openSheet("➕ Authorize Pharmacy Discount", `
+                <div class="m-field"><label class="m-label">Campaign Title *</label><input class="m-input" id="md-title" placeholder="e.g., Monsoon Relief Offer"></div>
+                <div class="m-field"><label class="m-label">Target Medicine</label><select class="m-select" id="md-target">${medOpts}</select></div>
+                <div class="m-field"><label class="m-label">Discount % (0.5 - 50)</label><input type="number" class="m-input" id="md-pct" value="10" min="0.5" max="50" step="0.5"></div>
+            `, `<button type="button" class="m-btn m-btn-brand" onclick="submitMobileDiscount()">✅ Publish Discount</button><button type="button" class="m-btn m-btn-ghost" onclick="closeSheet()">Cancel</button>`);
+        }
+
+        async function submitMobileDiscount() {
+            const title = document.getElementById("md-title")?.value.trim() || "";
+            const target = document.getElementById("md-target")?.value || "";
+            const pct = parseFloat(document.getElementById("md-pct")?.value || "10");
+            const res = await callBridge("create_discount_campaign", { title, scope: "MEDICINE", target_value: target, discount_pct: pct, is_active: true });
+            if (res && res.success) {
+                showMobileToast(`Published ${res.discount_pct}% OFF!`, "success");
+                closeSheet();
+                await loadRoleWorkspace();
+            } else {
+                showMobileToast((res && res.error) || "Failed to publish discount", "error");
+            }
+        }
+
+        async function toggleMobileDiscount(id, state) {
+            const res = await callBridge("toggle_discount_campaign", id, state);
+            if (res && res.success) { showMobileToast(`Offer ${state ? 'activated' : 'paused'}`, "info"); await loadRoleWorkspace(); }
+            else showMobileToast((res && res.error) || "Blocked", "error");
+        }
+
+        async function deleteMobileDiscount(id) {
+            if (!confirm(`Delete campaign ${id}?`)) return;
+            const res = await callBridge("delete_discount_campaign", id);
+            if (res && res.success) { showMobileToast("Offer deleted", "warning"); await loadRoleWorkspace(); }
+            else showMobileToast((res && res.error) || "Blocked", "error");
+        }
+
+        // --- SUPER ADMIN SAAS MULTI-PHARMACY CONSOLE ---
+        function renderSuperAdminClientsTab(main) {
+            const s = MobileState.saasSummary || {};
+            const q = MobileState.tenantSearch.toLowerCase();
+            const list = (MobileState.tenants || []).filter(t => !q || `${t.pharmacy_name} ${t.city} ${t.owner_name} ${t.license_key}`.toLowerCase().includes(q));
+            const cards = list.map(t => {
+                const stBadge = t.status === "Active" ? "b-success" : (t.status === "Trial" ? "b-warning" : "b-danger");
+                const isManaging = t.tenant_id === MobileState.activeTenantId;
+                return `
+                <div class="m-card" style="${isManaging ? 'border-color: var(--purple); background: var(--purple-soft);' : ''}">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px;">
+                        <div>
+                            <strong style="font-size: 14.5px;">${t.pharmacy_name}</strong>
+                            <div style="font-size: 11.5px; color: var(--text-muted);">${t.tenant_id} • ${t.city} • DL: ${t.drug_license}</div>
+                        </div>
+                        <span class="m-badge ${stBadge}">${t.status}</span>
+                    </div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0;">
+                        <span class="m-badge b-purple">${t.plan}</span>
+                        <span class="m-badge b-teal">₹ ${Number(t.monthly_fee || 0).toLocaleString('en-IN')}/mo</span>
+                        <span class="m-badge b-info">${(t.modules || []).length} Modules</span>
+                    </div>
+                    <div style="font-size: 11.5px; color: var(--text-muted);">🔑 <code>${t.license_key}</code> • Exp: ${t.license_expiry}</div>
+                    <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">👤 ${t.owner_name} • 📞 ${t.owner_phone}</div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px;">
+                        <button type="button" class="m-btn m-btn-purple m-btn-sm" onclick="MobileState.activeTenantId='${t.tenant_id}'; showMobileToast('Managing ${t.pharmacy_name}', 'info'); renderActiveMobileTab();">🎯 Manage</button>
+                        <button type="button" class="m-btn m-btn-ghost m-btn-sm" onclick="openMobileHandoverKit('${t.tenant_id}')">📋 Kit</button>
+                        <button type="button" class="m-btn m-btn-ghost m-btn-sm" onclick="toggleMobileTenantStatus('${t.tenant_id}', '${t.status === 'Suspended' ? 'Active' : 'Suspended'}')">${t.status === 'Suspended' ? '▶️ Activate' : '⏸️ Suspend'}</button>
+                    </div>
+                </div>`;
+            }).join("");
+
+            main.innerHTML = `
+                <div class="m-hero m-hero-purple">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div>
+                            <div style="font-size: 11px; font-weight: 700; opacity: 0.85;">SAAS PORTFOLIO MRR</div>
+                            <div style="font-size: 26px; font-weight: 800; margin-top: 2px;">₹ ${Number(s.monthly_recurring_revenue || 0).toLocaleString('en-IN')} / mo</div>
+                            <div style="font-size: 12px; opacity: 0.9; margin-top: 3px;">${s.total_tenants || 0} Pharmacies • ${s.active_count || 0} Active • ${s.trial_count || 0} Trial • ${s.suspended_count || 0} Hold</div>
+                        </div>
+                        <button type="button" class="m-btn m-btn-success m-btn-sm" onclick="openMobileOnboardTenantSheet()">➕ Sell</button>
+                    </div>
+                </div>
+                <div class="m-field">
+                    <input type="search" id="m-tenant-search" class="m-input" placeholder="🔍 Search store, city, owner or key..." value="${MobileState.tenantSearch}" oninput="MobileState.tenantSearch=this.value; renderSuperAdminClientsTab(document.getElementById('m-main')); document.getElementById('m-tenant-search')?.focus();">
+                </div>
+                ${cards}
+            `;
+        }
+
+        function openMobileOnboardTenantSheet() {
+            openSheet("🏢 Sell & Onboard New Pharmacy", `
+                <div class="m-field"><label class="m-label">Pharmacy Business Name *</label><input class="m-input" id="mt-name" placeholder="e.g., MedCare Wellness"></div>
+                <div class="m-field"><label class="m-label">City *</label><input class="m-input" id="mt-city" placeholder="e.g., Bengaluru"></div>
+                <div class="m-field"><label class="m-label">Owner Name *</label><input class="m-input" id="mt-owner" placeholder="e.g., Dr. Kavita Nair"></div>
+                <div class="m-field"><label class="m-label">Owner Phone *</label><input class="m-input" id="mt-phone" placeholder="e.g., 9845011223"></div>
+                <div class="m-field"><label class="m-label">Drug License No. *</label><input class="m-input" id="mt-dl" placeholder="e.g., KA-BLR-2026-8812"></div>
+                <div class="m-field">
+                    <label class="m-label">Subscription Plan</label>
+                    <select class="m-select" id="mt-plan" onchange="document.getElementById('mt-fee').value = this.value==='Starter'?1999:(this.value==='Enterprise Chain'?9999:4999);">
+                        <option value="Starter">Starter (₹1,999/mo)</option>
+                        <option value="Pro Clinical" selected>Pro Clinical (₹4,999/mo)</option>
+                        <option value="Enterprise Chain">Enterprise Chain (₹9,999/mo)</option>
+                    </select>
+                </div>
+                <div class="m-field"><label class="m-label">Monthly Fee (₹)</label><input type="number" class="m-input" id="mt-fee" value="4999"></div>
+            `, `<button type="button" class="m-btn m-btn-purple" onclick="submitMobileTenant()">✅ Provision License</button><button type="button" class="m-btn m-btn-ghost" onclick="closeSheet()">Cancel</button>`);
+        }
+
+        async function submitMobileTenant() {
+            const payload = {
+                pharmacy_name: document.getElementById("mt-name")?.value.trim() || "",
+                city: document.getElementById("mt-city")?.value.trim() || "",
+                owner_name: document.getElementById("mt-owner")?.value.trim() || "",
+                owner_phone: document.getElementById("mt-phone")?.value.trim() || "",
+                drug_license: document.getElementById("mt-dl")?.value.trim() || "",
+                plan: document.getElementById("mt-plan")?.value || "Pro Clinical",
+                monthly_fee: parseFloat(document.getElementById("mt-fee")?.value || "4999"),
+                status: "Active"
+            };
+            const res = await callBridge("create_tenant", payload);
+            if (res && res.success && res.tenant) {
+                MobileState.activeTenantId = res.tenant.tenant_id;
+                showMobileToast(`Onboarded ${res.tenant.pharmacy_name}!`, "success");
+                closeSheet();
+                await loadRoleWorkspace();
+                openMobileHandoverKit(res.tenant.tenant_id);
+            } else {
+                showMobileToast((res && res.error) || "Onboarding failed", "error");
+            }
+        }
+
+        function openMobileHandoverKit(tenantId) {
+            const t = (MobileState.tenants || []).find(x => x.tenant_id === tenantId);
+            if (!t) return;
+            const txt = `TQM Pharm License Kit\nStore: ${t.pharmacy_name} (${t.city})\nTenant ID: ${t.tenant_id}\nLicense Key: ${t.license_key}\nPlan: ${t.plan} (₹${t.monthly_fee}/mo)\nAdmin Login: ${t.admin_username}\nExpires: ${t.license_expiry}`;
+            openSheet(`📋 Handover Kit — ${t.pharmacy_name}`, `<textarea id="m-kit-txt" class="m-textarea" rows="7" readonly>${txt}</textarea>`,
+                `<button type="button" class="m-btn m-btn-brand" onclick="navigator.clipboard?.writeText(document.getElementById('m-kit-txt').value); showMobileToast('Copied!', 'success');">📋 Copy Kit</button><button type="button" class="m-btn m-btn-ghost" onclick="closeSheet()">Done</button>`);
+        }
+
+        async function toggleMobileTenantStatus(id, status) {
+            const res = await callBridge("set_tenant_status", id, status);
+            if (res && res.success) { showMobileToast(`${id} -> ${status}`, "info"); await loadRoleWorkspace(); }
+            else showMobileToast((res && res.error) || "Failed", "error");
+        }
+
+        function renderSuperAdminFlagsTab(main) {
+            main.innerHTML = (MobileState.features || []).map(f => `
+                <div class="m-card" style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+                    <div style="min-width: 0; flex: 1;">
+                        <strong style="font-size: 13.5px;">${f.name}</strong>
+                        <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">${f.description || f.feature_key}</div>
+                    </div>
+                    <label class="m-switch">
+                        <input type="checkbox" ${f.enabled ? 'checked' : ''} onchange="toggleMobileFeatureFlag('${f.feature_key}', this.checked)">
+                        <span class="m-slider"></span>
+                    </label>
+                </div>
+            `).join("");
+        }
+
+        async function toggleMobileFeatureFlag(key, val) {
+            const res = await callBridge("update_feature_flag", key, val);
+            if (res && res.success) { showMobileToast(`Updated ${key}`, "info"); await loadRoleWorkspace(); }
+        }
+
+        // --- ADMIN / OVERVIEW / STAFF / AUDIT / PHARMACIST / INVENTORY / DELIVERY ---
+        function renderAdminHomeTab(main) {
+            const rev = (MobileState.invoices || []).reduce((s, x) => s + Number(x.total_amount || 0), 0);
+            const low = (MobileState.medicines || []).filter(m => (parseInt(m.stock, 10) || 0) <= 25).length;
+            const activeOff = (MobileState.discounts || []).filter(d => d.is_active).length;
+            main.innerHTML = `
+                <div class="m-kpi-grid">
+                    <div class="m-kpi"><div class="m-kpi-label">Invoices Total</div><div class="m-kpi-val" style="color: var(--brand);">₹ ${rev.toFixed(0)}</div></div>
+                    <div class="m-kpi"><div class="m-kpi-label">Catalog SKUs</div><div class="m-kpi-val">${MobileState.medicines.length}</div></div>
+                    <div class="m-kpi"><div class="m-kpi-label">Low Stock</div><div class="m-kpi-val" style="color: var(--warning);">${low}</div></div>
+                    <div class="m-kpi"><div class="m-kpi-label">Active Offers</div><div class="m-kpi-val" style="color: var(--success);">${activeOff}</div></div>
+                </div>
+                <div class="m-card">
+                    <strong style="font-size: 14px;">Recent Invoices</strong>
+                    ${(MobileState.invoices || []).slice(0, 5).map(i => `
+                        <div style="display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 12.5px;">
+                            <span><strong>${i.invoice_id}</strong> • ${i.patient_name}</span>
+                            <strong style="color: var(--brand);">₹ ${Number(i.total_amount || 0).toFixed(2)}</strong>
+                        </div>
+                    `).join("")}
+                </div>
+            `;
+        }
+
+        function renderOverviewTab(main) {
+            main.innerHTML = `
+                <div class="m-kpi-grid">
+                    <div class="m-kpi"><div class="m-kpi-label">Medicines</div><div class="m-kpi-val">${MobileState.medicines.length}</div></div>
+                    <div class="m-kpi"><div class="m-kpi-label">Staff Users</div><div class="m-kpi-val">${MobileState.staff.length}</div></div>
+                    <div class="m-kpi"><div class="m-kpi-label">Invoices</div><div class="m-kpi-val">${MobileState.invoices.length}</div></div>
+                    <div class="m-kpi"><div class="m-kpi-label">Deliveries</div><div class="m-kpi-val">${MobileState.deliveries.length}</div></div>
+                </div>
+                <button type="button" class="m-btn m-btn-purple m-btn-block" onclick="callBridge('backup_database').then(r => showMobileToast(r && r.success ? 'Snapshot saved!' : 'Backup ready', 'success'))">💾 Download Database Snapshot</button>
+            `;
+        }
+
+        function renderStaffTab(main) {
+            main.innerHTML = (MobileState.staff || []).map(s => `
+                <div class="m-card" style="display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <strong>${s.name}</strong> <small style="color: var(--text-dim);">(${s.id})</small>
+                        <div style="font-size: 12px; color: var(--text-muted);"><code>${s.username}</code> • ${s.branch || 'Branch #01'}</div>
+                    </div>
+                    <div style="text-align: right;">
+                        <span class="m-badge b-info">${s.role}</span><br>
+                        <small style="color: var(--success); font-weight: 700;">${s.status || 'Active'}</small>
+                    </div>
+                </div>
+            `).join("");
+        }
+
+        function renderAuditTab(main) {
+            main.innerHTML = (MobileState.auditLogs || []).slice(0, 25).map(l => `
+                <div class="m-card" style="border-left: 4px solid ${l.level === 'CRITICAL' ? 'var(--danger)' : (l.level === 'WARN' ? 'var(--warning)' : 'var(--brand)')};">
+                    <div style="display: flex; justify-content: space-between; font-size: 11px; color: var(--text-dim);">
+                        <span>${l.user_name} (${l.role})</span><span>${l.timestamp}</span>
+                    </div>
+                    <div style="font-size: 13.5px; font-weight: 800; margin-top: 3px;">${l.action}</div>
+                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">${l.details}</div>
+                </div>
+            `).join("");
+        }
+
+        function renderSalesTab(main) {
+            main.innerHTML = (MobileState.invoices || []).slice(0, 25).map(i => `
+                <div class="m-card" style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                    <div>
+                        <strong style="font-size: 13.5px;">${i.invoice_id}</strong>
+                        <div style="font-size: 12px; color: var(--text-muted);">${i.patient_name} • ${i.payment_method}</div>
+                        <small style="font-size: 11px; color: var(--text-dim);">${i.timestamp}</small>
+                    </div>
+                    <div style="text-align: right;">
+                        <strong style="font-size: 15px; color: var(--brand);">₹ ${Number(i.total_amount || 0).toFixed(2)}</strong><br>
+                        <button type="button" class="m-btn m-btn-ghost m-btn-sm" style="margin-top: 4px;" onclick="viewMobilePastInvoice('${i.invoice_id}')">🧾 Receipt</button>
+                    </div>
+                </div>
+            `).join("") || '<div class="m-card">No invoices yet.</div>';
+        }
+
+        function viewMobilePastInvoice(id) {
+            const inv = (MobileState.invoices || []).find(x => x.invoice_id === id);
+            if (inv) openMobileReceiptSheet(inv, false);
+        }
+
+        function renderPharmacistRxTab(main) {
+            main.innerHTML = (MobileState.prescriptions || []).map(r => `
+                <div class="m-card">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <strong>${r.patient_name}</strong>
+                        <span class="m-badge ${(r.status || '').includes('Pending') ? 'b-warning' : 'b-success'}">${r.status}</span>
+                    </div>
+                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">Rx: <code>${r.rx_id}</code> • Dr. ${r.doctor_name}</div>
+                    ${r.allergies && r.allergies !== 'None' ? `<div style="margin-top: 6px;"><span class="m-badge b-danger">⚠️ Allergy: ${r.allergies}</span></div>` : ''}
+                    ${(r.status || '').includes('Pending') ? `
+                    <div style="display: flex; gap: 8px; margin-top: 10px;">
+                        <button type="button" class="m-btn m-btn-success m-btn-sm" onclick="callBridge('update_prescription_status', '${r.rx_id}', 'Verified & Approved').then(() => { showMobileToast('Rx Verified', 'success'); loadRoleWorkspace(); })">✅ Verify Rx</button>
+                    </div>` : ''}
+                </div>
+            `).join("");
+        }
+
+        function renderInventoryStockTab(main) {
+            main.innerHTML = (MobileState.medicines || []).map(m => {
+                const stk = parseInt(m.stock, 10) || 0;
+                const dte = parseInt(m.days_to_expiry, 10) || 0;
+                return `
+                <div class="m-card">
+                    <div style="display: flex; justify-content: space-between;">
+                        <strong>${m.name}</strong>
+                        <span class="m-badge ${stk < 20 ? 'b-danger' : 'b-success'}">Stock: ${stk}</span>
+                    </div>
+                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 3px;">Batch: <code>${m.batch}</code> • Rack: ${m.rack || 'A1'} • Exp: ${dte}d</div>
+                    <div style="display: flex; gap: 8px; margin-top: 10px;">
+                        <button type="button" class="m-btn m-btn-brand m-btn-sm" onclick="callBridge('update_medicine_stock', '${m.id}', 10).then(() => { showMobileToast('+10 units added', 'success'); loadRoleWorkspace(); })">➕ +10 Restock</button>
+                        <button type="button" class="m-btn m-btn-ghost m-btn-sm" onclick="callBridge('quarantine_expired_batch', '${m.id}', 'Mobile FEFO Audit').then(() => { showMobileToast('Quarantined', 'warning'); loadRoleWorkspace(); })">🚫 Quarantine</button>
+                    </div>
+                </div>`;
+            }).join("");
+        }
+
+        function renderInventoryReorderTab(main) {
+            main.innerHTML = `
+                <div class="m-hero">
+                    <div style="font-size: 16px; font-weight: 800;">⚡ Instant FEFO Auto-Reorder</div>
+                    <div style="font-size: 12.5px; opacity: 0.9; margin: 4px 0 12px 0;">Generate a Supplier Purchase Order automatically for all low-stock SKUs below safety threshold.</div>
+                    <button type="button" class="m-btn m-btn-ghost" onclick="callBridge('generate_auto_reorder_po', 25, 'MedLife Pharma Distributors').then(r => showMobileToast(r && r.success ? 'Created ' + r.po_id : (r && r.error) || 'Done', 'success'))">📑 Generate Auto-Reorder PO</button>
+                </div>
+            `;
+        }
+
+        function renderAlertsTab(main) {
+            main.innerHTML = (MobileState.alerts || []).map(a => `
+                <div class="m-card" style="border-left: 4px solid ${a.severity === 'CRITICAL' ? 'var(--danger)' : 'var(--warning)'};">
+                    <div style="display: flex; justify-content: space-between;">
+                        <strong style="font-size: 13.5px;">${a.title}</strong>
+                        <span class="m-badge ${a.severity === 'CRITICAL' ? 'b-danger' : 'b-warning'}">${a.severity}</span>
+                    </div>
+                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">${a.message}</div>
+                </div>
+            `).join("") || '<div class="m-card" style="text-align: center;">All clinical & stock metrics healthy ✅</div>';
+        }
+
+        function renderDeliveryTab(main, tab) {
+            const list = (MobileState.deliveries || []).filter(d => {
+                if (tab === "pending") return (d.status || "").includes("Packaging");
+                if (tab === "transit") return (d.status || "").includes("Transit");
+                if (tab === "done") return (d.status || "").includes("Delivered");
+                return true;
+            });
+            main.innerHTML = list.map(d => `
+                <div class="m-card">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <strong>${d.patient_name}</strong>
+                        <span class="m-badge ${(d.status || '').includes('Delivered') ? 'b-success' : 'b-info'}">${d.status}</span>
+                    </div>
+                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">📍 ${d.address}</div>
+                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">📞 ${d.phone} • <strong>₹ ${Number(d.amount || 0).toFixed(2)}</strong></div>
+                    <div style="display: flex; gap: 8px; margin-top: 10px;">
+                        ${(d.status || '').includes('Packaging') ? `<button type="button" class="m-btn m-btn-brand m-btn-sm" onclick="callBridge('update_delivery_status', '${d.order_id}', 'In Transit', '').then(() => { showMobileToast('Dispatched!', 'success'); loadRoleWorkspace(); })">🛵 Dispatch Now</button>` : ''}
+                        ${(d.status || '').includes('Transit') ? `<button type="button" class="m-btn m-btn-success m-btn-sm" onclick="openMobileOtpSheet('${d.order_id}')">✅ Verify 4-Digit OTP</button>` : ''}
+                    </div>
+                </div>
+            `).join("") || '<div class="m-card" style="text-align: center; color: var(--text-muted);">No orders in this queue.</div>';
+        }
+
+        function openMobileOtpSheet(orderId) {
+            openSheet(`🔐 Verify Delivery OTP — ${orderId}`, `
+                <div class="m-field"><label class="m-label">Enter Customer 4-Digit OTP</label><input type="tel" maxlength="4" inputmode="numeric" class="m-input" id="m-deliv-otp" placeholder="e.g., 4821"></div>
+            `, `<button type="button" class="m-btn m-btn-success" onclick="submitMobileOtp('${orderId}')">✅ Confirm Handoff</button><button type="button" class="m-btn m-btn-ghost" onclick="closeSheet()">Cancel</button>`);
+        }
+
+        async function submitMobileOtp(orderId) {
+            const otp = document.getElementById("m-deliv-otp")?.value.trim() || "";
+            const res = await callBridge("update_delivery_status", orderId, "Delivered & Settled", otp);
+            if (res && res.success) { showMobileToast("Delivery verified & settled!", "success"); closeSheet(); await loadRoleWorkspace(); }
+            else showMobileToast((res && res.error) || "Invalid OTP", "error");
+        }
+
+        function openMobileNotifications() {
+            const html = (MobileState.alerts || []).map(a => `
+                <div style="padding: 10px 0; border-bottom: 1px solid var(--border);">
+                    <strong style="font-size: 13px;">${a.title}</strong>
+                    <div style="font-size: 12px; color: var(--text-muted);">${a.message}</div>
+                </div>
+            `).join("") || '<div style="color: var(--text-muted);">No active operational alerts.</div>';
+            openSheet("🔔 Live Pharmacy Alerts", html, `<button type="button" class="m-btn m-btn-ghost" onclick="closeSheet()">Close</button>`);
+        }
+
+        window.addEventListener("DOMContentLoaded", async () => {
+            applyTheme();
+            const existing = await callBridge("get_current_user");
+            if (existing && existing.role) {
+                MobileState.user = existing;
+                MobileState.role = existing.role;
+                MobileState.tab = defaultTabForRole(existing.role);
+                await loadRoleWorkspace();
+            } else {
+                renderLoginScreen();
+            }
+        });
+    </script>
+</body>
+</html>

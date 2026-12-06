@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="description" content="TQM Pharm Enterprise — Clinical Decision Support, Pharmacy POS, FEFO Inventory, Pharmacovigilance & Home Delivery Website">
     <meta name="theme-color" content="#0D9488">
+    <link rel="manifest" href="manifest.json">
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230D9488'/%3E%3Crect x='27' y='14' width='10' height='36' rx='3' fill='%23FFFFFF'/%3E%3Crect x='14' y='27' width='36' height='10' rx='3' fill='%23FFFFFF'/%3E%3C/svg%3E">
     <title>TQM Pharm Enterprise — Modern Clinical & Retail Pharmacy System</title>
     <style>
@@ -1898,6 +1899,11 @@
         </div>
 
         <div class="header-actions">
+            <!-- Custom Mobile Companion Switcher -->
+            <button type="button" class="btn-theme" id="btn-open-mobile-app" onclick="openMobileAppView()" title="Open Custom Mobile Website">
+                <span>📱</span>
+            </button>
+
             <!-- Live Operational Alerts Bell -->
             <button type="button" class="btn-theme notif-btn" id="btn-notifications" onclick="openNotificationCenterModal()" title="Live Operational Alerts">
                 <span>🔔</span>
@@ -1998,6 +2004,9 @@
             </div>
 
             <div style="display: flex; align-items: center; gap: 10px;">
+                <button type="button" class="btn-theme" onclick="openMobileAppView()" title="Open Custom Mobile Website">
+                    <span>📱</span> Mobile App
+                </button>
                 <button class="btn-theme" onclick="toggleTheme()" id="btn-theme-login">
                     <span>🌙</span> Dark Mode
                 </button>
@@ -10585,10 +10594,22 @@
             }
         });
 
+        function openMobileAppView() {
+            sessionStorage.removeItem("tqmpharm_force_desktop");
+            window.location.href = "mobile.html";
+        }
+
         // Web Application mode initialization (runs in standard web browsers)
         setTimeout(async () => {
             attachButtonRipple();
             if (!window.pywebview) {
+                if (window.innerWidth <= 768
+                    && !new URLSearchParams(window.location.search).has("desktop")
+                    && sessionStorage.getItem("tqmpharm_force_desktop") !== "1"
+                    && (window.location.pathname.endsWith("/") || window.location.pathname.endsWith("/index.html"))) {
+                    window.location.replace("mobile.html" + window.location.search);
+                    return;
+                }
                 const sb = document.getElementById("sidebar-nav");
                 if (sb) {
                     sb.addEventListener("click", (e) => {
