@@ -1809,7 +1809,10 @@
                 overflow: hidden;
             }
             .brand-title {
-                font-size: 14px;
+                font-size: 13px;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
                 max-width: 100%;
             }
             .brand-title span {
@@ -2023,7 +2026,10 @@
                 align-items: stretch;
             }
             #toast-container > * {
+                min-width: 0;
+                width: 100%;
                 max-width: 100%;
+                box-sizing: border-box;
             }
             .login-top-bar {
                 padding: 10px 14px;
@@ -3334,13 +3340,25 @@
 
         function scrollToMobilePosCart() {
             const cart = document.querySelector(".pos-cart-panel");
-            if (cart) cart.scrollIntoView({ behavior: "smooth", block: "start" });
+            const main = document.getElementById("main-content");
+            if (cart && main) {
+                const top = cart.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - 10;
+                main.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+            } else if (cart) {
+                cart.scrollIntoView({ behavior: "smooth", block: "start" });
+            }
             setMobileCashierNavActive("Cart");
         }
 
         function scrollToMobilePosCatalog() {
             const search = document.getElementById("pos-search") || document.querySelector(".pos-grid");
-            if (search) search.scrollIntoView({ behavior: "smooth", block: "start" });
+            const main = document.getElementById("main-content");
+            if (search && main) {
+                const top = search.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop - 12;
+                main.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+            } else if (search) {
+                search.scrollIntoView({ behavior: "smooth", block: "start" });
+            }
             setMobileCashierNavActive("Catalog");
         }
 
