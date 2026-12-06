@@ -1596,6 +1596,11 @@ class TestTQMPharmFeatures(unittest.TestCase):
                 "font-size: 16px !important",
                 "@media (max-width: 380px)",
                 "@media (hover: none) and (pointer: coarse)",
+                "mobile-bottom-nav",
+                "mobile-pos-cart-bar",
+                "function updateMobileBottomNav(",
+                "function scrollToMobilePosCart(",
+                "grid-template-columns: 1fr 1fr",
             ):
                 self.assertIn(marker, content, f"Missing '{marker}' in {rel_path}")
 

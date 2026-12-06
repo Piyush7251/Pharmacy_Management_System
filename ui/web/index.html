@@ -1856,6 +1856,151 @@
             to { opacity: 1; transform: translateY(0); }
         }
 
+        /* --- UNIFIED MOBILE BOTTOM NAVIGATION & STICKY POS CART BAR --- */
+        .mobile-bottom-nav,
+        .mobile-pos-cart-bar {
+            display: none;
+        }
+
+        @media (max-width: 960px) {
+            main,
+            sidebar#sidebar-nav,
+            .modal-card {
+                overscroll-behavior: contain;
+            }
+            #super-active-tenant-select {
+                max-width: 100% !important;
+                width: 100%;
+            }
+            .mobile-pos-cart-bar.visible {
+                display: flex;
+                position: fixed;
+                left: 12px;
+                right: 12px;
+                bottom: calc(12px + env(safe-area-inset-bottom));
+                z-index: 65;
+                background: linear-gradient(135deg, #0F172A, #1E293B);
+                color: #FFFFFF;
+                border-radius: 14px;
+                padding: 10px 14px;
+                align-items: center;
+                justify-content: space-between;
+                box-shadow: 0 12px 28px rgba(15, 23, 42, 0.38);
+                cursor: pointer;
+                touch-action: manipulation;
+            }
+        }
+
+        @media (max-width: 768px) {
+            #btn-shortcuts {
+                display: none !important;
+            }
+            main {
+                padding-bottom: calc(90px + env(safe-area-inset-bottom)) !important;
+            }
+            .mobile-bottom-nav.visible {
+                display: grid;
+                grid-template-columns: repeat(4, 1fr);
+                position: fixed;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                height: calc(62px + env(safe-area-inset-bottom));
+                padding-bottom: env(safe-area-inset-bottom);
+                background: rgba(255, 255, 255, 0.94);
+                backdrop-filter: blur(12px);
+                -webkit-backdrop-filter: blur(12px);
+                border-top: 1px solid var(--border);
+                z-index: 70;
+            }
+            [data-theme="dark"] .mobile-bottom-nav.visible {
+                background: rgba(17, 24, 39, 0.94);
+            }
+            .mobile-nav-btn {
+                border: none;
+                background: transparent;
+                color: var(--text-muted);
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 2px;
+                font-size: 10.5px;
+                font-weight: 700;
+                cursor: pointer;
+                position: relative;
+                touch-action: manipulation;
+            }
+            .mobile-nav-btn .mnav-ico {
+                font-size: 17px;
+                line-height: 1;
+                padding: 3px 10px;
+                border-radius: 999px;
+            }
+            .mobile-nav-btn.active {
+                color: var(--brand-primary);
+            }
+            .mobile-nav-btn.active .mnav-ico {
+                background: var(--brand-light);
+            }
+            .mobile-nav-badge {
+                position: absolute;
+                top: 4px;
+                right: 18%;
+                min-width: 16px;
+                height: 16px;
+                border-radius: 999px;
+                background: var(--brand-primary);
+                color: #FFFFFF;
+                font-size: 9.5px;
+                font-weight: 800;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                padding: 0 4px;
+            }
+            .mobile-pos-cart-bar.visible {
+                bottom: calc(70px + env(safe-area-inset-bottom));
+            }
+        }
+
+        @media (max-width: 640px) {
+            .station-list {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 8px;
+                margin: 12px 0;
+            }
+            .station-tile {
+                padding: 10px;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 6px;
+            }
+            .station-tile-info {
+                gap: 8px;
+                width: 100%;
+            }
+            .station-icon {
+                width: 32px;
+                height: 32px;
+                font-size: 16px;
+            }
+            .station-details h4 {
+                font-size: 12.5px;
+                flex-wrap: wrap;
+                gap: 4px;
+            }
+            .station-details h4 .badge,
+            .station-details p,
+            .station-creds-chip {
+                display: none;
+            }
+            .table-responsive td button {
+                min-height: 34px;
+            }
+        }
+
         /* Touch devices: remove sticky hover states and speed up taps */
         @media (hover: none) and (pointer: coarse) {
             button, a, .nav-item, .tab-btn, .tab-button, .station-tile {
@@ -1865,7 +2010,7 @@
         }
 
         @media print {
-            header, sidebar, .btn-theme, .btn-logout, .mobile-menu-btn, .mobile-sidebar-backdrop, #toast-container {
+            header, sidebar, .btn-theme, .btn-logout, .mobile-menu-btn, .mobile-sidebar-backdrop, .mobile-bottom-nav, .mobile-pos-cart-bar, #toast-container {
                 display: none !important;
             }
             body, .app-body, main {
@@ -1905,7 +2050,7 @@
             </button>
 
             <!-- Keyboard Shortcuts Button -->
-            <button type="button" class="btn-theme" onclick="openShortcutsHelpModal()" title="Keyboard shortcuts (?)">
+            <button type="button" class="btn-theme" id="btn-shortcuts" onclick="openShortcutsHelpModal()" title="Keyboard shortcuts (?)">
                 <span>⌨️</span>
             </button>
 
@@ -1973,6 +2118,19 @@
             <!-- Dynamic Role Views Loaded Here via JavaScript -->
         </main>
     </div>
+
+    <!-- ==================== MOBILE FLOATING POS BAR & BOTTOM NAVIGATION ==================== -->
+    <div id="mobile-pos-cart-bar" class="mobile-pos-cart-bar" onclick="scrollToMobilePosCart()">
+        <div>
+            <div style="font-size: 13px; font-weight: 800;" id="mobile-pos-cart-count">🛒 0 items</div>
+            <div style="font-size: 11px; opacity: 0.85;">Tap to jump to Cart & Checkout</div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px;">
+            <strong style="font-size: 15px; color: #5EEAD4;" id="mobile-pos-cart-total">₹ 0.00</strong>
+            <span style="font-size: 15px;">↓</span>
+        </div>
+    </div>
+    <nav id="mobile-bottom-nav" class="mobile-bottom-nav" aria-label="Mobile Quick Navigation"></nav>
 
     <!-- ==================== TOAST NOTIFICATION CONTAINER ==================== -->
     <div id="toast-container"></div>
@@ -2731,6 +2889,8 @@
             await callBridge("logout");
             State.currentUser = null;
             State.activeRole = null;
+            updateMobileBottomNav(null);
+            updateMobilePosCartBar({ rawSubtotal: 0, total: 0 });
             document.getElementById("login-view").style.display = "flex";
             selectStationRole('Admin', 'admin', 'admin123');
             showToast("Workstation Locked", "Session terminated cleanly. Please sign in to resume.", "info");
@@ -2946,6 +3106,109 @@
                 `;
             }
             sidebar.innerHTML = html;
+            updateMobileBottomNav(role);
+        }
+
+        function scrollToMobilePosCart() {
+            const cart = document.querySelector(".pos-cart-panel");
+            if (cart) cart.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+
+        function scrollToMobilePosCatalog() {
+            const search = document.getElementById("pos-search") || document.querySelector(".pos-grid");
+            if (search) search.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+
+        function updateMobileBottomNav(role) {
+            const nav = document.getElementById("mobile-bottom-nav");
+            if (!nav) return;
+            if (!role) {
+                nav.classList.remove("visible");
+                nav.innerHTML = "";
+                return;
+            }
+
+            let buttons = [];
+            if (role === "Super Admin") {
+                const cur = State.activeSuperAdminTab || "tenants";
+                buttons = [
+                    { ico: "🏢", lbl: "Clients", act: "switchSuperAdminTab('tenants')", on: cur === "tenants" },
+                    { ico: "🎛️", lbl: "Modules", act: "switchSuperAdminTab('modules')", on: cur === "modules" },
+                    { ico: "⚙️", lbl: "Flags", act: "switchSuperAdminTab('features')", on: cur === "features" },
+                    { ico: "☰", lbl: "Menu", act: "toggleMobileSidebar()", on: false }
+                ];
+            } else if (role === "Admin" || role === "Store Admin") {
+                const cur = State.activeAdminTab || "overview";
+                buttons = [
+                    { ico: "👥", lbl: "Staff", act: "switchAdminTab('overview')", on: cur === "overview" },
+                    { ico: "🏷️", lbl: "Offers", act: "switchAdminTab('discounts')", on: cur === "discounts" },
+                    { ico: "📊", lbl: "Z-Report", act: "switchAdminTab('zreport')", on: cur === "zreport" },
+                    { ico: "☰", lbl: "Menu", act: "toggleMobileSidebar()", on: false }
+                ];
+            } else if (role === "Cashier") {
+                const cartCount = Array.isArray(State.cart) ? State.cart.length : 0;
+                buttons = [
+                    { ico: "💊", lbl: "Catalog", act: "scrollToMobilePosCatalog()", on: true },
+                    { ico: "🛒", lbl: "Cart", act: "scrollToMobilePosCart()", badgeId: "mobile-nav-cart-badge", badgeVal: cartCount },
+                    { ico: "🧾", lbl: "Ledger", act: "openSalesHistoryModal()", on: false },
+                    { ico: "☰", lbl: "Menu", act: "toggleMobileSidebar()", on: false }
+                ];
+            } else if (role === "Pharmacist") {
+                const cur = State.activePharmaTab || "rxs";
+                buttons = [
+                    { ico: "🩺", lbl: "Rx Queue", act: "switchPharmacistTab('rxs')", on: cur === "rxs" },
+                    { ico: "✍️", lbl: "Prescribe", act: "switchPharmacistTab('prescribe')", on: cur === "prescribe" },
+                    { ico: "🛡️", lbl: "ADR Log", act: "switchPharmacistTab('adr')", on: cur === "adr" },
+                    { ico: "☰", lbl: "Menu", act: "toggleMobileSidebar()", on: false }
+                ];
+            } else if (role === "Inventory Manager") {
+                const cur = State.activeInvTab || "catalog";
+                buttons = [
+                    { ico: "📦", lbl: "Stock", act: "switchInventoryTab('catalog')", on: cur === "catalog" },
+                    { ico: "📑", lbl: "Orders", act: "switchInventoryTab('grn')", on: cur === "grn" },
+                    { ico: "❄️", lbl: "Cold Chain", act: "switchInventoryTab('coldchain')", on: cur === "coldchain" },
+                    { ico: "☰", lbl: "Menu", act: "toggleMobileSidebar()", on: false }
+                ];
+            } else {
+                buttons = [
+                    { ico: "🛵", lbl: "Fleet", act: "navigateRole('Delivery Agent')", on: true },
+                    { ico: "🔔", lbl: "Alerts", act: "openNotificationCenterModal()", on: false },
+                    { ico: "🌙", lbl: "Theme", act: "toggleTheme()", on: false },
+                    { ico: "☰", lbl: "Menu", act: "toggleMobileSidebar()", on: false }
+                ];
+            }
+
+            nav.innerHTML = buttons.map(b => `
+                <button type="button" class="mobile-nav-btn ${b.on ? 'active' : ''}" onclick="${b.act}">
+                    <span class="mnav-ico">${b.ico}</span>
+                    <span>${b.lbl}</span>
+                    ${b.badgeId ? `<span id="${b.badgeId}" class="mobile-nav-badge" style="display: ${b.badgeVal > 0 ? 'inline-flex' : 'none'};">${b.badgeVal}</span>` : ''}
+                </button>
+            `).join("");
+            nav.classList.add("visible");
+        }
+
+        function updateMobilePosCartBar(calc) {
+            const bar = document.getElementById("mobile-pos-cart-bar");
+            const badge = document.getElementById("mobile-nav-cart-badge");
+            const items = Array.isArray(State.cart) ? State.cart : [];
+            const countEl = document.getElementById("mobile-pos-cart-count");
+            const totEl = document.getElementById("mobile-pos-cart-total");
+
+            if (badge) {
+                badge.textContent = items.length;
+                badge.style.display = items.length > 0 ? "inline-flex" : "none";
+            }
+            if (!bar) return;
+            const onPos = Boolean(document.getElementById("pos-catalog-body")) && State.currentUser;
+            if (onPos && items.length > 0 && calc && calc.rawSubtotal > 0) {
+                const units = items.reduce((s, i) => s + (i.qty || 0), 0);
+                if (countEl) countEl.textContent = `🛒 ${units} unit${units > 1 ? 's' : ''} (${items.length} SKU)`;
+                if (totEl) totEl.textContent = `₹ ${Number(calc.total || 0).toFixed(2)}`;
+                bar.classList.add("visible");
+            } else {
+                bar.classList.remove("visible");
+            }
         }
 
         function ensureSupervisorBanner() {
@@ -3900,6 +4163,7 @@
 
         function switchAdminTab(tab) {
             State.activeAdminTab = tab;
+            updateMobileBottomNav(State.activeRole || (State.currentUser && State.currentUser.role) || "Admin");
             renderAdminDashboard();
             if (tab === "analytics") {
                 setTimeout(loadAdminAnalyticsCharts, 50);
@@ -5013,6 +5277,7 @@
 
         async function switchPharmacistTab(tab) {
             State.activePharmaTab = tab;
+            updateMobileBottomNav(State.activeRole || (State.currentUser && State.currentUser.role) || "Pharmacist");
 
             // Sync sidebar highlight
             document.querySelectorAll("#sidebar-nav .nav-item").forEach(item => item.classList.remove("active"));
@@ -7288,6 +7553,7 @@
             if (loySavingsEl) {
                 loySavingsEl.textContent = calc.loyaltyPtsUsed > 0 ? `-₹ ${calc.loyaltyPtsUsed} applied` : "Up to 50%";
             }
+            updateMobilePosCartBar(calc);
         }
 
         async function checkout(method) {
@@ -7839,6 +8105,7 @@
 
         function switchInventoryTab(tab) {
             State.activeInvTab = tab;
+            updateMobileBottomNav(State.activeRole || (State.currentUser && State.currentUser.role) || "Inventory Manager");
 
             // Sync sidebar highlight (preserve Pharmacist inventory highlight when Pharmacist is active)
             if (State.currentUser && State.currentUser.role === "Pharmacist") {
