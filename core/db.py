@@ -33,8 +33,13 @@ from core.validators import (
     validate_sales_return_data,
     validate_discount_campaign_data,
     validate_tenant_data,
+    validate_bank_config_data,
+    validate_payroll_update_data,
     ALLOWED_TENANT_STATUSES,
+    ALLOWED_PAYROLL_MODES,
+    ALLOWED_PAYROLL_STATUSES,
     parse_bounded_int,
+    parse_bounded_float,
 )
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -524,6 +529,61 @@ def init_db():
     );
     """)
 
+    # 23. Store Receiving Bank Account & Dynamic UPI Config
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS pharmacy_bank_config (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        account_holder TEXT NOT NULL,
+        bank_name TEXT NOT NULL,
+        account_number TEXT NOT NULL,
+        ifsc_code TEXT NOT NULL,
+        upi_id TEXT NOT NULL,
+        merchant_name TEXT NOT NULL,
+        branch_name TEXT DEFAULT '',
+        updated_by TEXT,
+        updated_at TEXT NOT NULL
+    );
+    """)
+
+    # 24. Inventory Restock Allowance & Spend Logs
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS restock_budget (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        allocated_limit REAL NOT NULL DEFAULT 150000.0,
+        spent_amount REAL NOT NULL DEFAULT 0.0,
+        cycle_label TEXT NOT NULL,
+        updated_by TEXT,
+        updated_at TEXT NOT NULL
+    );
+    """)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS restock_budget_logs (
+        log_id TEXT PRIMARY KEY,
+        timestamp TEXT NOT NULL,
+        entry_type TEXT NOT NULL,
+        amount REAL NOT NULL,
+        note TEXT,
+        actor TEXT
+    );
+    """)
+
+    # 25. Employee Salary, Bonuses & Joining Payroll Register
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS staff_payroll (
+        staff_id TEXT PRIMARY KEY,
+        staff_name TEXT NOT NULL,
+        role TEXT NOT NULL,
+        joining_date TEXT NOT NULL,
+        base_salary REAL NOT NULL DEFAULT 0.0,
+        bonus_amount REAL NOT NULL DEFAULT 0.0,
+        bonus_note TEXT DEFAULT '',
+        pay_month TEXT NOT NULL,
+        payment_status TEXT NOT NULL DEFAULT 'Unpaid',
+        paid_date TEXT DEFAULT '',
+        payment_mode TEXT DEFAULT 'Bank Transfer'
+    );
+    """)
+
     # Seed initial default data
     seed_initial_data(cursor)
     
@@ -765,6 +825,59 @@ def seed_initial_data(cursor):
         INSERT INTO pharmacy_tenants (tenant_id, pharmacy_name, owner_name, owner_phone, owner_email, city, drug_license, gstin, plan, monthly_fee, status, license_key, license_expiry, max_terminals, modules_json, admin_username, support_notes, created_at, last_sync)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, sample_tenants)
+
+    # 18. Default Store Receiving Bank Account & UPI Details
+    cursor.execute("SELECT COUNT(*) as count FROM pharmacy_bank_config")
+    if cursor.fetchone()["count"] == 0:
+        b_now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        cursor.execute("""
+        INSERT INTO pharmacy_bank_config (id, account_holder, bank_name, account_number, ifsc_code, upi_id, merchant_name, branch_name, updated_by, updated_at)
+        VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            "Apex Central Pharmacy Pvt Ltd",
+            "HDFC Bank",
+            "50200048192011",
+            "HDFC0001248",
+            "apexpharmacy@hdfcbank",
+            "Apex Central Pharmacy",
+            "Sector 15, Vashi, Navi Mumbai",
+            "Dr. Rajesh Kulkarni",
+            b_now,
+        ))
+
+    # 19. Default Inventory Restock Allowance & Audit Log
+    cursor.execute("SELECT COUNT(*) as count FROM restock_budget")
+    if cursor.fetchone()["count"] == 0:
+        r_now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        cycle_lbl = datetime.now().strftime("%B %Y")
+        cursor.execute("""
+        INSERT INTO restock_budget (id, allocated_limit, spent_amount, cycle_label, updated_by, updated_at)
+        VALUES (1, 150000.0, 24500.0, ?, 'Dr. Rajesh Kulkarni', ?)
+        """, (cycle_lbl, r_now))
+        cursor.executemany("""
+        INSERT INTO restock_budget_logs (log_id, timestamp, entry_type, amount, note, actor)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """, [
+            ("RBG-INIT-01", r_now, "ALLOCATE", 150000.0, f"Monthly inventory restocking allowance approved for {cycle_lbl}.", "Dr. Rajesh Kulkarni"),
+            ("RBG-INIT-02", r_now, "PO_SPEND", 24500.0, "Initial GRN batch settlement deducted from restock allowance.", "Vikram Rathore"),
+        ])
+
+    # 20. Sample Employee Salary, Bonus & Joining Payroll Records
+    cursor.execute("SELECT COUNT(*) as count FROM staff_payroll")
+    if cursor.fetchone()["count"] == 0:
+        pay_month = datetime.now().strftime("%Y-%m")
+        today_iso = datetime.now().strftime("%Y-%m-%d")
+        sample_payroll = [
+            ("STF-01", "Dr. Rajesh Kulkarni", "Admin", "2022-04-01", 72000.0, 5000.0, "Quarterly Store Compliance Bonus", pay_month, "Paid", today_iso, "Bank Transfer"),
+            ("STF-02", "Pooja Sharma, R.Ph", "Pharmacist", "2023-01-15", 48000.0, 3500.0, "CDSS Zero-Error Clinical Safety Incentive", pay_month, "Paid", today_iso, "Bank Transfer"),
+            ("STF-03", "Amit Deshmukh", "Cashier", "2024-03-10", 26000.0, 2000.0, "Weekend Peak Counter Incentive", pay_month, "Unpaid", "", "UPI"),
+            ("STF-04", "Vikram Rathore", "Inventory Manager", "2023-08-20", 34000.0, 2500.0, "Zero-Expired-Shrinkage Bonus", pay_month, "Unpaid", "", "Bank Transfer"),
+            ("STF-05", "Ramesh Kumar", "Delivery Agent", "2025-02-01", 21000.0, 1500.0, "On-Time Cold-Chain Delivery Bonus", pay_month, "Unpaid", "", "UPI"),
+        ]
+        cursor.executemany("""
+        INSERT INTO staff_payroll (staff_id, staff_name, role, joining_date, base_salary, bonus_amount, bonus_note, pay_month, payment_status, paid_date, payment_mode)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, sample_payroll)
 
 
 
@@ -2126,7 +2239,7 @@ def get_system_overview_stats():
         "temperature_logs", "refill_schedules", "z_reports",
         "consignment_batches", "supplier_payouts", "audit_logs", "system_features",
         "adr_reports", "clinical_interventions", "sales_returns", "discount_campaigns",
-        "pharmacy_tenants"
+        "pharmacy_tenants", "pharmacy_bank_config", "restock_budget", "staff_payroll"
     ]
     counts = {}
     for t in tables:
@@ -2487,6 +2600,17 @@ def generate_auto_reorder_po(
         })
         total_amt += qty * rate
 
+    po_total = round(total_amt, 2)
+    budget = get_restock_budget()
+    if budget and float(budget.get("allocated_limit", 0)) > 0 and po_total > float(budget.get("remaining_amount", 0)):
+        return False, {
+            "error": (
+                f"Restock Allowance Exceeded: Auto-Reorder PO total (₹{po_total:,.2f}) exceeds remaining "
+                f"Inventory allowance (₹{float(budget.get('remaining_amount', 0)):,.2f}). "
+                "Request a budget top-up from Store Admin HQ."
+            )
+        }
+
     po_id = f"PO-AUTO-{datetime.now().strftime('%Y%m%d%H%M%S')}"
     po_payload = {
         "po_id": po_id,
@@ -2494,15 +2618,16 @@ def generate_auto_reorder_po(
         "supplier_name": chosen_supplier,
         "status": "Auto-Reorder Draft",
         "items": po_items,
-        "total_amount": round(total_amt, 2),
+        "total_amount": po_total,
         "created_by": created_by or "Inventory Manager",
     }
     if add_purchase_order(po_payload):
+        record_restock_spend(po_total, po_id, created_by or "Inventory Manager")
         return True, {
             "po_id": po_id,
             "supplier_name": chosen_supplier,
             "items_count": len(po_items),
-            "total_amount": round(total_amt, 2),
+            "total_amount": po_total,
         }
     return False, {"error": "Failed to generate auto-reorder Purchase Order."}
 
@@ -2848,3 +2973,401 @@ def delete_tenant(tenant_id: str) -> Tuple[bool, str]:
         return True, ""
     finally:
         conn.close()
+
+
+# --- STORE TREASURY: BANK/UPI SETUP, RESTOCK ALLOWANCE, PAYROLL & MONEY FLOW ---
+
+def get_bank_config() -> Dict[str, Any]:
+    """Return active receiving bank account & UPI merchant config for Store Admin and Cashier QR."""
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM pharmacy_bank_config WHERE id = 1")
+    row = cur.fetchone()
+    conn.close()
+    if row:
+        d = dict(row)
+        acc = str(d.get("account_number") or "")
+        d["masked_account"] = ("••••" + acc[-4:]) if len(acc) >= 4 else acc
+        return d
+    return {
+        "id": 1,
+        "account_holder": "Apex Central Pharmacy Pvt Ltd",
+        "bank_name": "HDFC Bank",
+        "account_number": "50200048192011",
+        "masked_account": "••••2011",
+        "ifsc_code": "HDFC0001248",
+        "upi_id": "apexpharmacy@hdfcbank",
+        "merchant_name": "Apex Central Pharmacy",
+        "branch_name": "Sector 15, Vashi, Navi Mumbai",
+        "updated_by": "Store Admin",
+        "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+    }
+
+
+def update_bank_config(data: Dict[str, Any], updated_by: str = "Store Admin") -> Tuple[bool, Dict[str, Any]]:
+    """Save Store Admin receiving bank account and UPI ID."""
+    ok, clean, err = validate_bank_config_data(data)
+    if not ok:
+        return False, {"error": err}
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("""
+        INSERT INTO pharmacy_bank_config (id, account_holder, bank_name, account_number, ifsc_code, upi_id, merchant_name, branch_name, updated_by, updated_at)
+        VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            account_holder = excluded.account_holder,
+            bank_name = excluded.bank_name,
+            account_number = excluded.account_number,
+            ifsc_code = excluded.ifsc_code,
+            upi_id = excluded.upi_id,
+            merchant_name = excluded.merchant_name,
+            branch_name = excluded.branch_name,
+            updated_by = excluded.updated_by,
+            updated_at = excluded.updated_at
+        """, (
+            clean["account_holder"],
+            clean["bank_name"],
+            clean["account_number"],
+            clean["ifsc_code"],
+            clean["upi_id"],
+            clean["merchant_name"],
+            clean["branch_name"],
+            updated_by or "Store Admin",
+            now_str,
+        ))
+        conn.commit()
+        return True, get_bank_config()
+    except Exception as e:
+        return False, {"error": str(e)}
+    finally:
+        conn.close()
+
+
+def get_restock_budget() -> Dict[str, Any]:
+    """Return current Inventory restocking allowance, spent amount, remaining balance, and logs."""
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM restock_budget WHERE id = 1")
+    row = cur.fetchone()
+    cur.execute("SELECT * FROM restock_budget_logs ORDER BY timestamp DESC LIMIT 25")
+    logs = [dict(r) for r in cur.fetchall()]
+    conn.close()
+    if row:
+        d = dict(row)
+        alloc = float(d.get("allocated_limit") or 0.0)
+        spent = float(d.get("spent_amount") or 0.0)
+    else:
+        alloc, spent = 150000.0, 0.0
+        d = {"cycle_label": datetime.now().strftime("%B %Y"), "updated_by": "Store Admin", "updated_at": ""}
+    remaining = round(max(0.0, alloc - spent), 2)
+    pct_used = round(min(100.0, (spent / alloc) * 100.0), 1) if alloc > 0 else 0.0
+    return {
+        "allocated_limit": round(alloc, 2),
+        "spent_amount": round(spent, 2),
+        "remaining_amount": remaining,
+        "utilization_pct": pct_used,
+        "cycle_label": d.get("cycle_label") or datetime.now().strftime("%B %Y"),
+        "updated_by": d.get("updated_by") or "Store Admin",
+        "updated_at": d.get("updated_at") or "",
+        "logs": logs,
+    }
+
+
+def update_restock_budget(amount: Any, mode: str = "set", note: str = "", actor: str = "Store Admin") -> Tuple[bool, Dict[str, Any]]:
+    """Set or top-up the Inventory Manager's restocking allowance."""
+    ok_amt, val, err_amt = parse_bounded_float(amount, "Allowance amount", 0.0, 10_000_000.0)
+    if not ok_amt:
+        return False, {"error": err_amt}
+    clean_mode = str(mode or "set").strip().lower()
+    if clean_mode not in ("set", "topup", "reset_spent"):
+        return False, {"error": "Allowance update mode must be 'set', 'topup', or 'reset_spent'."}
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    cycle_lbl = datetime.now().strftime("%B %Y")
+    clean_note = str(note or "").strip()[:200]
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT allocated_limit, spent_amount FROM restock_budget WHERE id = 1")
+        row = cur.fetchone()
+        cur_alloc = float(row["allocated_limit"]) if row else 150000.0
+        cur_spent = float(row["spent_amount"]) if row else 0.0
+
+        if clean_mode == "topup":
+            new_alloc = round(cur_alloc + val, 2)
+            new_spent = cur_spent
+            entry_type = "TOPUP"
+            log_note = clean_note or f"Added ₹{val:,.2f} top-up to inventory restocking allowance."
+        elif clean_mode == "reset_spent":
+            new_alloc = round(val if val > 0 else cur_alloc, 2)
+            new_spent = 0.0
+            entry_type = "CYCLE_RESET"
+            log_note = clean_note or f"Started fresh allowance cycle with ₹{new_alloc:,.2f} limit."
+        else:
+            new_alloc = round(val, 2)
+            new_spent = cur_spent
+            entry_type = "ALLOCATE"
+            log_note = clean_note or f"Store Admin set inventory restocking allowance to ₹{new_alloc:,.2f}."
+
+        cur.execute("""
+        INSERT INTO restock_budget (id, allocated_limit, spent_amount, cycle_label, updated_by, updated_at)
+        VALUES (1, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+            allocated_limit = excluded.allocated_limit,
+            spent_amount = excluded.spent_amount,
+            cycle_label = excluded.cycle_label,
+            updated_by = excluded.updated_by,
+            updated_at = excluded.updated_at
+        """, (new_alloc, new_spent, cycle_lbl, actor or "Store Admin", now_str))
+
+        log_id = f"RBG-{datetime.now().strftime('%Y%m%d%H%M%S')}-{secrets.token_hex(2).upper()}"
+        cur.execute("""
+        INSERT INTO restock_budget_logs (log_id, timestamp, entry_type, amount, note, actor)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """, (log_id, now_str, entry_type, round(val, 2), log_note, actor or "Store Admin"))
+        conn.commit()
+        return True, get_restock_budget()
+    except Exception as e:
+        return False, {"error": str(e)}
+    finally:
+        conn.close()
+
+
+def record_restock_spend(amount: float, po_id: str, actor: str = "Inventory Manager") -> bool:
+    """Deduct PO spend against the active inventory restock allowance."""
+    if amount <= 0:
+        return True
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("UPDATE restock_budget SET spent_amount = COALESCE(spent_amount, 0) + ?, updated_at = ? WHERE id = 1", (round(amount, 2), now_str))
+        log_id = f"RBG-{datetime.now().strftime('%Y%m%d%H%M%S')}-{secrets.token_hex(2).upper()}"
+        cur.execute("""
+        INSERT INTO restock_budget_logs (log_id, timestamp, entry_type, amount, note, actor)
+        VALUES (?, ?, 'PO_SPEND', ?, ?, ?)
+        """, (log_id, now_str, round(amount, 2), f"Restock Purchase Order {po_id} committed against allowance.", actor or "Inventory Manager"))
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
+def get_all_payroll() -> List[Dict[str, Any]]:
+    """Retrieve all employee payroll rows, auto-provisioning defaults for newly added staff."""
+    conn = get_connection()
+    cur = conn.cursor()
+    pay_month = datetime.now().strftime("%Y-%m")
+    today_iso = datetime.now().strftime("%Y-%m-%d")
+    role_defaults = {
+        "Super Admin": 95000.0,
+        "Admin": 72000.0,
+        "Store Admin": 72000.0,
+        "Pharmacist": 48000.0,
+        "Inventory Manager": 34000.0,
+        "Cashier": 26000.0,
+        "Delivery Agent": 21000.0,
+    }
+    try:
+        cur.execute("SELECT id, name, role FROM staff WHERE role != 'Super Admin'")
+        for stf in cur.fetchall():
+            cur.execute("SELECT 1 FROM staff_payroll WHERE staff_id = ?", (stf["id"],))
+            if not cur.fetchone():
+                base_sal = role_defaults.get(stf["role"], 25000.0)
+                cur.execute("""
+                INSERT INTO staff_payroll (staff_id, staff_name, role, joining_date, base_salary, bonus_amount, bonus_note, pay_month, payment_status, paid_date, payment_mode)
+                VALUES (?, ?, ?, ?, ?, 0.0, '', ?, 'Unpaid', '', 'Bank Transfer')
+                """, (stf["id"], stf["name"], stf["role"], today_iso, base_sal, pay_month))
+        conn.commit()
+        cur.execute("SELECT * FROM staff_payroll ORDER BY staff_id ASC")
+        rows = []
+        for r in cur.fetchall():
+            d = dict(r)
+            d["total_payable"] = round(float(d.get("base_salary") or 0.0) + float(d.get("bonus_amount") or 0.0), 2)
+            rows.append(d)
+        return rows
+    finally:
+        conn.close()
+
+
+def update_staff_payroll(staff_id: str, data: Dict[str, Any]) -> Tuple[bool, Dict[str, Any]]:
+    """Update an employee's salary, bonus, joining date, and preferred payment mode."""
+    ok_id, clean_id, err_id = validate_identifier(staff_id, "Staff ID", 2, 40)
+    if not ok_id:
+        return False, {"error": err_id}
+    ok, clean, err = validate_payroll_update_data(data)
+    if not ok:
+        return False, {"error": err}
+
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        # Sync existing staff rows first
+        conn.close()
+        get_all_payroll()
+        conn = get_connection()
+        cur = conn.cursor()
+
+        cur.execute("SELECT * FROM staff_payroll WHERE staff_id = ?", (clean_id,))
+        existing = cur.fetchone()
+        if not existing:
+            return False, {"error": f"Employee payroll record '{clean_id}' not found."}
+
+        cur.execute("""
+        UPDATE staff_payroll
+        SET base_salary = ?, bonus_amount = ?, bonus_note = ?, joining_date = ?, payment_mode = ?
+        WHERE staff_id = ?
+        """, (
+            clean["base_salary"],
+            clean["bonus_amount"],
+            clean["bonus_note"],
+            clean["joining_date"],
+            clean["payment_mode"],
+            clean_id,
+        ))
+        conn.commit()
+        cur.execute("SELECT * FROM staff_payroll WHERE staff_id = ?", (clean_id,))
+        row = dict(cur.fetchone())
+        row["total_payable"] = round(float(row["base_salary"]) + float(row["bonus_amount"]), 2)
+        return True, row
+    except Exception as e:
+        return False, {"error": str(e)}
+    finally:
+        conn.close()
+
+
+def set_payroll_payment_status(staff_id: str, status: str, payment_mode: Optional[str] = None) -> Tuple[bool, Dict[str, Any]]:
+    """Mark an employee salary + bonus as Paid or Unpaid."""
+    ok_id, clean_id, err_id = validate_identifier(staff_id, "Staff ID", 2, 40)
+    if not ok_id:
+        return False, {"error": err_id}
+    clean_status = str(status or "").strip()
+    if clean_status not in ALLOWED_PAYROLL_STATUSES:
+        return False, {"error": f"Payment status must be one of: {', '.join(sorted(ALLOWED_PAYROLL_STATUSES))}."}
+
+    paid_date = datetime.now().strftime("%Y-%m-%d") if clean_status == "Paid" else ""
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        if payment_mode and str(payment_mode).strip() in ALLOWED_PAYROLL_MODES:
+            cur.execute(
+                "UPDATE staff_payroll SET payment_status = ?, paid_date = ?, payment_mode = ? WHERE staff_id = ?",
+                (clean_status, paid_date, str(payment_mode).strip(), clean_id),
+            )
+        else:
+            cur.execute(
+                "UPDATE staff_payroll SET payment_status = ?, paid_date = ? WHERE staff_id = ?",
+                (clean_status, paid_date, clean_id),
+            )
+        if cur.rowcount == 0:
+            return False, {"error": f"Employee payroll record '{clean_id}' not found."}
+        conn.commit()
+        cur.execute("SELECT * FROM staff_payroll WHERE staff_id = ?", (clean_id,))
+        row = dict(cur.fetchone())
+        row["total_payable"] = round(float(row["base_salary"]) + float(row["bonus_amount"]), 2)
+        return True, row
+    finally:
+        conn.close()
+
+
+def get_money_flow_analysis() -> Dict[str, Any]:
+    """Compute complete pharmacy inflows (Cash/UPI/Card sales) vs outflows (Refunds, Payroll, Supplier Payouts, Restocking)."""
+    payroll = get_all_payroll()
+    budget = get_restock_budget()
+
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT invoice_id, timestamp, patient_name, payment_method, total_amount FROM invoices ORDER BY timestamp DESC")
+    invs = [dict(r) for r in cur.fetchall()]
+    cur.execute("SELECT return_id, timestamp, patient_name, refund_method, refund_amount, invoice_id FROM sales_returns ORDER BY timestamp DESC")
+    rets = [dict(r) for r in cur.fetchall()]
+    cur.execute("SELECT payout_id, timestamp, supplier_name, amount_paid, payment_mode FROM supplier_payouts ORDER BY timestamp DESC")
+    payouts = [dict(r) for r in cur.fetchall()]
+    conn.close()
+
+    cash_in = sum(float(i["total_amount"] or 0.0) for i in invs if "cash" in str(i.get("payment_method", "")).lower())
+    upi_in = sum(float(i["total_amount"] or 0.0) for i in invs if "upi" in str(i.get("payment_method", "")).lower() or "qr" in str(i.get("payment_method", "")).lower())
+    card_in = sum(float(i["total_amount"] or 0.0) for i in invs if "card" in str(i.get("payment_method", "")).lower())
+    total_sales = sum(float(i["total_amount"] or 0.0) for i in invs)
+
+    refunds_out = sum(float(r["refund_amount"] or 0.0) for r in rets)
+    payroll_paid = sum(float(p["total_payable"] or 0.0) for p in payroll if p.get("payment_status") == "Paid")
+    payroll_pending = sum(float(p["total_payable"] or 0.0) for p in payroll if p.get("payment_status") != "Paid")
+    bonuses_total = sum(float(p["bonus_amount"] or 0.0) for p in payroll)
+    supplier_out = sum(float(sp.get("amount_paid") or 0.0) for sp in payouts)
+    restock_spent = float(budget.get("spent_amount") or 0.0)
+
+    total_outflow = round(refunds_out + payroll_paid + supplier_out + restock_spent, 2)
+    net_cash_flow = round(total_sales - total_outflow, 2)
+    margin_pct = round((net_cash_flow / total_sales) * 100.0, 1) if total_sales > 0 else 0.0
+
+    ledger: List[Dict[str, Any]] = []
+    for i in invs[:25]:
+        ledger.append({
+            "timestamp": i.get("timestamp", ""),
+            "category": "Sales Income",
+            "direction": "INFLOW",
+            "amount": round(float(i.get("total_amount") or 0.0), 2),
+            "reference": i.get("invoice_id", ""),
+            "description": f"{i.get('patient_name', 'Customer')} ({i.get('payment_method', 'Cash')})",
+        })
+    for r in rets[:15]:
+        ledger.append({
+            "timestamp": r.get("timestamp", ""),
+            "category": "Customer Refund",
+            "direction": "OUTFLOW",
+            "amount": round(float(r.get("refund_amount") or 0.0), 2),
+            "reference": r.get("return_id", ""),
+            "description": f"Refund to {r.get('patient_name', '')} ({r.get('refund_method', '')})",
+        })
+    for p in payroll:
+        if p.get("payment_status") == "Paid":
+            ledger.append({
+                "timestamp": (p.get("paid_date") or datetime.now().strftime("%Y-%m-%d")) + " 18:00:00",
+                "category": "Employee Payroll & Bonus",
+                "direction": "OUTFLOW",
+                "amount": round(float(p.get("total_payable") or 0.0), 2),
+                "reference": p.get("staff_id", ""),
+                "description": f"Salary + Bonus paid to {p.get('staff_name', '')} ({p.get('payment_mode', 'Bank Transfer')})",
+            })
+    for sp in payouts[:15]:
+        ledger.append({
+            "timestamp": str(sp.get("timestamp") or ""),
+            "category": "Supplier Consignment",
+            "direction": "OUTFLOW",
+            "amount": round(float(sp.get("amount_paid") or 0.0), 2),
+            "reference": sp.get("payout_id", ""),
+            "description": f"Settlement to {sp.get('supplier_name', '')}",
+        })
+    for lg in budget.get("logs", []):
+        if lg.get("entry_type") == "PO_SPEND":
+            ledger.append({
+                "timestamp": lg.get("timestamp", ""),
+                "category": "Inventory Restock",
+                "direction": "OUTFLOW",
+                "amount": round(float(lg.get("amount") or 0.0), 2),
+                "reference": lg.get("log_id", ""),
+                "description": lg.get("note", "Inventory PO Restock"),
+            })
+
+    ledger.sort(key=lambda x: str(x.get("timestamp", "")), reverse=True)
+
+    return {
+        "total_inflow": round(total_sales, 2),
+        "cash_inflow": round(cash_in, 2),
+        "upi_inflow": round(upi_in, 2),
+        "card_inflow": round(card_in, 2),
+        "refunds_outflow": round(refunds_out, 2),
+        "payroll_paid_outflow": round(payroll_paid, 2),
+        "payroll_pending_liability": round(payroll_pending, 2),
+        "bonuses_total": round(bonuses_total, 2),
+        "supplier_payouts_outflow": round(supplier_out, 2),
+        "restock_outflow": round(restock_spent, 2),
+        "total_outflow": total_outflow,
+        "net_cash_flow": net_cash_flow,
+        "net_margin_pct": margin_pct,
+        "restock_remaining": budget.get("remaining_amount", 0.0),
+        "ledger": ledger[:40],
+    }

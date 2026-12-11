@@ -1607,6 +1607,124 @@ class TestTQMPharmFeatures(unittest.TestCase):
             ):
                 self.assertIn(marker, content, f"Missing '{marker}' in {rel_path}")
 
+    def test_30_admin_treasury_payroll_budget_and_upi_qr(self):
+        """Verify Store Admin bank/UPI QR setup, restock allowance caps, payroll bonuses, P&L flow & sidebar UX."""
+        root_dir = os.path.dirname(os.path.dirname(__file__))
+
+        # 1. Frontend & JS backend markers: Store Admin sidebar redesign + dynamic exact-amount QR + Inventory banner
+        with open(os.path.join(root_dir, "ui/web/index.html"), "r", encoding="utf-8") as fh:
+            html = fh.read()
+        admin_branch_start = html.index('} else if (role === "Admin" || role === "Store Admin") {')
+        admin_branch_end = html.index('} else if (role === "Cashier") {', admin_branch_start)
+        admin_sidebar_block = html[admin_branch_start:admin_branch_end]
+
+        for removed in ("Supervisor Inspection", "Clinical Station", "Cashier POS", "Inventory Vault", "Delivery Fleet"):
+            self.assertNotIn(removed, admin_sidebar_block)
+        for sidebar_tab in (
+            "switchAdminTab('overview')",
+            "switchAdminTab('payroll')",
+            "switchAdminTab('moneyflow')",
+            "switchAdminTab('discounts')",
+            "switchAdminTab('zreport')",
+            "switchAdminTab('analytics')",
+            "switchAdminTab('presence')",
+            "switchAdminTab('audit')",
+            "switchAdminTab('bank')",
+            "switchAdminTab('budget')",
+        ):
+            self.assertIn(sidebar_tab, admin_sidebar_block)
+
+        for marker in ("buildUpiQrSectionHtml", "upi://pay?", "qr-payment-card", "nav-badge-pill", "treasury-hero"):
+            self.assertIn(marker, html)
+
+        # 2. RBAC checks: Cashier must be denied Store Admin treasury mutations & payroll access
+        from core.bridge import PharmacyBridge
+
+        bridge = PharmacyBridge()
+        res_cash = bridge.login("cashier", "cash123")
+        self.assertTrue(res_cash["success"])
+        self.assertFalse(bridge.update_bank_config({"bank_name": "Hack Bank", "upi_id": "x@upi", "account_number": "1234567890", "ifsc_code": "HDFC0000001"})["success"])
+        self.assertFalse(bridge.update_restock_budget(50000, "set")["success"])
+        self.assertFalse(bridge.update_staff_payroll("STF-03", {"base_salary": 99999})["success"])
+        self.assertFalse(bridge.set_payroll_payment_status("STF-03", "Paid")["success"])
+        self.assertIn("error", bridge.get_money_flow_analysis())
+        # Cashier MUST still be able to read active store bank/UPI config to render exact-amount QR code
+        cashier_bank = bridge.get_bank_config()
+        self.assertTrue(bool(cashier_bank.get("upi_id")))
+        bridge.logout()
+
+        # 3. Store Admin configures Bank & UPI receiving details
+        res_admin = bridge.login("admin", "admin123")
+        self.assertTrue(res_admin["success"])
+        saved_bank = bridge.update_bank_config({
+            "account_holder": "Apex Central Pharmacy Pvt Ltd",
+            "bank_name": "ICICI Bank",
+            "account_number": "998877665544",
+            "ifsc_code": "ICIC0001234",
+            "upi_id": "apexpay@icici",
+            "merchant_name": "Apex Pharmacy HQ",
+            "qr_enabled": True,
+        })
+        self.assertTrue(saved_bank["success"])
+        self.assertEqual(saved_bank["bank"]["upi_id"], "apexpay@icici")
+        self.assertEqual(bridge.get_bank_config()["bank_name"], "ICICI Bank")
+
+        # 4. Restock Allowance limits auto-reorder PO creation when remaining balance is insufficient
+        try:
+            cap_res = bridge.update_restock_budget(100.0, mode="set", note="Unit test tight cap")
+            self.assertTrue(cap_res["success"])
+            expected_cap_rem = round(max(0.0, 100.0 - float(cap_res["budget"]["spent_amount"])), 2)
+            self.assertEqual(cap_res["budget"]["remaining_amount"], expected_cap_rem)
+            po_blocked = bridge.generate_auto_reorder_po(threshold=5000)
+            self.assertFalse(po_blocked["success"])
+            self.assertIn("Restock Allowance", po_blocked.get("error", ""))
+        finally:
+            bridge.update_restock_budget(0.0, mode="reset_spent", note="Unit test reset spent")
+            restore_res = bridge.update_restock_budget(150000.0, mode="set", note="Restore standard allowance")
+        self.assertTrue(restore_res["success"])
+        self.assertEqual(restore_res["budget"]["allocated_limit"], 150000.0)
+        self.assertGreater(restore_res["budget"]["remaining_amount"], 100000.0)
+
+        # 5. Employee Payroll: salary, extra bonus, joining date & Paid/Unpaid tracking
+        payroll_rows = bridge.get_all_payroll()
+        self.assertGreaterEqual(len(payroll_rows), 5)
+        upd_pay = bridge.update_staff_payroll("STF-03", {
+            "base_salary": 26500.0,
+            "bonus_amount": 3500.0,
+            "bonus_note": "Festival Peak Counter Bonus",
+            "joining_date": "2023-06-15",
+            "payment_mode": "UPI",
+        })
+        self.assertTrue(upd_pay["success"])
+        self.assertEqual(upd_pay["payroll"]["total_payable"], 30000.0)
+        self.assertEqual(upd_pay["payroll"]["joining_date"], "2023-06-15")
+
+        paid_res = bridge.set_payroll_payment_status("STF-03", "Paid", "UPI")
+        self.assertTrue(paid_res["success"])
+        self.assertEqual(paid_res["payroll"]["payment_status"], "Paid")
+
+        unpaid_res = bridge.set_payroll_payment_status("STF-03", "Unpaid")
+        self.assertTrue(unpaid_res["success"])
+        self.assertEqual(unpaid_res["payroll"]["payment_status"], "Unpaid")
+
+        # 6. Money Flow & P&L Analysis
+        flow = bridge.get_money_flow_analysis()
+        for key in (
+            "total_inflow",
+            "cash_inflow",
+            "upi_inflow",
+            "card_inflow",
+            "total_outflow",
+            "net_cash_flow",
+            "payroll_paid_outflow",
+            "payroll_pending_liability",
+            "restock_outflow",
+            "ledger",
+        ):
+            self.assertIn(key, flow)
+        self.assertIsInstance(flow["ledger"], list)
+        bridge.logout()
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -407,15 +407,16 @@
         .nav-item {
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 10px;
             padding: 9px 12px;
-            border-radius: 8px;
+            border-radius: 10px;
             color: var(--text-muted);
             font-size: 13px;
             font-weight: 600;
             cursor: pointer;
-            transition: all 0.15s;
+            transition: all 0.16s var(--ease);
             text-decoration: none;
+            border: 1px solid transparent;
         }
 
         .nav-item:hover {
@@ -424,9 +425,72 @@
         }
 
         .nav-item.active {
-            background: var(--brand-light);
+            background: linear-gradient(90deg, rgba(13, 148, 136, 0.16), rgba(14, 165, 233, 0.08));
             color: var(--brand-text);
-            font-weight: 700;
+            font-weight: 800;
+            border-color: rgba(13, 148, 136, 0.28);
+            box-shadow: inset 4px 0 0 var(--brand-primary), 0 2px 6px rgba(13, 148, 136, 0.08);
+        }
+
+        .nav-badge-pill {
+            margin-left: auto;
+            font-size: 10px;
+            font-weight: 800;
+            padding: 2px 6px;
+            border-radius: 999px;
+            background: var(--brand-primary);
+            color: #FFFFFF;
+            letter-spacing: 0.3px;
+        }
+
+        .treasury-hero {
+            border-radius: 16px;
+            padding: 20px 22px;
+            color: #FFFFFF;
+            background: linear-gradient(135deg, #0F766E 0%, #0284C7 100%);
+            box-shadow: 0 10px 24px rgba(13, 148, 136, 0.22);
+            margin-bottom: 18px;
+        }
+
+        .treasury-hero-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+            gap: 14px;
+            margin-top: 14px;
+        }
+
+        .treasury-mini-box {
+            background: rgba(255, 255, 255, 0.14);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-radius: 12px;
+            padding: 12px 14px;
+            backdrop-filter: blur(6px);
+        }
+
+        .progress-track {
+            width: 100%;
+            height: 10px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.24);
+            overflow: hidden;
+            margin-top: 10px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            border-radius: 999px;
+            background: #FFFFFF;
+            transition: width 0.3s ease;
+        }
+
+        .qr-payment-card {
+            margin: 12px 0;
+            padding: 14px;
+            border-radius: 12px;
+            border: 2px dashed rgba(13, 148, 136, 0.45);
+            background: linear-gradient(135deg, rgba(13, 148, 136, 0.08), rgba(14, 165, 233, 0.06));
+            text-align: center;
+            font-family: inherit;
         }
 
         .nav-icon {
@@ -2562,6 +2626,11 @@
             invoices: [],
             deliveries: [],
             discounts: [],
+            bankConfig: null,
+            restockBudget: null,
+            payrollList: [],
+            moneyFlow: null,
+            payrollFilter: "ALL",
             cart: [],
             adrReports: [],
             clinicalInterventions: [],
@@ -3209,37 +3278,48 @@
                     </a>
                 `;
             } else if (role === "Admin" || role === "Store Admin") {
-                const isInspecting = State.activeRole && State.activeRole !== "Admin" && State.activeRole !== "Store Admin";
-                const activeInsp = State.activeRole;
+                const curTab = State.activeAdminTab || "overview";
                 html = `
                     <div class="nav-section-title">Executive Operations</div>
-                    <a class="nav-item ${!isInspecting ? 'active' : ''}" data-role="Admin" onclick="navigateRole('Admin')">
-                        <span class="nav-icon">👑</span> Store Admin HQ
+                    <a class="nav-item ${curTab === 'overview' ? 'active' : ''}" onclick="switchAdminTab('overview')">
+                        <span class="nav-icon">👥</span> Staff Management
                     </a>
-                    
-                    <div class="nav-section-title" style="margin-top: 14px;">Enterprise Governance</div>
+                    <a class="nav-item ${curTab === 'payroll' ? 'active' : ''}" onclick="switchAdminTab('payroll')">
+                        <span class="nav-icon">💰</span> Payroll & Bonuses <span class="nav-badge-pill">HR</span>
+                    </a>
+                    <a class="nav-item ${curTab === 'moneyflow' ? 'active' : ''}" onclick="switchAdminTab('moneyflow')">
+                        <span class="nav-icon">📈</span> Money Flow & P&amp;L <span class="nav-badge-pill">LIVE</span>
+                    </a>
+                    <a class="nav-item ${curTab === 'discounts' ? 'active' : ''}" onclick="switchAdminTab('discounts')">
+                        <span class="nav-icon">🏷️</span> Discounts & Offers
+                    </a>
+                    <a class="nav-item ${curTab === 'zreport' ? 'active' : ''}" onclick="switchAdminTab('zreport')">
+                        <span class="nav-icon">📊</span> Daily Z-Report
+                    </a>
+                    <a class="nav-item ${curTab === 'analytics' ? 'active' : ''}" onclick="switchAdminTab('analytics')">
+                        <span class="nav-icon">📉</span> Visual Analytics
+                    </a>
+                    <a class="nav-item ${curTab === 'presence' ? 'active' : ''}" onclick="switchAdminTab('presence')">
+                        <span class="nav-icon">📡</span> Live Terminals
+                    </a>
+                    <a class="nav-item ${curTab === 'audit' ? 'active' : ''}" onclick="switchAdminTab('audit')">
+                        <span class="nav-icon">🛡️</span> Audit Log
+                    </a>
+
+                    <div class="nav-section-title" style="margin-top: 14px;">Treasury & Allowances</div>
+                    <a class="nav-item ${curTab === 'bank' ? 'active' : ''}" onclick="switchAdminTab('bank')">
+                        <span class="nav-icon">🏦</span> Bank & UPI Setup <span class="nav-badge-pill" style="background: #0284C7;">QR</span>
+                    </a>
+                    <a class="nav-item ${curTab === 'budget' ? 'active' : ''}" onclick="switchAdminTab('budget')">
+                        <span class="nav-icon">📦</span> Restock Budget
+                    </a>
+
+                    <div class="nav-section-title" style="margin-top: 14px;">System Governance</div>
                     <a class="nav-item" onclick="openSystemSettingsModal()">
                         <span class="nav-icon">⚙️</span> System Settings
                     </a>
                     <a class="nav-item" onclick="openBackupModal()">
                         <span class="nav-icon">💾</span> Snapshot Backup
-                    </a>
-                    <a class="nav-item" onclick="openActivityLogView()">
-                        <span class="nav-icon">📡</span> Activity & Audit
-                    </a>
-                    
-                    <div class="nav-section-title" style="margin-top: 14px;">Supervisor Inspection</div>
-                    <a class="nav-item ${activeInsp === 'Pharmacist' ? 'active' : ''}" data-role="Pharmacist" onclick="supervisorInspect('Pharmacist')">
-                        <span class="nav-icon">🩺</span> Clinical Station
-                    </a>
-                    <a class="nav-item ${activeInsp === 'Cashier' ? 'active' : ''}" data-role="Cashier" onclick="supervisorInspect('Cashier')">
-                        <span class="nav-icon">💳</span> Cashier POS
-                    </a>
-                    <a class="nav-item ${activeInsp === 'Inventory Manager' ? 'active' : ''}" data-role="Inventory Manager" onclick="supervisorInspect('Inventory Manager')">
-                        <span class="nav-icon">📦</span> Inventory Vault
-                    </a>
-                    <a class="nav-item ${activeInsp === 'Delivery Agent' ? 'active' : ''}" data-role="Delivery Agent" onclick="supervisorInspect('Delivery Agent')">
-                        <span class="nav-icon">🛵</span> Delivery Fleet
                     </a>
                 `;
             } else if (role === "Cashier") {
@@ -3384,10 +3464,10 @@
             } else if (role === "Admin" || role === "Store Admin") {
                 const cur = State.activeAdminTab || "overview";
                 buttons = [
-                    { ico: "👥", lbl: "Staff", act: "switchAdminTab('overview')", on: cur === "overview" },
-                    { ico: "🏷️", lbl: "Offers", act: "switchAdminTab('discounts')", on: cur === "discounts" },
-                    { ico: "📊", lbl: "Z-Report", act: "switchAdminTab('zreport')", on: cur === "zreport" },
-                    { ico: "☰", lbl: "Menu", act: "toggleMobileSidebar()", on: false }
+                    { ico: "💰", lbl: "Payroll", act: "switchAdminTab('payroll')", on: cur === "payroll" },
+                    { ico: "📈", lbl: "Money P&L", act: "switchAdminTab('moneyflow')", on: cur === "moneyflow" },
+                    { ico: "🏦", lbl: "Bank/QR", act: "switchAdminTab('bank')", on: cur === "bank" },
+                    { ico: "☰", lbl: "All Tabs", act: "toggleMobileSidebar()", on: false }
                 ];
             } else if (role === "Cashier") {
                 const cartCount = Array.isArray(State.cart) ? State.cart.length : 0;
@@ -4331,59 +4411,69 @@
             const main = document.getElementById("main-content");
             main.innerHTML = renderSkeleton();
 
-            const [analytics, settings, staffList] = await Promise.all([
+            const [analytics, settings, staffList, moneyFlow, restockBudget] = await Promise.all([
                 callBridge("get_dashboard_analytics"),
                 callBridge("get_settings"),
-                callBridge("get_all_staff")
+                callBridge("get_all_staff"),
+                callBridge("get_money_flow_analysis"),
+                callBridge("get_restock_budget")
             ]);
 
             State.analytics = analytics || {};
             State.settings = settings || {};
+            State.moneyFlow = moneyFlow || {};
+            State.restockBudget = restockBudget || {};
+
+            const curTab = State.activeAdminTab || "overview";
+            const tabLabels = {
+                overview: "👥 Staff Credentials & Permissions",
+                payroll: "💰 Employee Salaries, Extra Bonuses & Joining Register",
+                moneyflow: "📈 Pharmacy Income, Outflows & Net Cash Flow",
+                bank: "🏦 Receiving Bank Account & Dynamic Customer UPI QR",
+                budget: "📦 Inventory Manager Restock Allowance & Spend Control",
+                discounts: "🏷️ Pharmacy Discounts & Offer Governance",
+                zreport: "📊 End-of-Day Z-Report & Reconciliation",
+                analytics: "📉 Visual Revenue & Stock Analytics",
+                presence: "📡 Live Terminal Presences",
+                audit: "🛡️ Forensic Audit Log Stream"
+            };
 
             let html = `
                 <div class="view-header">
                     <div class="view-title-group">
                         <h1>👑 Store Admin Command Center</h1>
-                        <p>Complete multi-station control, staff access, daily financial reconciliation & audit control</p>
+                        <p>Active Workspace: <strong style="color: var(--brand-primary);">${tabLabels[curTab] || 'Executive Operations'}</strong></p>
                     </div>
-                    <div style="display: flex; gap: 10px;">
-                        <button class="btn-secondary" onclick="openSystemSettingsModal()">⚙️ Settings</button>
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <button class="btn-secondary" onclick="switchAdminTab('bank')">🏦 Bank &amp; UPI QR</button>
+                        <button class="btn-secondary" onclick="switchAdminTab('budget')">📦 Restock Budget</button>
+                        <button class="btn-secondary" onclick="switchAdminTab('payroll')">💰 Payroll</button>
                         <button class="btn-primary" onclick="openAddStaffModal()">+ Add Staff Account</button>
                     </div>
                 </div>
 
-                <!-- KPI Metric Cards -->
+                <!-- Highlighted KPI Metric Cards -->
                 <div class="stats-grid">
-                    <div class="stat-card">
-                        <div class="stat-card-title">Gross Revenue Today</div>
-                        <div class="stat-card-value">₹ ${(analytics.gross_sales || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</div>
-                        <div class="stat-card-sub"><span style="color: var(--success);">● Active</span> • Total Sales: ${analytics.total_sales_count || 0} bills</div>
+                    <div class="stat-card" style="border-top: 3px solid var(--brand-primary);">
+                        <div class="stat-card-title">Total Sales Inflow</div>
+                        <div class="stat-card-value" style="color: var(--brand-primary);">₹ ${(moneyFlow && moneyFlow.total_inflow !== undefined ? moneyFlow.total_inflow : (analytics.gross_sales || 0)).toLocaleString('en-IN', {minimumFractionDigits: 2})}</div>
+                        <div class="stat-card-sub"><span style="color: var(--success);">● Today: ₹${(analytics.gross_sales || 0).toFixed(0)}</span> • Bills: ${analytics.total_sales_count || 0}</div>
                     </div>
-                    <div class="stat-card">
-                        <div class="stat-card-title">Catalogue SKUs</div>
-                        <div class="stat-card-value">${analytics.total_meds || 0}</div>
-                        <div class="stat-card-sub"><span style="color: var(--warning);">⚠️ Low Stock:</span> ${analytics.low_stock_count || 0} items</div>
+                    <div class="stat-card" style="border-top: 3px solid #10B981;">
+                        <div class="stat-card-title">Net Cash Flow (P&amp;L)</div>
+                        <div class="stat-card-value" style="color: ${(moneyFlow && moneyFlow.net_cash_flow < 0) ? 'var(--danger)' : '#10B981'};">₹ ${Number((moneyFlow && moneyFlow.net_cash_flow) || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</div>
+                        <div class="stat-card-sub">Outflows: ₹${Number((moneyFlow && moneyFlow.total_outflow) || 0).toLocaleString('en-IN')} • <a href="#" onclick="event.preventDefault(); switchAdminTab('moneyflow');" style="color: var(--brand-primary); font-weight: 700;">Inspect →</a></div>
                     </div>
-                    <div class="stat-card">
-                        <div class="stat-card-title">Prescriptions Queue</div>
-                        <div class="stat-card-value">${analytics.total_rx || 0}</div>
-                        <div class="stat-card-sub">Approved: ${analytics.approved_rx || 0} | Pending: ${analytics.pending_rx || 0}</div>
+                    <div class="stat-card" style="border-top: 3px solid #0EA5E9;">
+                        <div class="stat-card-title">Restock Allowance Left</div>
+                        <div class="stat-card-value" style="color: #0EA5E9;">₹ ${Number((restockBudget && restockBudget.remaining_amount) || 0).toLocaleString('en-IN')}</div>
+                        <div class="stat-card-sub">Limit: ₹${Number((restockBudget && restockBudget.allocated_limit) || 0).toLocaleString('en-IN')} • <a href="#" onclick="event.preventDefault(); switchAdminTab('budget');" style="color: var(--brand-primary); font-weight: 700;">Manage →</a></div>
                     </div>
-                    <div class="stat-card">
-                        <div class="stat-card-title">Active Workstations</div>
-                        <div class="stat-card-value">${analytics.active_staff || 1}</div>
-                        <div class="stat-card-sub">Fleet Dispatches: ${analytics.total_deliv || 0}</div>
+                    <div class="stat-card" style="border-top: 3px solid #F59E0B;">
+                        <div class="stat-card-title">Unpaid Staff Payroll</div>
+                        <div class="stat-card-value" style="color: #D97706;">₹ ${Number((moneyFlow && moneyFlow.payroll_pending_liability) || 0).toLocaleString('en-IN')}</div>
+                        <div class="stat-card-sub">Catalogue: ${analytics.total_meds || 0} SKUs (${analytics.low_stock_count || 0} low)</div>
                     </div>
-                </div>
-
-                <!-- Admin Tabs -->
-                <div class="tab-bar">
-                    <button class="tab-btn ${State.activeAdminTab === 'overview' ? 'active' : ''}" onclick="switchAdminTab('overview')">👥 Staff Management</button>
-                    <button class="tab-btn ${State.activeAdminTab === 'analytics' ? 'active' : ''}" onclick="switchAdminTab('analytics')">📈 Visual Analytics</button>
-                    <button class="tab-btn ${State.activeAdminTab === 'presence' ? 'active' : ''}" onclick="switchAdminTab('presence')">📡 Live Terminals</button>
-                    <button class="tab-btn ${State.activeAdminTab === 'zreport' ? 'active' : ''}" onclick="switchAdminTab('zreport')">📊 Daily Z-Report</button>
-                    <button class="tab-btn ${State.activeAdminTab === 'discounts' ? 'active' : ''}" onclick="switchAdminTab('discounts')">🏷️ Discounts & Offers</button>
-                    <button class="tab-btn ${State.activeAdminTab === 'audit' ? 'active' : ''}" onclick="switchAdminTab('audit')">🛡️ Audit Log</button>
                 </div>
 
                 <div id="admin-tab-content">
@@ -4404,24 +4494,25 @@
                 setTimeout(loadDailyZReportView, 50);
             } else if (State.activeAdminTab === "discounts") {
                 setTimeout(loadAdminDiscountsTab, 50);
+            } else if (State.activeAdminTab === "bank") {
+                setTimeout(loadAdminBankTab, 30);
+            } else if (State.activeAdminTab === "budget") {
+                setTimeout(loadAdminBudgetTab, 30);
+            } else if (State.activeAdminTab === "payroll") {
+                setTimeout(loadAdminPayrollTab, 30);
+            } else if (State.activeAdminTab === "moneyflow") {
+                setTimeout(loadAdminMoneyFlowTab, 30);
             }
         }
 
         function switchAdminTab(tab) {
             State.activeAdminTab = tab;
-            updateMobileBottomNav(State.activeRole || (State.currentUser && State.currentUser.role) || "Admin");
-            renderAdminDashboard();
-            if (tab === "analytics") {
-                setTimeout(loadAdminAnalyticsCharts, 50);
-            } else if (tab === "presence") {
-                setTimeout(loadPresenceList, 50);
-            } else if (tab === "audit") {
-                setTimeout(filterAuditLogs, 50);
-            } else if (tab === "zreport") {
-                setTimeout(loadDailyZReportView, 50);
-            } else if (tab === "discounts") {
-                setTimeout(loadAdminDiscountsTab, 50);
+            if (State.currentUser && (State.currentUser.role === "Admin" || State.currentUser.role === "Store Admin")) {
+                updateSidebarForRole(State.currentUser.role);
+            } else {
+                updateMobileBottomNav(State.activeRole || (State.currentUser && State.currentUser.role) || "Admin");
             }
+            renderAdminDashboard();
         }
 
         async function loadPresenceList() {
@@ -4524,6 +4615,14 @@
                         </div>
                     </div>
                 `;
+            } else if (tab === "bank") {
+                return `<div id="admin-bank-container"><div style="text-align: center; padding: 36px; color: var(--text-muted);">⏳ Loading Store Bank Account &amp; UPI QR Configuration...</div></div>`;
+            } else if (tab === "budget") {
+                return `<div id="admin-budget-container"><div style="text-align: center; padding: 36px; color: var(--text-muted);">⏳ Loading Inventory Restock Allowance &amp; Spend Ledger...</div></div>`;
+            } else if (tab === "payroll") {
+                return `<div id="admin-payroll-container"><div style="text-align: center; padding: 36px; color: var(--text-muted);">⏳ Loading Employee Salaries, Bonuses &amp; Joining Records...</div></div>`;
+            } else if (tab === "moneyflow") {
+                return `<div id="admin-moneyflow-container"><div style="text-align: center; padding: 36px; color: var(--text-muted);">⏳ Compiling Complete Pharmacy Income &amp; Cash-Flow Analysis...</div></div>`;
             } else if (tab === "audit") {
                 return `
                     <div class="card">
@@ -7222,14 +7321,16 @@
             const main = document.getElementById("main-content");
             main.innerHTML = renderSkeleton();
 
-            const [meds, approvedRx, activeDiscounts] = await Promise.all([
+            const [meds, approvedRx, activeDiscounts, bankConfig] = await Promise.all([
                 callBridge("get_all_medicines"),
                 callBridge("get_all_prescriptions"),
-                callBridge("get_all_discounts", true)
+                callBridge("get_all_discounts", true),
+                callBridge("get_bank_config")
             ]);
 
             State.medicines = meds || [];
             State.discounts = activeDiscounts || [];
+            if (bankConfig && bankConfig.upi_id) State.bankConfig = bankConfig;
             State.approvedPrescriptions = (approvedRx || []).filter(r => r.status.includes("Verified") || r.status.includes("Approved"));
 
             let html = `
@@ -7938,6 +8039,7 @@
                 modalTitle,
                 `
                 ${draftBanner}
+                <div id="draft-upi-qr-box">${inv.payment_method === 'UPI / QR' ? buildUpiQrSectionHtml(inv.total_amount, inv.invoice_id) : ''}</div>
                 <div style="font-family: monospace; font-size: 13px; line-height: 1.5; color: var(--text-main);">
                     <div style="text-align: center; border-bottom: 1px dashed var(--border); padding-bottom: 10px; margin-bottom: 10px;">
                         <strong>TQM PHARM HEALTHCARE PVT LTD</strong><br>
@@ -7989,6 +8091,12 @@
             const titleEl = document.getElementById("modal-title");
             if (titleEl) {
                 titleEl.textContent = `📝 Review Draft Bill (${newMethod}) — ${State.pendingDraftBill.invData.invoice_id}`;
+            }
+            const qrBox = document.getElementById("draft-upi-qr-box");
+            if (qrBox) {
+                qrBox.innerHTML = newMethod === "UPI / QR"
+                    ? buildUpiQrSectionHtml(State.pendingDraftBill.invData.total_amount, State.pendingDraftBill.invData.invoice_id)
+                    : "";
             }
             showToast("Payment Method Switched", `Draft bill updated to ${newMethod}.`, "info");
         }
@@ -8293,13 +8401,14 @@
             const main = document.getElementById("main-content");
             main.innerHTML = renderSkeleton();
 
-            const [meds, tempLogs, suppliers, pos, consignmentLedger, consignmentSummary] = await Promise.all([
+            const [meds, tempLogs, suppliers, pos, consignmentLedger, consignmentSummary, restockBudget] = await Promise.all([
                 callBridge("get_all_medicines"),
                 callBridge("get_temperature_logs"),
                 callBridge("get_all_suppliers"),
                 callBridge("get_all_purchase_orders"),
                 callBridge("get_supplier_consignment_ledger"),
-                callBridge("get_supplier_consignment_summary")
+                callBridge("get_supplier_consignment_summary"),
+                callBridge("get_restock_budget")
             ]);
 
             State.medicines = meds || [];
@@ -8308,8 +8417,11 @@
             State.purchaseOrders = pos || [];
             State.consignmentLedger = consignmentLedger || [];
             State.consignmentSummary = consignmentSummary || {};
+            State.restockBudget = restockBudget || { allocated_limit: 150000, spent_amount: 0, remaining_amount: 150000, utilization_pct: 0, cycle_label: 'Current Month' };
 
             const currentTab = State.activeInvTab || "catalog";
+            const rb = State.restockBudget;
+            const remColor = (rb.remaining_amount || 0) <= ((rb.allocated_limit || 1) * 0.15) ? "#FCA5A5" : "#5EEAD4";
 
             let html = `
                 <div class="view-header">
@@ -8322,6 +8434,23 @@
                         <button class="btn-primary" onclick="openAddMedicineModal()">+ Add New Medicine</button>
                         <button class="btn-secondary" onclick="openInwardGRNModal()">📦 Inward GRN</button>
                     </div>
+                </div>
+
+                <!-- Store Admin Restock Allowance Banner -->
+                <div class="treasury-hero" style="padding: 14px 18px; margin-bottom: 16px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                        <div>
+                            <div style="font-size: 11px; font-weight: 700; opacity: 0.88; text-transform: uppercase; letter-spacing: 0.5px;">💰 Store Admin Approved Restock Allowance (${rb.cycle_label || 'Current Cycle'})</div>
+                            <div style="font-size: 18px; font-weight: 800; margin-top: 2px;">
+                                Remaining to Spend: <span style="color: ${remColor};">₹ ${Number(rb.remaining_amount || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</span>
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 18px; flex-wrap: wrap; font-size: 12.5px;">
+                            <div><span style="opacity: 0.8;">Allocated Limit:</span><br><strong>₹ ${Number(rb.allocated_limit || 0).toLocaleString('en-IN')}</strong></div>
+                            <div><span style="opacity: 0.8;">Committed / Spent:</span><br><strong>₹ ${Number(rb.spent_amount || 0).toLocaleString('en-IN')} (${rb.utilization_pct || 0}%)</strong></div>
+                        </div>
+                    </div>
+                    <div class="progress-track"><div class="progress-fill" style="width: ${Math.min(100, Number(rb.utilization_pct || 0))}%;"></div></div>
                 </div>
 
                 <!-- Inventory In-Page Tab Navigation -->
@@ -10976,6 +11105,505 @@
             } else {
                 showToast("Delete Blocked", (res && res.error) || "Could not remove client.", "error");
             }
+        }
+
+        // --- SECTION 16: STORE TREASURY, BANK/UPI QR, RESTOCK ALLOWANCE, PAYROLL & MONEY FLOW ---
+
+        function buildUpiDeepLink(amount, refLabel) {
+            const bank = State.bankConfig || {
+                upi_id: "apexpharmacy@hdfcbank",
+                merchant_name: "Apex Central Pharmacy",
+                bank_name: "HDFC Bank",
+                masked_account: "••••2011",
+                ifsc_code: "HDFC0001248"
+            };
+            const amtStr = Number(amount || 0).toFixed(2);
+            const pa = encodeURIComponent(bank.upi_id || "apexpharmacy@hdfcbank");
+            const pn = encodeURIComponent(bank.merchant_name || bank.account_holder || "Apex Central Pharmacy");
+            const tn = encodeURIComponent(`Bill ${refLabel || "POS"}`);
+            return {
+                bank,
+                amtStr,
+                upiUrl: `upi://pay?pa=${pa}&pn=${pn}&am=${amtStr}&cu=INR&tn=${tn}`
+            };
+        }
+
+        function buildOfflineQrFallbackSvg() {
+            return `data:image/svg+xml;utf8,` + encodeURIComponent(
+                `<svg xmlns="http://www.w3.org/2000/svg" width="164" height="164" viewBox="0 0 164 164">` +
+                `<rect width="164" height="164" rx="10" fill="#ffffff" stroke="#0D9488" stroke-width="3"/>` +
+                `<rect x="14" y="14" width="42" height="42" fill="#0F172A"/><rect x="21" y="21" width="28" height="28" fill="#fff"/><rect x="28" y="28" width="14" height="14" fill="#0D9488"/>` +
+                `<rect x="108" y="14" width="42" height="42" fill="#0F172A"/><rect x="115" y="21" width="28" height="28" fill="#fff"/><rect x="122" y="28" width="14" height="14" fill="#0D9488"/>` +
+                `<rect x="14" y="108" width="42" height="42" fill="#0F172A"/><rect x="21" y="115" width="28" height="28" fill="#fff"/><rect x="28" y="122" width="14" height="14" fill="#0D9488"/>` +
+                `<rect x="68" y="24" width="12" height="12" fill="#0F172A"/><rect x="86" y="42" width="14" height="14" fill="#0F172A"/>` +
+                `<rect x="68" y="68" width="28" height="28" rx="4" fill="#0D9488"/><rect x="22" y="72" width="18" height="18" fill="#0F172A"/>` +
+                `<rect x="112" y="74" width="26" height="14" fill="#0F172A"/><rect x="74" y="114" width="20" height="26" fill="#0F172A"/>` +
+                `<rect x="108" y="112" width="38" height="32" fill="#0F172A"/><rect x="116" y="120" width="22" height="16" fill="#fff"/>` +
+                `</svg>`
+            );
+        }
+
+        function buildUpiQrSectionHtml(amount, refLabel) {
+            const { bank, amtStr, upiUrl } = buildUpiDeepLink(amount, refLabel);
+            const qrApiSrc = `https://api.qrserver.com/v1/create-qr-code/?size=168x168&data=${encodeURIComponent(upiUrl)}`;
+            const safeFallback = buildOfflineQrFallbackSvg();
+            const safeUrlAttr = upiUrl.replace(/'/g, "");
+            return `
+                <div class="qr-payment-card">
+                    <div style="font-size: 12px; font-weight: 800; color: var(--brand-primary); text-transform: uppercase; letter-spacing: 0.4px;">
+                        📱 Dynamic Exact-Amount UPI QR Code
+                    </div>
+                    <div style="font-size: 22px; font-weight: 800; color: var(--text-main); margin: 4px 0 10px 0;">
+                        Scan &amp; Pay: ₹ ${amtStr}
+                    </div>
+                    <div style="display: inline-block; padding: 10px; background: #FFFFFF; border-radius: 12px; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);">
+                        <img src="${qrApiSrc}" alt="UPI QR for ₹${amtStr}" width="164" height="164" style="display: block; border-radius: 6px;" onerror="this.onerror=null; this.src='${safeFallback}';">
+                    </div>
+                    <div style="font-size: 12px; color: var(--text-muted); margin-top: 10px; line-height: 1.5;">
+                        Payee: <strong>${bank.merchant_name || bank.account_holder}</strong><br>
+                        UPI ID: <code>${bank.upi_id}</code> • Bank: <strong>${bank.bank_name} (${bank.masked_account || 'Configured'})</strong>
+                    </div>
+                    <div style="margin-top: 10px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;">
+                        <button type="button" class="btn-secondary" style="padding: 5px 12px; font-size: 12px;" onclick="copyUpiDeepLink('${safeUrlAttr}')">📋 Copy UPI Payment Link</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function copyUpiDeepLink(url) {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(url).catch(() => {});
+            }
+            showToast("UPI Link Copied", "Exact-amount UPI deep link copied cleanly.", "success");
+        }
+
+        async function loadAdminBankTab() {
+            const container = document.getElementById("admin-bank-container");
+            if (!container) return;
+            const bank = await callBridge("get_bank_config");
+            State.bankConfig = bank || {};
+            const testAmt = Number(State.testQrAmount || 100);
+            const qrPreview = buildUpiQrSectionHtml(testAmt, "TEST-100");
+
+            container.innerHTML = `
+                <div class="treasury-hero">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                        <div>
+                            <div style="font-size: 11px; font-weight: 700; opacity: 0.85; text-transform: uppercase;">Receiving Settlement Account</div>
+                            <div style="font-size: 20px; font-weight: 800; margin-top: 2px;">🏦 ${bank.bank_name || 'Not Configured'} (${bank.masked_account || ''})</div>
+                            <div style="font-size: 12.5px; opacity: 0.92; margin-top: 2px;">UPI ID: <strong>${bank.upi_id || ''}</strong> • IFSC: <code>${bank.ifsc_code || ''}</code> • Holder: ${bank.account_holder || ''}</div>
+                        </div>
+                        <span class="badge" style="background: rgba(255,255,255,0.22); color: #FFF; font-weight: 800; padding: 6px 12px;">✓ Active on Cashier POS QR</span>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 18px;">
+                    <div class="card">
+                        <div class="card-header">
+                            <div class="card-title">🏦 Receiving Bank Account &amp; Merchant UPI Details</div>
+                        </div>
+                        <div class="card-body">
+                            <form onsubmit="event.preventDefault(); submitBankConfig();">
+                                <div class="form-group" style="margin-bottom: 12px;">
+                                    <label class="form-label">Account Holder / Pharmacy Legal Name *</label>
+                                    <input type="text" id="bk-holder" class="form-control" value="${bank.account_holder || ''}" required>
+                                </div>
+                                <div class="form-row">
+                                    <div>
+                                        <label class="form-label">Bank Name *</label>
+                                        <input type="text" id="bk-name" class="form-control" value="${bank.bank_name || ''}" required>
+                                    </div>
+                                    <div>
+                                        <label class="form-label">IFSC Code *</label>
+                                        <input type="text" id="bk-ifsc" class="form-control" value="${bank.ifsc_code || ''}" required>
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div>
+                                        <label class="form-label">Account Number *</label>
+                                        <input type="text" id="bk-acc" class="form-control" value="${bank.account_number || ''}" required>
+                                    </div>
+                                    <div>
+                                        <label class="form-label">Merchant UPI ID (for Cashier QR) *</label>
+                                        <input type="text" id="bk-upi" class="form-control" value="${bank.upi_id || ''}" required placeholder="e.g., apexpharmacy@hdfcbank">
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div>
+                                        <label class="form-label">Merchant Display Name</label>
+                                        <input type="text" id="bk-merchant" class="form-control" value="${bank.merchant_name || ''}">
+                                    </div>
+                                    <div>
+                                        <label class="form-label">Branch Location</label>
+                                        <input type="text" id="bk-branch" class="form-control" value="${bank.branch_name || ''}">
+                                    </div>
+                                </div>
+                                <button type="submit" class="btn-primary" style="margin-top: 6px;">💾 Save Bank &amp; UPI Account</button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <div class="card-title">📱 Live Cashier UPI QR Preview</div>
+                        </div>
+                        <div class="card-body">
+                            <div style="display: flex; gap: 8px; align-items: flex-end; margin-bottom: 10px;">
+                                <div style="flex: 1;">
+                                    <label class="form-label">Test Medicine Bill Amount (₹)</label>
+                                    <input type="number" id="bk-test-amt" class="form-control" value="${testAmt}" min="1" step="0.5">
+                                </div>
+                                <button type="button" class="btn-secondary" onclick="previewTestUpiQr()">🔄 Generate ₹ QR</button>
+                            </div>
+                            <div id="admin-qr-preview-wrap">${qrPreview}</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function previewTestUpiQr() {
+            const amt = parseFloat(document.getElementById("bk-test-amt")?.value || "100") || 100;
+            State.testQrAmount = amt;
+            const wrap = document.getElementById("admin-qr-preview-wrap");
+            if (wrap) wrap.innerHTML = buildUpiQrSectionHtml(amt, `DEMO-${amt.toFixed(0)}`);
+        }
+
+        async function submitBankConfig() {
+            const payload = {
+                account_holder: document.getElementById("bk-holder")?.value.trim() || "",
+                bank_name: document.getElementById("bk-name")?.value.trim() || "",
+                ifsc_code: document.getElementById("bk-ifsc")?.value.trim() || "",
+                account_number: document.getElementById("bk-acc")?.value.trim() || "",
+                upi_id: document.getElementById("bk-upi")?.value.trim() || "",
+                merchant_name: document.getElementById("bk-merchant")?.value.trim() || "",
+                branch_name: document.getElementById("bk-branch")?.value.trim() || ""
+            };
+            const res = await callBridge("update_bank_config", payload);
+            if (res && res.success) {
+                State.bankConfig = res.bank;
+                showToast("Bank & UPI Saved", `Customer UPI QRs now route to ${res.bank.upi_id} (${res.bank.bank_name}).`, "success");
+                loadAdminBankTab();
+            } else {
+                showToast("Invalid Bank Details", (res && res.error) || "Could not update bank config.", "error");
+            }
+        }
+
+        async function loadAdminBudgetTab() {
+            const container = document.getElementById("admin-budget-container");
+            if (!container) return;
+            const rb = await callBridge("get_restock_budget");
+            State.restockBudget = rb || {};
+            const logs = Array.isArray(rb.logs) ? rb.logs : [];
+            const logRows = logs.map(l => `
+                <tr>
+                    <td><code>${l.log_id}</code></td>
+                    <td>${l.timestamp}</td>
+                    <td><span class="badge ${l.entry_type === 'PO_SPEND' ? 'badge-warning' : 'badge-success'}">${l.entry_type}</span></td>
+                    <td><strong>₹ ${Number(l.amount || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</strong></td>
+                    <td>${l.actor || 'System'}</td>
+                    <td>${l.note || ''}</td>
+                </tr>
+            `).join("");
+
+            container.innerHTML = `
+                <div class="treasury-hero">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                        <div>
+                            <div style="font-size: 11px; font-weight: 700; opacity: 0.85; text-transform: uppercase;">Inventory Manager Allowance (${rb.cycle_label || 'Current Month'})</div>
+                            <div style="font-size: 24px; font-weight: 800; margin-top: 2px;">Remaining Restock Funds: ₹ ${Number(rb.remaining_amount || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</div>
+                        </div>
+                        <span class="badge" style="background: rgba(255,255,255,0.22); color: #FFF; font-weight: 800; padding: 6px 12px;">${rb.utilization_pct || 0}% Used</span>
+                    </div>
+                    <div class="treasury-hero-grid">
+                        <div class="treasury-mini-box"><small style="opacity: 0.8;">Approved Allowance Limit</small><div style="font-size: 18px; font-weight: 800;">₹ ${Number(rb.allocated_limit || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</div></div>
+                        <div class="treasury-mini-box"><small style="opacity: 0.8;">Committed / Spent on POs</small><div style="font-size: 18px; font-weight: 800;">₹ ${Number(rb.spent_amount || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</div></div>
+                        <div class="treasury-mini-box"><small style="opacity: 0.8;">Available For New Orders</small><div style="font-size: 18px; font-weight: 800;">₹ ${Number(rb.remaining_amount || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</div></div>
+                    </div>
+                    <div class="progress-track"><div class="progress-fill" style="width: ${Math.min(100, Number(rb.utilization_pct || 0))}%;"></div></div>
+                </div>
+
+                <div class="card" style="margin-bottom: 18px;">
+                    <div class="card-header">
+                        <div class="card-title">📦 Allocate or Top-Up Inventory Restocking Allowance</div>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-row">
+                            <div>
+                                <label class="form-label">Amount (₹)</label>
+                                <input type="number" id="rb-amount" class="form-control" value="25000" min="0" step="500">
+                            </div>
+                            <div>
+                                <label class="form-label">Action Mode</label>
+                                <select id="rb-mode" class="form-control">
+                                    <option value="topup">+ Add Top-Up to Current Allowance</option>
+                                    <option value="set">Set Total Allowance Limit</option>
+                                    <option value="reset_spent">Start Fresh Monthly Cycle (Reset Spent to ₹0)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-group" style="margin-bottom: 12px;">
+                            <label class="form-label">Authorization Note</label>
+                            <input type="text" id="rb-note" class="form-control" placeholder="e.g., Monsoon antibiotics & ORS buffer restock budget">
+                        </div>
+                        <button type="button" class="btn-primary" onclick="submitRestockBudget()">✅ Update Inventory Allowance</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">🧾 Restock Allowance &amp; Purchase Order Spend Log</div>
+                    </div>
+                    <div class="table-responsive">
+                        <table>
+                            <thead><tr><th>Log ID</th><th>Timestamp</th><th>Type</th><th>Amount</th><th>Authorized / Actor</th><th>Notes</th></tr></thead>
+                            <tbody>${logRows || '<tr><td colspan="6">No allowance logs yet.</td></tr>'}</tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function submitRestockBudget() {
+            const amt = parseFloat(document.getElementById("rb-amount")?.value || "0");
+            const mode = document.getElementById("rb-mode")?.value || "topup";
+            const note = document.getElementById("rb-note")?.value.trim() || "";
+            const res = await callBridge("update_restock_budget", amt, mode, note);
+            if (res && res.success) {
+                showToast("Allowance Updated", `Remaining Inventory budget: ₹${Number(res.budget.remaining_amount).toLocaleString('en-IN')}.`, "success");
+                renderAdminDashboard();
+            } else {
+                showToast("Update Failed", (res && res.error) || "Could not update restock allowance.", "error");
+            }
+        }
+
+        async function loadAdminPayrollTab() {
+            const container = document.getElementById("admin-payroll-container");
+            if (!container) return;
+            const list = await callBridge("get_all_payroll") || [];
+            State.payrollList = list;
+            const filter = State.payrollFilter || "ALL";
+            const filtered = list.filter(p => filter === "ALL" || p.payment_status === filter);
+
+            const totalPayroll = list.reduce((a, b) => a + Number(b.total_payable || 0), 0);
+            const paidOut = list.filter(p => p.payment_status === "Paid").reduce((a, b) => a + Number(b.total_payable || 0), 0);
+            const unpaidOut = list.filter(p => p.payment_status !== "Paid").reduce((a, b) => a + Number(b.total_payable || 0), 0);
+            const bonusSum = list.reduce((a, b) => a + Number(b.bonus_amount || 0), 0);
+
+            const rows = filtered.map(p => `
+                <tr>
+                    <td>
+                        <strong>${p.staff_name}</strong><br>
+                        <small style="color: var(--text-muted);"><code>${p.staff_id}</code> • <span class="badge badge-info">${p.role}</span></small>
+                    </td>
+                    <td><code>${p.joining_date || 'N/A'}</code></td>
+                    <td><strong>₹ ${Number(p.base_salary || 0).toLocaleString('en-IN')}</strong></td>
+                    <td>
+                        <strong style="color: #0284C7;">+ ₹ ${Number(p.bonus_amount || 0).toLocaleString('en-IN')}</strong><br>
+                        <small style="color: var(--text-dim);">${p.bonus_note || 'No extra bonus'}</small>
+                    </td>
+                    <td><strong style="font-size: 14px; color: var(--brand-primary);">₹ ${Number(p.total_payable || 0).toLocaleString('en-IN')}</strong></td>
+                    <td>
+                        <span class="badge ${p.payment_status === 'Paid' ? 'badge-success' : 'badge-warning'}">${p.payment_status === 'Paid' ? '✅ Paid' : '⏳ Unpaid'}</span><br>
+                        <small style="color: var(--text-dim);">${p.payment_status === 'Paid' ? `${p.paid_date} • ${p.payment_mode}` : `Pref: ${p.payment_mode}`}</small>
+                    </td>
+                    <td>
+                        <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="openEditPayrollModal('${p.staff_id}')">✏️ Salary / Bonus</button>
+                        <button class="${p.payment_status === 'Paid' ? 'btn-secondary' : 'btn-success'}" style="padding: 4px 8px; font-size: 11px; margin-left: 4px;" onclick="togglePayrollPaidUI('${p.staff_id}', '${p.payment_status === 'Paid' ? 'Unpaid' : 'Paid'}')">${p.payment_status === 'Paid' ? '↩️ Mark Unpaid' : '✅ Pay Now'}</button>
+                    </td>
+                </tr>
+            `).join("");
+
+            container.innerHTML = `
+                <div class="treasury-hero">
+                    <div style="font-size: 11px; font-weight: 700; opacity: 0.85; text-transform: uppercase;">Staff Compensation, Extra Bonuses &amp; Joining Ledger</div>
+                    <div class="treasury-hero-grid">
+                        <div class="treasury-mini-box"><small style="opacity: 0.85;">Total Monthly Payroll</small><div style="font-size: 20px; font-weight: 800;">₹ ${totalPayroll.toLocaleString('en-IN')}</div></div>
+                        <div class="treasury-mini-box"><small style="opacity: 0.85;">Paid Out This Cycle</small><div style="font-size: 20px; font-weight: 800; color: #BBF7D0;">₹ ${paidOut.toLocaleString('en-IN')}</div></div>
+                        <div class="treasury-mini-box"><small style="opacity: 0.85;">Pending Unpaid</small><div style="font-size: 20px; font-weight: 800; color: #FDE68A;">₹ ${unpaidOut.toLocaleString('en-IN')}</div></div>
+                        <div class="treasury-mini-box"><small style="opacity: 0.85;">Extra Salary / Bonuses</small><div style="font-size: 20px; font-weight: 800;">₹ ${bonusSum.toLocaleString('en-IN')}</div></div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header" style="flex-wrap: wrap; gap: 10px;">
+                        <div class="card-title">💰 Employee Salaries, Extra Bonuses &amp; Payment Status</div>
+                        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                            ${["ALL", "Paid", "Unpaid"].map(f => `
+                                <button type="button" class="${filter === f ? 'btn-primary' : 'btn-secondary'}" style="padding: 5px 12px; font-size: 12px;" onclick="State.payrollFilter='${f}'; loadAdminPayrollTab();">${f === 'ALL' ? 'All Employees' : f}</button>
+                            `).join("")}
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Employee</th>
+                                    <th>Joined Date</th>
+                                    <th>Base Salary</th>
+                                    <th>Extra / Bonus</th>
+                                    <th>Total Payable</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>${rows || '<tr><td colspan="7">No employees in this filter.</td></tr>'}</tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
+        }
+
+        function openEditPayrollModal(staffId) {
+            const p = (State.payrollList || []).find(item => item.staff_id === staffId);
+            if (!p) return;
+            openModal(
+                `💰 Salary, Extra Bonus & Joining — ${p.staff_name}`,
+                `
+                <div class="form-row">
+                    <div>
+                        <label class="form-label">Base Monthly Salary (₹)</label>
+                        <input type="number" id="pr-base" class="form-control" value="${p.base_salary}" min="0" step="500">
+                    </div>
+                    <div>
+                        <label class="form-label">Extra Salary / Performance Bonus (₹)</label>
+                        <input type="number" id="pr-bonus" class="form-control" value="${p.bonus_amount}" min="0" step="100">
+                    </div>
+                </div>
+                <div class="form-group" style="margin-bottom: 12px;">
+                    <label class="form-label">Bonus Reason / Incentive Note</label>
+                    <input type="text" id="pr-note" class="form-control" value="${p.bonus_note || ''}" placeholder="e.g., Overtime, Festival Bonus, Zero-Error Award">
+                </div>
+                <div class="form-row">
+                    <div>
+                        <label class="form-label">Joining Date</label>
+                        <input type="date" id="pr-join" class="form-control" value="${p.joining_date || ''}">
+                    </div>
+                    <div>
+                        <label class="form-label">Payout Mode</label>
+                        <select id="pr-mode" class="form-control">
+                            <option value="Bank Transfer" ${p.payment_mode === 'Bank Transfer' ? 'selected' : ''}>Bank Transfer (NEFT/IMPS)</option>
+                            <option value="UPI" ${p.payment_mode === 'UPI' ? 'selected' : ''}>UPI Transfer</option>
+                            <option value="Cash" ${p.payment_mode === 'Cash' ? 'selected' : ''}>Cash Counter</option>
+                            <option value="Cheque" ${p.payment_mode === 'Cheque' ? 'selected' : ''}>Cheque</option>
+                        </select>
+                    </div>
+                </div>
+                `,
+                `<button class="btn-primary" onclick="submitEditPayroll('${p.staff_id}')">💾 Save Salary &amp; Bonus</button><button class="btn-secondary" onclick="closeModal()">Cancel</button>`
+            );
+        }
+
+        async function submitEditPayroll(staffId) {
+            const payload = {
+                base_salary: parseFloat(document.getElementById("pr-base")?.value || "0"),
+                bonus_amount: parseFloat(document.getElementById("pr-bonus")?.value || "0"),
+                bonus_note: document.getElementById("pr-note")?.value.trim() || "",
+                joining_date: document.getElementById("pr-join")?.value || "",
+                payment_mode: document.getElementById("pr-mode")?.value || "Bank Transfer"
+            };
+            const res = await callBridge("update_staff_payroll", staffId, payload);
+            if (res && res.success) {
+                showToast("Payroll Updated", `${res.payroll.staff_name}: ₹${Number(res.payroll.total_payable).toLocaleString('en-IN')} total payable.`, "success");
+                closeModal();
+                renderAdminDashboard();
+            } else {
+                showToast("Payroll Error", (res && res.error) || "Could not update payroll.", "error");
+            }
+        }
+
+        async function togglePayrollPaidUI(staffId, nextStatus) {
+            const res = await callBridge("set_payroll_payment_status", staffId, nextStatus, null);
+            if (res && res.success) {
+                showToast("Payment Recorded", `${res.payroll.staff_name} marked ${res.payroll.payment_status}.`, nextStatus === "Paid" ? "success" : "warning");
+                renderAdminDashboard();
+            } else {
+                showToast("Update Failed", (res && res.error) || "Could not update salary payment status.", "error");
+            }
+        }
+
+        async function loadAdminMoneyFlowTab() {
+            const container = document.getElementById("admin-moneyflow-container");
+            if (!container) return;
+            const mf = await callBridge("get_money_flow_analysis");
+            if (!mf || mf.error) {
+                container.innerHTML = `<div class="card"><div class="card-body">${(mf && mf.error) || 'Could not load money flow.'}</div></div>`;
+                return;
+            }
+            State.moneyFlow = mf;
+            const totalIn = Math.max(1, Number(mf.total_inflow || 0));
+            const totalOut = Math.max(1, Number(mf.total_outflow || 0));
+            const ledgerRows = (mf.ledger || []).map(l => `
+                <tr>
+                    <td>${l.timestamp}</td>
+                    <td><span class="badge ${l.direction === 'INFLOW' ? 'badge-success' : 'badge-danger'}">${l.direction === 'INFLOW' ? '▲ INFLOW' : '▼ OUTFLOW'}</span></td>
+                    <td><strong>${l.category}</strong></td>
+                    <td><code>${l.reference}</code></td>
+                    <td>${l.description}</td>
+                    <td style="text-align: right; font-weight: 800; color: ${l.direction === 'INFLOW' ? 'var(--success)' : 'var(--danger)'};">
+                        ${l.direction === 'INFLOW' ? '+' : '-'} ₹ ${Number(l.amount || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}
+                    </td>
+                </tr>
+            `).join("");
+
+            const barRow = (label, amt, denom, color) => {
+                const pct = Math.min(100, Math.round((Number(amt || 0) / denom) * 100));
+                return `
+                    <div style="margin-bottom: 12px;">
+                        <div style="display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 4px;">
+                            <span>${label}</span>
+                            <strong>₹ ${Number(amt || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})} (${pct}%)</strong>
+                        </div>
+                        <div style="height: 8px; border-radius: 999px; background: var(--bg-hover); overflow: hidden;">
+                            <div style="height: 100%; width: ${pct}%; background: ${color}; border-radius: 999px;"></div>
+                        </div>
+                    </div>
+                `;
+            };
+
+            container.innerHTML = `
+                <div class="treasury-hero">
+                    <div style="font-size: 11px; font-weight: 700; opacity: 0.85; text-transform: uppercase;">Whole-Pharmacy Income, Expenses &amp; Cash-Flow Intelligence</div>
+                    <div class="treasury-hero-grid">
+                        <div class="treasury-mini-box"><small style="opacity: 0.85;">Total Income (Sales)</small><div style="font-size: 20px; font-weight: 800;">+ ₹ ${Number(mf.total_inflow || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</div></div>
+                        <div class="treasury-mini-box"><small style="opacity: 0.85;">Total Outflows Paid</small><div style="font-size: 20px; font-weight: 800; color: #FDE68A;">- ₹ ${Number(mf.total_outflow || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</div></div>
+                        <div class="treasury-mini-box"><small style="opacity: 0.85;">Net Pharmacy Position</small><div style="font-size: 20px; font-weight: 800; color: ${mf.net_cash_flow < 0 ? '#FCA5A5' : '#BBF7D0'};">₹ ${Number(mf.net_cash_flow || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</div></div>
+                        <div class="treasury-mini-box"><small style="opacity: 0.85;">Pending Unpaid Salaries</small><div style="font-size: 20px; font-weight: 800;">₹ ${Number(mf.payroll_pending_liability || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</div></div>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; margin-bottom: 18px;">
+                    <div class="card">
+                        <div class="card-header"><div class="card-title">💵 Income Stream Breakdown</div></div>
+                        <div class="card-body">
+                            ${barRow("💵 Cash Counter Collections", mf.cash_inflow, totalIn, "#10B981")}
+                            ${barRow("📱 Dynamic UPI / QR Receipts", mf.upi_inflow, totalIn, "#0284C7")}
+                            ${barRow("💳 Card Terminal Settlements", mf.card_inflow, totalIn, "#7C3AED")}
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-header"><div class="card-title">📤 Pharmacy Outflow &amp; Expense Breakdown</div></div>
+                        <div class="card-body">
+                            ${barRow("💰 Staff Salaries & Bonuses Paid", mf.payroll_paid_outflow, totalOut, "#F59E0B")}
+                            ${barRow("📦 Inventory Restock Allowance Spent", mf.restock_outflow, totalOut, "#0EA5E9")}
+                            ${barRow("🤝 Supplier Consignment Settlements", mf.supplier_payouts_outflow, totalOut, "#6366F1")}
+                            ${barRow("↩️ Customer Sales Refunds", mf.refunds_outflow, totalOut, "#EF4444")}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">📑 Unified Pharmacy Cash-Flow Ledger (${(mf.ledger || []).length} Entries)</div>
+                    </div>
+                    <div class="table-responsive">
+                        <table>
+                            <thead><tr><th>Timestamp</th><th>Flow</th><th>Category</th><th>Ref ID</th><th>Description</th><th style="text-align: right;">Amount</th></tr></thead>
+                            <tbody>${ledgerRows || '<tr><td colspan="6">No cash-flow entries recorded.</td></tr>'}</tbody>
+                        </table>
+                    </div>
+                </div>
+            `;
         }
 
         // --- UX ENHANCEMENTS: SKELETONS, KEYBOARD SHORTCUTS & BUTTON RIPPLE ---

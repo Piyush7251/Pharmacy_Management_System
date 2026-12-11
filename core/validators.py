@@ -38,6 +38,8 @@ ALLOWED_REFUND_METHODS = {"Cash Refund", "UPI Reversal", "Card Reversal", "Store
 ALLOWED_DISCOUNT_SCOPES = {"ALL", "CATEGORY", "MEDICINE", "NEAR_EXPIRY"}
 ALLOWED_TENANT_PLANS = {"Starter", "Pro Clinical", "Enterprise Chain"}
 ALLOWED_TENANT_STATUSES = {"Active", "Trial", "Suspended", "Expired"}
+ALLOWED_PAYROLL_MODES = {"Bank Transfer", "UPI", "Cash", "Cheque"}
+ALLOWED_PAYROLL_STATUSES = {"Paid", "Unpaid"}
 
 
 def contains_unsafe_markup(val: Any) -> bool:
@@ -1848,3 +1850,85 @@ def validate_tenant_data(t_data: Dict[str, Any]) -> Tuple[bool, Dict[str, Any], 
     if license_key:
         clean_out["license_key"] = license_key
     return True, clean_out, ""
+
+
+def validate_bank_config_data(data: Dict[str, Any]) -> Tuple[bool, Dict[str, Any], str]:
+    """Validate Store Admin receiving bank account and UPI ID configuration."""
+    if not isinstance(data, dict):
+        return False, {}, "Bank configuration payload must be an object."
+
+    ok, account_holder, err = validate_required_text(data.get("account_holder"), "Account holder name", 2, 120)
+    if not ok:
+        return False, {}, err
+
+    ok, bank_name, err = validate_required_text(data.get("bank_name"), "Bank name", 2, 100)
+    if not ok:
+        return False, {}, err
+
+    raw_acc = str(data.get("account_number") or "").replace(" ", "").strip()
+    if len(raw_acc) < 6 or len(raw_acc) > 24 or not re.match(r"^[A-Za-z0-9]+$", raw_acc):
+        return False, {}, "Account number must be 6-24 alphanumeric characters."
+
+    raw_ifsc = str(data.get("ifsc_code") or "").strip().upper()
+    if len(raw_ifsc) < 4 or len(raw_ifsc) > 20 or not re.match(r"^[A-Z0-9]+$", raw_ifsc):
+        return False, {}, "IFSC code must be 4-20 alphanumeric characters."
+
+    raw_upi = str(data.get("upi_id") or "").strip()
+    if len(raw_upi) < 5 or len(raw_upi) > 80 or "@" not in raw_upi or contains_unsafe_markup(raw_upi) or " " in raw_upi:
+        return False, {}, "UPI ID must be valid (e.g. apexpharmacy@hdfcbank)."
+
+    ok, merchant_name, err = validate_required_text(data.get("merchant_name") or account_holder, "Merchant display name", 2, 100)
+    if not ok:
+        return False, {}, err
+
+    ok, branch_name, err = _validate_optional_text(data.get("branch_name"), "Bank branch", 100, default="")
+    if not ok:
+        return False, {}, err
+
+    return True, {
+        "account_holder": account_holder,
+        "bank_name": bank_name,
+        "account_number": raw_acc,
+        "ifsc_code": raw_ifsc,
+        "upi_id": raw_upi,
+        "merchant_name": merchant_name,
+        "branch_name": branch_name,
+    }, ""
+
+
+def validate_payroll_update_data(data: Dict[str, Any]) -> Tuple[bool, Dict[str, Any], str]:
+    """Validate employee salary, bonus, joining date, and payment mode update."""
+    if not isinstance(data, dict):
+        return False, {}, "Payroll payload must be an object."
+
+    ok, base_salary, err = parse_bounded_float(data.get("base_salary", 0.0), "Base salary", 0.0, 1_000_000.0)
+    if not ok:
+        return False, {}, err
+
+    ok, bonus_amount, err = parse_bounded_float(data.get("bonus_amount", 0.0), "Bonus / extra pay", 0.0, 500_000.0)
+    if not ok:
+        return False, {}, err
+
+    ok, bonus_note, err = _validate_optional_text(data.get("bonus_note"), "Bonus note", 160, default="")
+    if not ok:
+        return False, {}, err
+
+    raw_join = data.get("joining_date")
+    if raw_join is None or not str(raw_join).strip():
+        joining_date = datetime.now().strftime("%Y-%m-%d")
+    else:
+        ok, joining_date, err = validate_iso_date(str(raw_join), "Joining date", must_be_future_or_today=False)
+        if not ok:
+            return False, {}, err
+
+    raw_mode = str(data.get("payment_mode") or "Bank Transfer").strip()
+    if raw_mode not in ALLOWED_PAYROLL_MODES:
+        return False, {}, f"Payment mode must be one of: {', '.join(sorted(ALLOWED_PAYROLL_MODES))}."
+
+    return True, {
+        "base_salary": round(base_salary, 2),
+        "bonus_amount": round(bonus_amount, 2),
+        "bonus_note": bonus_note,
+        "joining_date": joining_date,
+        "payment_mode": raw_mode,
+    }, ""

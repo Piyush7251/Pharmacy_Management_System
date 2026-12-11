@@ -35,6 +35,10 @@ from core.db import (
     toggle_discount_campaign, delete_discount_campaign,
     get_all_tenants, get_saas_network_summary, create_tenant,
     update_tenant, set_tenant_status, delete_tenant,
+    get_bank_config, update_bank_config,
+    get_restock_budget, update_restock_budget,
+    get_all_payroll, update_staff_payroll, set_payroll_payment_status,
+    get_money_flow_analysis,
 )
 from config.settings import get_settings, save_settings, save_settings_validated, reset_to_defaults
 from core.validators import (
@@ -1210,3 +1214,97 @@ class PharmacyBridge:
             )
             return {"success": True, "tenant_id": tenant_id}
         return {"success": False, "error": err or "Failed to remove client pharmacy."}
+
+    # --- 16. STORE TREASURY: BANK/UPI SETUP, RESTOCK ALLOWANCE, PAYROLL & MONEY FLOW ---
+
+    def get_bank_config(self) -> Dict[str, Any]:
+        """Return active store receiving bank account & UPI ID configuration."""
+        return get_bank_config()
+
+    def update_bank_config(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """Configure receiving bank account and UPI ID for customer QR payments (Store Admin / Super Admin Only)."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Store Admin", "Super Admin"):
+            return {"success": False, "error": "Access Denied: Only Store Admin or Super Admin can update receiving bank details."}
+        actor = self._current_user.get("name", "Store Admin") if self._current_user else "Store Admin"
+        role = self._current_user.get("role", "Admin") if self._current_user else "Admin"
+        ok, res = update_bank_config(data, updated_by=actor)
+        if ok:
+            log_activity(
+                action="Bank & UPI Config Updated",
+                details=f"{actor} ({role}) updated receiving account ({res['bank_name']} {res['masked_account']} • UPI: {res['upi_id']}).",
+                user_name=actor,
+                role=role,
+                level="WARN",
+            )
+            return {"success": True, "bank": res}
+        return {"success": False, "error": res.get("error", "Failed to save bank configuration.")}
+
+    def get_restock_budget(self) -> Dict[str, Any]:
+        """Return Store Admin allocated Inventory restock allowance, spend, and remaining balance."""
+        return get_restock_budget()
+
+    def update_restock_budget(self, amount: Any, mode: str = "set", note: str = "") -> Dict[str, Any]:
+        """Allocate or top-up Inventory Manager restocking allowance (Store Admin / Super Admin Only)."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Store Admin", "Super Admin"):
+            return {"success": False, "error": "Access Denied: Only Store Admin or Super Admin can allocate Inventory restock allowance."}
+        actor = self._current_user.get("name", "Store Admin") if self._current_user else "Store Admin"
+        role = self._current_user.get("role", "Admin") if self._current_user else "Admin"
+        ok, res = update_restock_budget(amount, mode=mode, note=note, actor=actor)
+        if ok:
+            log_activity(
+                action="Restock Allowance Updated",
+                details=f"{actor} set inventory allowance ({mode}) — Limit: ₹{res['allocated_limit']:,.2f}, Remaining: ₹{res['remaining_amount']:,.2f}.",
+                user_name=actor,
+                role=role,
+                level="INFO",
+            )
+            return {"success": True, "budget": res}
+        return {"success": False, "error": res.get("error", "Failed to update restock allowance.")}
+
+    def get_all_payroll(self) -> List[Dict[str, Any]]:
+        """Retrieve all employee salaries, joining dates, extra bonuses, and Paid/Unpaid status."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Store Admin", "Super Admin"):
+            return []
+        return get_all_payroll()
+
+    def update_staff_payroll(self, staff_id: str, data: Dict[str, Any]) -> Dict[str, Any]:
+        """Update an employee's base salary, extra bonus, joining date, or payout mode (Store Admin / Super Admin Only)."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Store Admin", "Super Admin"):
+            return {"success": False, "error": "Access Denied: Only Store Admin or Super Admin can modify employee salaries or bonuses."}
+        ok, res = update_staff_payroll(staff_id, data)
+        if ok:
+            actor = self._current_user.get("name", "Store Admin") if self._current_user else "Store Admin"
+            role = self._current_user.get("role", "Admin") if self._current_user else "Admin"
+            log_activity(
+                action="Employee Payroll Updated",
+                details=f"{actor} updated {res['staff_name']} ({res['staff_id']}): Base ₹{res['base_salary']:,.2f} + Bonus ₹{res['bonus_amount']:,.2f}.",
+                user_name=actor,
+                role=role,
+                level="INFO",
+            )
+            return {"success": True, "payroll": res}
+        return {"success": False, "error": res.get("error", "Failed to update employee payroll.")}
+
+    def set_payroll_payment_status(self, staff_id: str, status: str, payment_mode: Optional[str] = None) -> Dict[str, Any]:
+        """Mark an employee salary + bonus payout as Paid or Unpaid (Store Admin / Super Admin Only)."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Store Admin", "Super Admin"):
+            return {"success": False, "error": "Access Denied: Only Store Admin or Super Admin can record salary disbursements."}
+        ok, res = set_payroll_payment_status(staff_id, status, payment_mode)
+        if ok:
+            actor = self._current_user.get("name", "Store Admin") if self._current_user else "Store Admin"
+            role = self._current_user.get("role", "Admin") if self._current_user else "Admin"
+            log_activity(
+                action="Salary Payout Recorded" if res["payment_status"] == "Paid" else "Salary Status Reverted",
+                details=f"{actor} marked {res['staff_name']} ({res['staff_id']}) salary ₹{res['total_payable']:,.2f} as {res['payment_status']} via {res['payment_mode']}.",
+                user_name=actor,
+                role=role,
+                level="INFO",
+            )
+            return {"success": True, "payroll": res}
+        return {"success": False, "error": res.get("error", "Failed to update salary payment status.")}
+
+    def get_money_flow_analysis(self) -> Dict[str, Any]:
+        """Retrieve complete pharmacy income vs outflow P&L and cash-flow ledger."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Store Admin", "Super Admin"):
+            return {"error": "Access Denied: Financial money-flow analytics require Store Admin or Super Admin clearance."}
+        return get_money_flow_analysis()

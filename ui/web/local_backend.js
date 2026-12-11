@@ -315,6 +315,9 @@
             sales_returns: [],
             discount_campaigns: defaultDiscountCampaigns(),
             pharmacy_tenants: defaultPharmacyTenants(),
+            bank_config: defaultBankConfig(),
+            restock_budget: defaultRestockBudget(),
+            staff_payroll: defaultStaffPayroll(),
             system_features: defaultSystemFeatures(),
             settings: defaultSettings(),
             audit_logs: [
@@ -489,6 +492,50 @@
         ];
     }
 
+    function defaultBankConfig() {
+        return {
+            id: 1,
+            account_holder: "Apex Central Pharmacy Pvt Ltd",
+            bank_name: "HDFC Bank",
+            account_number: "50200048192011",
+            masked_account: "••••2011",
+            ifsc_code: "HDFC0001248",
+            upi_id: "apexpharmacy@hdfcbank",
+            merchant_name: "Apex Central Pharmacy",
+            branch_name: "Sector 15, Vashi, Navi Mumbai",
+            updated_by: "Dr. Rajesh Kulkarni",
+            updated_at: nowDateTime()
+        };
+    }
+
+    function defaultRestockBudget() {
+        const nowStr = nowDateTime();
+        const cycle = new Date().toLocaleString("en-IN", { month: "long", year: "numeric" });
+        return {
+            allocated_limit: 150000.0,
+            spent_amount: 24500.0,
+            cycle_label: cycle,
+            updated_by: "Dr. Rajesh Kulkarni",
+            updated_at: nowStr,
+            logs: [
+                { log_id: "RBG-INIT-01", timestamp: nowStr, entry_type: "ALLOCATE", amount: 150000.0, note: `Monthly inventory restocking allowance approved for ${cycle}.`, actor: "Dr. Rajesh Kulkarni" },
+                { log_id: "RBG-INIT-02", timestamp: nowStr, entry_type: "PO_SPEND", amount: 24500.0, note: "Initial GRN batch settlement deducted from restock allowance.", actor: "Vikram Rathore" }
+            ]
+        };
+    }
+
+    function defaultStaffPayroll() {
+        const payMonth = todayDate().slice(0, 7);
+        const todayIso = todayDate();
+        return [
+            { staff_id: "STF-01", staff_name: "Dr. Rajesh Kulkarni", role: "Admin", joining_date: "2022-04-01", base_salary: 72000.0, bonus_amount: 5000.0, bonus_note: "Quarterly Store Compliance Bonus", pay_month: payMonth, payment_status: "Paid", paid_date: todayIso, payment_mode: "Bank Transfer" },
+            { staff_id: "STF-02", staff_name: "Pooja Sharma, R.Ph", role: "Pharmacist", joining_date: "2023-01-15", base_salary: 48000.0, bonus_amount: 3500.0, bonus_note: "CDSS Zero-Error Clinical Safety Incentive", pay_month: payMonth, payment_status: "Paid", paid_date: todayIso, payment_mode: "Bank Transfer" },
+            { staff_id: "STF-03", staff_name: "Amit Deshmukh", role: "Cashier", joining_date: "2024-03-10", base_salary: 26000.0, bonus_amount: 2000.0, bonus_note: "Weekend Peak Counter Incentive", pay_month: payMonth, payment_status: "Unpaid", paid_date: "", payment_mode: "UPI" },
+            { staff_id: "STF-04", staff_name: "Vikram Rathore", role: "Inventory Manager", joining_date: "2023-08-20", base_salary: 34000.0, bonus_amount: 2500.0, bonus_note: "Zero-Expired-Shrinkage Bonus", pay_month: payMonth, payment_status: "Unpaid", paid_date: "", payment_mode: "Bank Transfer" },
+            { staff_id: "STF-05", staff_name: "Ramesh Kumar", role: "Delivery Agent", joining_date: "2025-02-01", base_salary: 21000.0, bonus_amount: 1500.0, bonus_note: "On-Time Cold-Chain Delivery Bonus", pay_month: payMonth, payment_status: "Unpaid", paid_date: "", payment_mode: "UPI" }
+        ];
+    }
+
     function hydrateTenant(t) {
         const copy = deepClone(t);
         if (!Array.isArray(copy.modules)) copy.modules = ["pos", "inventory", "admin"];
@@ -509,6 +556,9 @@
         if (!Array.isArray(db.sales_returns)) db.sales_returns = [];
         if (!Array.isArray(db.discount_campaigns)) db.discount_campaigns = defaultDiscountCampaigns();
         if (!Array.isArray(db.pharmacy_tenants)) db.pharmacy_tenants = defaultPharmacyTenants();
+        if (!db.bank_config || typeof db.bank_config !== "object") db.bank_config = defaultBankConfig();
+        if (!db.restock_budget || typeof db.restock_budget !== "object") db.restock_budget = defaultRestockBudget();
+        if (!Array.isArray(db.staff_payroll)) db.staff_payroll = defaultStaffPayroll();
         return db;
     }
 
@@ -929,7 +979,8 @@
                     clinical_interventions: db.clinical_interventions.length,
                     sales_returns: (db.sales_returns || []).length,
                     discount_campaigns: (db.discount_campaigns || []).length,
-                    pharmacy_tenants: (db.pharmacy_tenants || []).length
+                    pharmacy_tenants: (db.pharmacy_tenants || []).length,
+                    staff_payroll: (db.staff_payroll || []).length
                 },
                 server_time: nowDateTime()
             };
@@ -1992,6 +2043,18 @@
                 return { med_id: m.id, medicine: m.name, qty, rate: Number(rate.toFixed(2)) };
             });
 
+            const poTotal = Number(totalAmt.toFixed(2));
+            const rb = db.restock_budget || defaultRestockBudget();
+            const alloc = Number(rb.allocated_limit || 0);
+            const spent = Number(rb.spent_amount || 0);
+            const remaining = Math.max(0, alloc - spent);
+            if (alloc > 0 && poTotal > remaining) {
+                return {
+                    success: false,
+                    error: `Restock Allowance Exceeded: Auto-Reorder PO total (₹${poTotal.toFixed(2)}) exceeds remaining Inventory allowance (₹${remaining.toFixed(2)}). Request a budget top-up from Store Admin HQ.`
+                };
+            }
+
             const poId = `PO-AUTO-${Date.now()}`;
             const createdBy = (check.user && check.user.name) || "Inventory Manager";
             db.purchase_orders.unshift({
@@ -2000,13 +2063,25 @@
                 supplier_name: sup,
                 status: "Auto-Reorder Draft",
                 items: poItems,
-                total_amount: Number(totalAmt.toFixed(2)),
+                total_amount: poTotal,
                 received_date: null,
                 created_by: createdBy
             });
-            appendAudit(db, "Auto-Reorder PO Generated", `Generated ${poId} for ${poItems.length} low-stock SKUs (₹${totalAmt.toFixed(2)}) -> ${sup}.`, check.user, "INFO");
+            rb.spent_amount = Number((spent + poTotal).toFixed(2));
+            rb.updated_at = nowDateTime();
+            rb.logs = Array.isArray(rb.logs) ? rb.logs : [];
+            rb.logs.unshift({
+                log_id: `RBG-${Date.now().toString().slice(-6)}`,
+                timestamp: nowDateTime(),
+                entry_type: "PO_SPEND",
+                amount: poTotal,
+                note: `Restock Purchase Order ${poId} committed against allowance.`,
+                actor: createdBy
+            });
+            db.restock_budget = rb;
+            appendAudit(db, "Auto-Reorder PO Generated", `Generated ${poId} for ${poItems.length} low-stock SKUs (₹${poTotal.toFixed(2)}) -> ${sup}.`, check.user, "INFO");
             writeRawDb(db);
-            return { success: true, po_id: poId, supplier_name: sup, items_count: poItems.length, total_amount: Number(totalAmt.toFixed(2)) };
+            return { success: true, po_id: poId, supplier_name: sup, items_count: poItems.length, total_amount: poTotal };
         },
 
         quarantine_expired_batch(medId, reason = "Expired Batch Write-Off") {
@@ -2293,6 +2368,248 @@
             appendAudit(db, "Client Pharmacy Removed", `${check.user ? check.user.name : "Super Admin"} removed client pharmacy tenant ${tenantId}.`, check.user, "WARN");
             writeRawDb(db);
             return { success: true, tenant_id: tenantId };
+        },
+
+        // --- 16. STORE TREASURY: BANK/UPI SETUP, RESTOCK ALLOWANCE, PAYROLL & MONEY FLOW ---
+
+        get_bank_config() {
+            const db = getDb();
+            const b = deepClone(db.bank_config || defaultBankConfig());
+            const acc = String(b.account_number || "");
+            b.masked_account = acc.length >= 4 ? `••••${acc.slice(-4)}` : acc;
+            return b;
+        },
+
+        update_bank_config(data) {
+            const check = requireRoles(["Admin", "Store Admin", "Super Admin"], "Access Denied: Only Store Admin or Super Admin can update receiving bank details.");
+            if (!check.ok) return { success: false, error: check.err };
+            const p = data && typeof data === "object" ? data : {};
+            const holder = String(p.account_holder || "").trim();
+            const bankName = String(p.bank_name || "").trim();
+            const acc = String(p.account_number || "").replace(/\s+/g, "").trim();
+            const ifsc = String(p.ifsc_code || "").trim().toUpperCase();
+            const upi = String(p.upi_id || "").trim();
+            const merchant = String(p.merchant_name || holder).trim();
+            const branch = String(p.branch_name || "").trim();
+
+            if (holder.length < 2 || hasUnsafeMarkup(holder)) return { success: false, error: "Account holder name is required." };
+            if (bankName.length < 2 || hasUnsafeMarkup(bankName)) return { success: false, error: "Bank name is required." };
+            if (!/^[A-Za-z0-9]{6,24}$/.test(acc)) return { success: false, error: "Account number must be 6-24 alphanumeric characters." };
+            if (!/^[A-Z0-9]{4,20}$/.test(ifsc)) return { success: false, error: "IFSC code must be 4-20 alphanumeric characters." };
+            if (upi.length < 5 || !upi.includes("@") || /\s/.test(upi) || hasUnsafeMarkup(upi)) return { success: false, error: "Valid UPI ID required (e.g. apexpharmacy@hdfcbank)." };
+
+            const db = getDb();
+            const actor = check.user ? check.user.name : "Store Admin";
+            db.bank_config = {
+                id: 1,
+                account_holder: holder,
+                bank_name: bankName,
+                account_number: acc,
+                masked_account: `••••${acc.slice(-4)}`,
+                ifsc_code: ifsc,
+                upi_id: upi,
+                merchant_name: merchant,
+                branch_name: branch,
+                updated_by: actor,
+                updated_at: nowDateTime()
+            };
+            appendAudit(db, "Bank & UPI Config Updated", `${actor} updated receiving bank (${bankName} ${db.bank_config.masked_account} • UPI: ${upi}).`, check.user, "WARN");
+            writeRawDb(db);
+            return { success: true, bank: deepClone(db.bank_config) };
+        },
+
+        get_restock_budget() {
+            const db = getDb();
+            const rb = deepClone(db.restock_budget || defaultRestockBudget());
+            const alloc = Number(rb.allocated_limit || 0);
+            const spent = Number(rb.spent_amount || 0);
+            const remaining = Number(Math.max(0, alloc - spent).toFixed(2));
+            const pct = alloc > 0 ? Number(Math.min(100, (spent / alloc) * 100).toFixed(1)) : 0;
+            return {
+                allocated_limit: Number(alloc.toFixed(2)),
+                spent_amount: Number(spent.toFixed(2)),
+                remaining_amount: remaining,
+                utilization_pct: pct,
+                cycle_label: rb.cycle_label || todayDate().slice(0, 7),
+                updated_by: rb.updated_by || "Store Admin",
+                updated_at: rb.updated_at || "",
+                logs: Array.isArray(rb.logs) ? rb.logs.slice(0, 25) : []
+            };
+        },
+
+        update_restock_budget(amount, mode = "set", note = "") {
+            const check = requireRoles(["Admin", "Store Admin", "Super Admin"], "Access Denied: Only Store Admin or Super Admin can allocate Inventory restock allowance.");
+            if (!check.ok) return { success: false, error: check.err };
+            const val = Number(amount);
+            if (!Number.isFinite(val) || val < 0 || val > 10000000) return { success: false, error: "Allowance amount must be between ₹0 and ₹1,00,00,000." };
+            const cleanMode = String(mode || "set").trim().toLowerCase();
+            if (!["set", "topup", "reset_spent"].includes(cleanMode)) return { success: false, error: "Invalid budget update mode." };
+
+            const db = getDb();
+            const rb = db.restock_budget || defaultRestockBudget();
+            const actor = check.user ? check.user.name : "Store Admin";
+            const cleanNote = String(note || "").trim();
+            const nowStr = nowDateTime();
+            let entryType = "ALLOCATE";
+            let logNote = cleanNote;
+
+            if (cleanMode === "topup") {
+                rb.allocated_limit = Number((Number(rb.allocated_limit || 0) + val).toFixed(2));
+                entryType = "TOPUP";
+                logNote = logNote || `Added ₹${val.toFixed(2)} top-up to inventory restocking allowance.`;
+            } else if (cleanMode === "reset_spent") {
+                rb.allocated_limit = Number((val > 0 ? val : Number(rb.allocated_limit || 150000)).toFixed(2));
+                rb.spent_amount = 0;
+                entryType = "CYCLE_RESET";
+                logNote = logNote || `Started fresh allowance cycle with ₹${rb.allocated_limit.toFixed(2)} limit.`;
+            } else {
+                rb.allocated_limit = Number(val.toFixed(2));
+                logNote = logNote || `Store Admin set inventory restocking allowance to ₹${rb.allocated_limit.toFixed(2)}.`;
+            }
+            rb.updated_by = actor;
+            rb.updated_at = nowStr;
+            rb.logs = Array.isArray(rb.logs) ? rb.logs : [];
+            rb.logs.unshift({
+                log_id: `RBG-${Date.now().toString().slice(-6)}`,
+                timestamp: nowStr,
+                entry_type: entryType,
+                amount: Number(val.toFixed(2)),
+                note: logNote,
+                actor
+            });
+            db.restock_budget = rb;
+            appendAudit(db, "Restock Allowance Updated", `${actor} (${cleanMode}) set Inventory allowance limit to ₹${rb.allocated_limit.toFixed(2)}.`, check.user, "INFO");
+            writeRawDb(db);
+            return { success: true, budget: Handlers.get_restock_budget() };
+        },
+
+        get_all_payroll() {
+            const check = requireRoles(["Admin", "Store Admin", "Super Admin"], "Access Denied: Only Store Admin can view payroll.");
+            if (!check.ok) return [];
+            const db = getDb();
+            const payMonth = todayDate().slice(0, 7);
+            const todayIso = todayDate();
+            const roleDefaults = { "Admin": 72000, "Store Admin": 72000, "Pharmacist": 48000, "Inventory Manager": 34000, "Cashier": 26000, "Delivery Agent": 21000 };
+            let changed = false;
+            (db.staff || []).forEach((s) => {
+                if (s.role === "Super Admin") return;
+                if (!(db.staff_payroll || []).some((p) => p.staff_id === s.id)) {
+                    db.staff_payroll.push({
+                        staff_id: s.id,
+                        staff_name: s.name,
+                        role: s.role,
+                        joining_date: todayIso,
+                        base_salary: roleDefaults[s.role] || 25000,
+                        bonus_amount: 0,
+                        bonus_note: "",
+                        pay_month: payMonth,
+                        payment_status: "Unpaid",
+                        paid_date: "",
+                        payment_mode: "Bank Transfer"
+                    });
+                    changed = true;
+                }
+            });
+            if (changed) writeRawDb(db);
+            return deepClone((db.staff_payroll || []).map((p) => ({
+                ...p,
+                total_payable: Number((Number(p.base_salary || 0) + Number(p.bonus_amount || 0)).toFixed(2))
+            })));
+        },
+
+        update_staff_payroll(staffId, data) {
+            const check = requireRoles(["Admin", "Store Admin", "Super Admin"], "Access Denied: Only Store Admin or Super Admin can modify employee salaries or bonuses.");
+            if (!check.ok) return { success: false, error: check.err };
+            Handlers.get_all_payroll();
+            const db = getDb();
+            const rec = (db.staff_payroll || []).find((p) => p.staff_id === staffId);
+            if (!rec) return { success: false, error: `Employee payroll record '${staffId}' not found.` };
+            const p = data && typeof data === "object" ? data : {};
+            const baseSal = Number(p.base_salary !== undefined ? p.base_salary : rec.base_salary);
+            const bonus = Number(p.bonus_amount !== undefined ? p.bonus_amount : rec.bonus_amount);
+            if (!Number.isFinite(baseSal) || baseSal < 0 || baseSal > 1000000) return { success: false, error: "Invalid base salary." };
+            if (!Number.isFinite(bonus) || bonus < 0 || bonus > 500000) return { success: false, error: "Invalid bonus amount." };
+            const joinDate = String(p.joining_date || rec.joining_date).trim();
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(joinDate)) return { success: false, error: "Joining date must be YYYY-MM-DD." };
+            const mode = ["Bank Transfer", "UPI", "Cash", "Cheque"].includes(p.payment_mode) ? p.payment_mode : rec.payment_mode;
+
+            rec.base_salary = Number(baseSal.toFixed(2));
+            rec.bonus_amount = Number(bonus.toFixed(2));
+            rec.bonus_note = String(p.bonus_note !== undefined ? p.bonus_note : rec.bonus_note).trim();
+            rec.joining_date = joinDate;
+            rec.payment_mode = mode;
+
+            appendAudit(db, "Employee Payroll Updated", `${check.user ? check.user.name : "Store Admin"} updated ${rec.staff_name}: Base ₹${rec.base_salary} + Bonus ₹${rec.bonus_amount}.`, check.user, "INFO");
+            writeRawDb(db);
+            return { success: true, payroll: { ...deepClone(rec), total_payable: Number((rec.base_salary + rec.bonus_amount).toFixed(2)) } };
+        },
+
+        set_payroll_payment_status(staffId, status, paymentMode = null) {
+            const check = requireRoles(["Admin", "Store Admin", "Super Admin"], "Access Denied: Only Store Admin or Super Admin can record salary disbursements.");
+            if (!check.ok) return { success: false, error: check.err };
+            if (!["Paid", "Unpaid"].includes(status)) return { success: false, error: "Payment status must be Paid or Unpaid." };
+            const db = getDb();
+            const rec = (db.staff_payroll || []).find((p) => p.staff_id === staffId);
+            if (!rec) return { success: false, error: `Employee payroll record '${staffId}' not found.` };
+            rec.payment_status = status;
+            rec.paid_date = status === "Paid" ? todayDate() : "";
+            if (paymentMode && ["Bank Transfer", "UPI", "Cash", "Cheque"].includes(paymentMode)) rec.payment_mode = paymentMode;
+            const totalPay = Number((Number(rec.base_salary || 0) + Number(rec.bonus_amount || 0)).toFixed(2));
+            appendAudit(db, status === "Paid" ? "Salary Payout Recorded" : "Salary Status Reverted", `${check.user ? check.user.name : "Store Admin"} marked ${rec.staff_name} salary ₹${totalPay.toFixed(2)} as ${status}.`, check.user, "INFO");
+            writeRawDb(db);
+            return { success: true, payroll: { ...deepClone(rec), total_payable: totalPay } };
+        },
+
+        get_money_flow_analysis() {
+            const check = requireRoles(["Admin", "Store Admin", "Super Admin"], "Access Denied: Financial money-flow analytics require Store Admin or Super Admin clearance.");
+            if (!check.ok) return { error: check.err };
+            const db = getDb();
+            const payroll = Handlers.get_all_payroll();
+            const budget = Handlers.get_restock_budget();
+            const invs = db.invoices || [];
+            const rets = db.sales_returns || [];
+            const payouts = db.supplier_payouts || [];
+
+            const cashIn = invs.filter((i) => String(i.payment_method || "").toLowerCase().includes("cash")).reduce((a, b) => a + Number(b.total_amount || 0), 0);
+            const upiIn = invs.filter((i) => /upi|qr/i.test(i.payment_method || "")).reduce((a, b) => a + Number(b.total_amount || 0), 0);
+            const cardIn = invs.filter((i) => /card/i.test(i.payment_method || "")).reduce((a, b) => a + Number(b.total_amount || 0), 0);
+            const totalSales = invs.reduce((a, b) => a + Number(b.total_amount || 0), 0);
+
+            const refundsOut = rets.reduce((a, r) => a + Number(r.refund_amount || 0), 0);
+            const payrollPaid = payroll.filter((p) => p.payment_status === "Paid").reduce((a, p) => a + Number(p.total_payable || 0), 0);
+            const payrollPending = payroll.filter((p) => p.payment_status !== "Paid").reduce((a, p) => a + Number(p.total_payable || 0), 0);
+            const bonusesTotal = payroll.reduce((a, p) => a + Number(p.bonus_amount || 0), 0);
+            const supplierOut = payouts.reduce((a, s) => a + Number(s.amount_paid ?? s.amount ?? 0), 0);
+            const restockOut = Number(budget.spent_amount || 0);
+            const totalOutflow = Number((refundsOut + payrollPaid + supplierOut + restockOut).toFixed(2));
+            const netCashFlow = Number((totalSales - totalOutflow).toFixed(2));
+            const marginPct = totalSales > 0 ? Number(((netCashFlow / totalSales) * 100).toFixed(1)) : 0;
+
+            const ledger = [];
+            invs.slice(0, 25).forEach((i) => ledger.push({ timestamp: i.timestamp || "", category: "Sales Income", direction: "INFLOW", amount: Number(Number(i.total_amount || 0).toFixed(2)), reference: i.invoice_id || "", description: `${i.patient_name || "Customer"} (${i.payment_method || "Cash"})` }));
+            rets.slice(0, 15).forEach((r) => ledger.push({ timestamp: r.timestamp || "", category: "Customer Refund", direction: "OUTFLOW", amount: Number(Number(r.refund_amount || 0).toFixed(2)), reference: r.return_id || "", description: `Refund to ${r.patient_name || ""} (${r.refund_method || ""})` }));
+            payroll.filter((p) => p.payment_status === "Paid").forEach((p) => ledger.push({ timestamp: `${p.paid_date || todayDate()} 18:00:00`, category: "Employee Payroll & Bonus", direction: "OUTFLOW", amount: Number(Number(p.total_payable || 0).toFixed(2)), reference: p.staff_id, description: `Salary + Bonus paid to ${p.staff_name} (${p.payment_mode})` }));
+            payouts.slice(0, 15).forEach((s) => ledger.push({ timestamp: s.timestamp || `${s.payout_date || todayDate()} 12:00:00`, category: "Supplier Consignment", direction: "OUTFLOW", amount: Number(Number(s.amount_paid ?? s.amount ?? 0).toFixed(2)), reference: s.payout_id || "", description: `Settlement to ${s.supplier_name || ""}` }));
+            (budget.logs || []).filter((l) => l.entry_type === "PO_SPEND").forEach((l) => ledger.push({ timestamp: l.timestamp || "", category: "Inventory Restock", direction: "OUTFLOW", amount: Number(Number(l.amount || 0).toFixed(2)), reference: l.log_id || "", description: l.note || "Inventory PO Restock" }));
+            ledger.sort((a, b) => String(b.timestamp || "").localeCompare(String(a.timestamp || "")));
+
+            return {
+                total_inflow: Number(totalSales.toFixed(2)),
+                cash_inflow: Number(cashIn.toFixed(2)),
+                upi_inflow: Number(upiIn.toFixed(2)),
+                card_inflow: Number(cardIn.toFixed(2)),
+                refunds_outflow: Number(refundsOut.toFixed(2)),
+                payroll_paid_outflow: Number(payrollPaid.toFixed(2)),
+                payroll_pending_liability: Number(payrollPending.toFixed(2)),
+                bonuses_total: Number(bonusesTotal.toFixed(2)),
+                supplier_payouts_outflow: Number(supplierOut.toFixed(2)),
+                restock_outflow: Number(restockOut.toFixed(2)),
+                total_outflow: totalOutflow,
+                net_cash_flow: netCashFlow,
+                net_margin_pct: marginPct,
+                restock_remaining: budget.remaining_amount || 0,
+                ledger: ledger.slice(0, 40)
+            };
         },
 
         get_activity_logs(limit = 50, level = "ALL", search = "") {
