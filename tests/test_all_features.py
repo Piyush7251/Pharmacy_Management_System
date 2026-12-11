@@ -1634,7 +1634,15 @@ class TestTQMPharmFeatures(unittest.TestCase):
         ):
             self.assertIn(sidebar_tab, admin_sidebar_block)
 
-        for marker in ("buildUpiQrSectionHtml", "upi://pay?", "qr-payment-card", "nav-badge-pill", "treasury-hero"):
+        for marker in (
+            "buildUpiQrSectionHtml",
+            "upi://pay?",
+            "qr-payment-card",
+            "nav-badge-pill",
+            "treasury-hero",
+            '${isDraft ? `<div id="draft-upi-qr-box" class="no-print">',
+            "#draft-upi-qr-box, .qr-payment-card, .no-print",
+        ):
             self.assertIn(marker, html)
 
         # 2. RBAC checks: Cashier must be denied Store Admin treasury mutations & payroll access

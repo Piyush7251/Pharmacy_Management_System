@@ -2285,7 +2285,7 @@
         }
 
         @media print {
-            header, sidebar, .btn-theme, .btn-logout, .mobile-menu-btn, .mobile-sidebar-backdrop, .mobile-bottom-nav, .mobile-pos-cart-bar, #toast-container {
+            header, sidebar, .btn-theme, .btn-logout, .mobile-menu-btn, .mobile-sidebar-backdrop, .mobile-bottom-nav, .mobile-pos-cart-bar, #toast-container, #draft-upi-qr-box, .qr-payment-card, .no-print {
                 display: none !important;
             }
             body, .app-body, main {
@@ -8039,7 +8039,7 @@
                 modalTitle,
                 `
                 ${draftBanner}
-                <div id="draft-upi-qr-box">${inv.payment_method === 'UPI / QR' ? buildUpiQrSectionHtml(inv.total_amount, inv.invoice_id) : ''}</div>
+                ${isDraft ? `<div id="draft-upi-qr-box" class="no-print">${inv.payment_method === 'UPI / QR' ? buildUpiQrSectionHtml(inv.total_amount, inv.invoice_id) : ''}</div>` : ''}
                 <div style="font-family: monospace; font-size: 13px; line-height: 1.5; color: var(--text-main);">
                     <div style="text-align: center; border-bottom: 1px dashed var(--border); padding-bottom: 10px; margin-bottom: 10px;">
                         <strong>TQM PHARM HEALTHCARE PVT LTD</strong><br>
