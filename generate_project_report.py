@@ -224,7 +224,7 @@ def prevent_row_split(row):
 
 
 def add_p(doc, text="", size=12, bold=False, italic=False, align=WD_ALIGN_PARAGRAPH.JUSTIFY,
-          space_before=0, space_after=6, line_spacing=1.5, color=None, keep_with_next=False):
+          space_before=0, space_after=6, line_spacing=1.5, color=None, keep_with_next=False, page_break_before=False):
     p = doc.add_paragraph()
     p.alignment = align
     p.paragraph_format.space_before = Pt(space_before)
@@ -232,6 +232,7 @@ def add_p(doc, text="", size=12, bold=False, italic=False, align=WD_ALIGN_PARAGR
     p.paragraph_format.line_spacing_rule = WD_LINE_SPACING.MULTIPLE
     p.paragraph_format.line_spacing = line_spacing
     p.paragraph_format.keep_with_next = keep_with_next
+    p.paragraph_format.page_break_before = page_break_before
     if text:
         r = p.add_run(text)
         r.font.name = "Times New Roman"
@@ -261,8 +262,6 @@ def add_bullet(doc, lead_bold: str, body_text: str, size=11.5):
 
 
 def add_chapter_title(doc, num_str: str, title: str, page_break=True):
-    if page_break:
-        doc.add_page_break()
     p = add_p(
         doc,
         f"CHAPTER {num_str}: {title.upper()}" if num_str else title.upper(),
@@ -274,6 +273,7 @@ def add_chapter_title(doc, num_str: str, title: str, page_break=True):
         line_spacing=1.2,
         color=RGBColor(10, 37, 64),
         keep_with_next=True,
+        page_break_before=page_break,
     )
     # Bottom rule under chapter title
     pPr = p._p.get_or_add_pPr()
@@ -365,7 +365,6 @@ def add_styled_table(doc, headers, rows, col_widths_in, font_pt=9.5, center_cols
             r.font.bold = (ci == 0)
             r.font.color.rgb = RGBColor(30, 41, 59)
 
-    add_p(doc, "", size=6, space_before=0, space_after=4, line_spacing=1.0)
     return tbl
 
 
@@ -421,9 +420,7 @@ def build_cover_and_front_matter(doc: Document):
     add_p(doc, "December, 2026", size=12, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=0)
 
     # Inner Title Page (Page 2 of template)
-    doc.add_page_break()
-    add_p(doc, "", size=12, space_after=10)
-    add_p(doc, PASSIVE_TITLE, size=16.5, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=8, space_after=14, line_spacing=1.35, color=RGBColor(10, 37, 64))
+    add_p(doc, PASSIVE_TITLE, size=16.5, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=16, space_after=14, line_spacing=1.35, color=RGBColor(10, 37, 64), page_break_before=True)
     add_p(doc, "BBAT104: TQM PROJECT", size=13.5, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=4, space_after=10)
     add_p(doc, "By", size=12, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=4)
     add_p(doc, "Piyush Bhatt", size=13.5, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=18)
@@ -484,7 +481,6 @@ def build_cover_and_front_matter(doc: Document):
     )
 
     # Abstract [II]
-    doc.add_page_break()
     add_p(
         doc,
         "Amrapali Institute of Technology & Sciences, Haldwani\nAmrapali University / Uttarakhand Technical University\nBBAT104: Total Quality Management (TQM) Project\nABSTRACT",
@@ -494,6 +490,7 @@ def build_cover_and_front_matter(doc: Document):
         space_after=14,
         line_spacing=1.3,
         color=RGBColor(10, 37, 64),
+        page_break_before=True,
     )
 
     meta_lines = [
@@ -540,8 +537,7 @@ def build_cover_and_front_matter(doc: Document):
     add_p(doc, "Signature of the Project Guide: ___________________        Name: Prof. ____________________", size=11, bold=True, align=WD_ALIGN_PARAGRAPH.LEFT)
 
     # Acknowledgement [III]
-    doc.add_page_break()
-    add_p(doc, "ACKNOWLEDGEMENT", size=15, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=6, space_after=18, color=RGBColor(10, 37, 64))
+    add_p(doc, "ACKNOWLEDGEMENT", size=15, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=6, space_after=18, color=RGBColor(10, 37, 64), page_break_before=True)
     add_p(
         doc,
         "The successful completion of this Total Quality Management (TQM) project report and accompanying software engineering deliverables would not have been possible without the invaluable guidance, constructive academic critique, and continuous encouragement received throughout the development and review cycles.",
@@ -569,8 +565,7 @@ def build_cover_and_front_matter(doc: Document):
     add_p(doc, "(Piyush Bhatt)\nB.Tech. Computer Science Engineering\nAmrapali Institute of Technology & Sciences, Haldwani", size=12, bold=True, align=WD_ALIGN_PARAGRAPH.RIGHT, line_spacing=1.35)
 
     # Table of Contents
-    doc.add_page_break()
-    add_p(doc, "TABLE OF CONTENTS", size=15, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=4, space_after=12, color=RGBColor(10, 37, 64))
+    add_p(doc, "TABLE OF CONTENTS", size=15, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=4, space_after=12, color=RGBColor(10, 37, 64), page_break_before=True)
     toc_rows = [
         ("CERTIFICATE", "[I]"),
         ("ABSTRACT", "[II]"),
@@ -605,20 +600,18 @@ def build_cover_and_front_matter(doc: Document):
     add_p(doc, "Note: Chapters are numbered dynamically in the Arabic page-number footer [1..N] beginning at Chapter 1.", size=9.5, italic=True, align=WD_ALIGN_PARAGRAPH.CENTER)
 
     # List of Figures
-    doc.add_page_break()
-    add_p(doc, "LIST OF FIGURES", size=15, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=4, space_after=14, color=RGBColor(10, 37, 64))
+    add_p(doc, "LIST OF FIGURES", size=15, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=4, space_after=14, color=RGBColor(10, 37, 64), page_break_before=True)
     fig_rows = [
         ("Figure 3.1", "Stakeholder Power-Interest Quadrant Matrix (10 Pharmacy Ecosystem Personas)", "Sec. 3.2"),
         ("Figure 3.2", "17-Stage End-to-End Pharmacy Operational Workflow & Poka-Yoke Gates", "Sec. 3.4"),
-        ("Figure 3.3", "Entity-Relationship Diagram (ERD) Across 26 Relational SQLite Tables & 5 Domains", "Sec. 3.8.3"),
-        ("Figure 3.4", "House of Quality (HOQ / QFD) Diagram Linking 10 WHATs to 10 Technical HOWs", "Sec. 3.7.1"),
+        ("Figure 3.3", "House of Quality (HOQ / QFD) Diagram Linking 10 WHATs to 10 Technical HOWs", "Sec. 3.7.1"),
+        ("Figure 3.4", "Entity-Relationship Diagram (ERD) Across 26 Relational SQLite Tables & 5 Domains", "Sec. 3.8.3"),
         ("Figure 4.1", "FMEA Risk Reduction Chart: Initial Average RPN vs Post-Mitigation Average RPN", "Sec. 4.8"),
     ]
     add_styled_table(doc, ["Figure No.", "Figure Caption & Description", "Section"], fig_rows, [1.1, 4.1, 0.8], font_pt=10, center_cols={0, 2})
 
     # List of Tables
-    doc.add_page_break()
-    add_p(doc, "LIST OF TABLES", size=15, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=4, space_after=14, color=RGBColor(10, 37, 64))
+    add_p(doc, "LIST OF TABLES", size=15, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=4, space_after=14, color=RGBColor(10, 37, 64), page_break_before=True)
     tbl_rows = [
         ("Table 1.1", "Measurable TQM Quality Targets and Operational Verification Gates", "Sec. 1.5"),
         ("Table 3.1", "Stakeholder Register, Power-Interest Classification, and SRS Traceability", "Sec. 3.2"),
@@ -825,9 +818,9 @@ def build_body_chapters(doc: Document):
     add_h3(doc, "3.7.1", "House of Quality (HOQ / QFD)")
     add_p(
         doc,
-        "A complete six-room House of Quality matrix was built in TQM_Pharm_House_of_Quality_HOQ.xlsx using live SUMPRODUCT and RANK Excel formulas linking the 10 customer requirements (WHATs) against 10 technical controls (HOWs), a triangular correlation roof (++ strong synergy, + synergy, - speed-vs-safety trade-off), and competitive benchmarking against Paper Registers (avg 1.4/5) and Legacy POS tools (avg 2.5/5), where TQM Pharm achieved 5.0/5 coverage (Figure 3.4). Tri-Platform Parity & 31-Test Suite ranked #1 (180 points, 17.0% weight), followed by Multi-Tenant SaaS & RBAC (143, 13.5%) and Schedule X Dual-PIN & Audit (132, 12.5%).",
+        "A complete six-room House of Quality matrix was built in TQM_Pharm_House_of_Quality_HOQ.xlsx using live SUMPRODUCT and RANK Excel formulas linking the 10 customer requirements (WHATs) against 10 technical controls (HOWs), a triangular correlation roof (++ strong synergy, + synergy, - speed-vs-safety trade-off), and competitive benchmarking against Paper Registers (avg 1.4/5) and Legacy POS tools (avg 2.5/5), where TQM Pharm achieved 5.0/5 coverage (Figure 3.3). Tri-Platform Parity & 31-Test Suite ranked #1 (180 points, 17.0% weight), followed by Multi-Tenant SaaS & RBAC (143, 13.5%) and Schedule X Dual-PIN & Audit (132, 12.5%).",
     )
-    add_figure(doc, r34.HOQ_CHART_PNG, "Figure 3.4: House of Quality (HOQ / QFD) Diagram Linking 10 WHATs to 10 Technical HOWs", width_in=6.0)
+    add_figure(doc, r34.HOQ_CHART_PNG, "Figure 3.3: House of Quality (HOQ / QFD) Diagram Linking 10 WHATs to 10 Technical HOWs", width_in=6.0)
 
     add_h3(doc, "3.7.2", "Mathematical Perpetual Inventory Ledger & JIT Replenishment Models")
     add_p(
@@ -863,7 +856,7 @@ def build_body_chapters(doc: Document):
     )
 
     add_h3(doc, "3.8.3", "Entity-Relationship Diagram (26-Table Schema)")
-    add_figure(doc, r34.ERD_CHART_PNG, "Figure 3.3: Entity-Relationship Diagram (ERD) Across 26 Relational SQLite Tables & 5 Domains", width_in=5.95)
+    add_figure(doc, r34.ERD_CHART_PNG, "Figure 3.4: Entity-Relationship Diagram (ERD) Across 26 Relational SQLite Tables & 5 Domains", width_in=5.95)
 
     add_h3(doc, "3.8.4", "Relational Database Design (26 Tables)")
     t34_rows = [
