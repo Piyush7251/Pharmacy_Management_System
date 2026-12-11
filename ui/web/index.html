@@ -2285,13 +2285,61 @@
         }
 
         @media print {
+            @page {
+                margin: 10mm;
+            }
             header, sidebar, .btn-theme, .btn-logout, .mobile-menu-btn, .mobile-sidebar-backdrop, .mobile-bottom-nav, .mobile-pos-cart-bar, #toast-container, #draft-upi-qr-box, .qr-payment-card, .no-print {
                 display: none !important;
             }
-            body, .app-body, main {
+            html, body {
+                height: auto !important;
+                min-height: 0 !important;
+                overflow: visible !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+            }
+            .app-body, main {
                 overflow: visible !important;
                 height: auto !important;
                 width: auto !important;
+            }
+            body.modal-open .app-body,
+            body.modal-open #login-view,
+            body.modal-open .modal-footer,
+            body.modal-open .modal-close {
+                display: none !important;
+            }
+            body.modal-open .modal-overlay,
+            body.modal-open .modal-overlay.active {
+                position: static !important;
+                display: block !important;
+                width: auto !important;
+                height: auto !important;
+                background: transparent !important;
+                backdrop-filter: none !important;
+                padding: 0 !important;
+                overflow: visible !important;
+            }
+            body.modal-open .modal-card {
+                position: static !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                max-height: none !important;
+                height: auto !important;
+                overflow: visible !important;
+                border: none !important;
+                box-shadow: none !important;
+                border-radius: 0 !important;
+                animation: none !important;
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+            body.modal-open .modal-header {
+                padding: 6px 0 8px 0 !important;
+            }
+            body.modal-open .modal-body {
+                padding: 10px 0 0 0 !important;
             }
         }
     </style>
@@ -3017,10 +3065,12 @@
                 footerEl.innerHTML = `<button class="btn-secondary" onclick="closeModal()">Close</button>`;
             }
             document.getElementById("app-modal").classList.add("active");
+            document.body.classList.add("modal-open");
         }
 
         function closeModal() {
             document.getElementById("app-modal").classList.remove("active");
+            document.body.classList.remove("modal-open");
             if (State.pendingDraftBill && !State.isFinalizingBill) {
                 State.pendingDraftBill = null;
             }

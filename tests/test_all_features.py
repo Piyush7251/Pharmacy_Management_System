@@ -1642,6 +1642,9 @@ class TestTQMPharmFeatures(unittest.TestCase):
             "treasury-hero",
             '${isDraft ? `<div id="draft-upi-qr-box" class="no-print">',
             "#draft-upi-qr-box, .qr-payment-card, .no-print",
+            "body.modal-open .app-body",
+            "position: static !important",
+            'document.body.classList.add("modal-open")',
         ):
             self.assertIn(marker, html)
 
