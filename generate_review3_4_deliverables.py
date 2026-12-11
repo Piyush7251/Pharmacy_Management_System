@@ -41,6 +41,7 @@ HOQ_XLSX = os.path.join(BASE_DIR, "TQM_Pharm_House_of_Quality_HOQ.xlsx")
 POWER_CHART_PNG = os.path.join(SCRATCH_DIR, "power_interest_matrix.png")
 FMEA_CHART_PNG = os.path.join(SCRATCH_DIR, "fmea_rpn_comparison.png")
 HOQ_CHART_PNG = os.path.join(SCRATCH_DIR, "house_of_quality_diagram.png")
+ERD_CHART_PNG = os.path.join(SCRATCH_DIR, "erd_architecture.png")
 
 GITHUB_REPO_URL = "https://github.com/Piyush7251/Pharmacy_Management_System"
 LIVE_WEB_URL = "https://piyush7251.github.io/Pharmacy_Management_System/"
@@ -321,6 +322,12 @@ FMEA_ROWS = [
      "Unauthorized treasury edits or permanent billing/Rx data loss",
      "Plaintext passwords, unvalidated inputs & missing SQLite snapshots",
      9, 3, 4, "SHA-256 Passwords, Typed RPC Validators, Role Guards & Automated DB Backups", 9, 1, 1, "test_16"),
+
+    ("FM-19", "Returns, Refunds & Credit Notes", "Customer Return & Credit Settlement",
+     "Unverified / duplicate customer return or restocking tampered seal batch",
+     "Fraudulent cash refund outflow & contaminated return stock resale",
+     "Manual return slips not linked to original POS invoice ID & batch seal",
+     7, 5, 4, "Invoice-Linked Credit Note Return + Mandatory Restock/Damage Flag + Audit Log", 7, 1, 1, "test_25"),
 ]
 
 # House of Quality (QFD) Canonical Data
@@ -575,7 +582,7 @@ def build_fmea_workbook():
         ws,
         17,
         "TQM PHARM ENTERPRISE — MODULE & PROCESS FMEA WITH CALCULATED RPN (INITIAL vs POST-MITIGATION)",
-        "RPN = Severity (S) × Occurrence (O) × Detection (D). Formula-driven workbook mapping 18 failure modes across all 8 modules.",
+        "RPN = Severity (S) × Occurrence (O) × Detection (D). Formula-driven workbook mapping 19 failure modes across all 9 modules.",
     )
 
     headers = [
@@ -661,7 +668,7 @@ def build_fmea_workbook():
         ws2,
         7,
         "MODULE-WISE FMEA RISK SUMMARY (INITIAL AVG RPN vs REVISED AVG RPN)",
-        "Formula-driven aggregation across all 8 Pharmacy System Modules proving TQM Poka-Yoke effectiveness.",
+        "Formula-driven aggregation across all 9 Pharmacy System Modules proving TQM Poka-Yoke effectiveness.",
     )
     m_headers = [
         "Project Module", "Failure Modes Count", "Initial Avg RPN",
@@ -1068,7 +1075,7 @@ def build_fmea_chart():
     ax.set_yticklabels(labels, fontsize=9, fontweight="bold", color="#0A2540")
     ax.set_xlim(0, max(init_avg) * 1.24)
     ax.set_xlabel("Average Risk Priority Number (RPN = S × O × D)", fontsize=10, fontweight="bold", color="#0A2540")
-    ax.legend(loc="lower right", frameon=True, facecolor="white", edgecolor="#CBD5E1", fontsize=8.5)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.48, 1.01), ncol=3, frameon=True, facecolor="white", edgecolor="#CBD5E1", fontsize=8.2)
     ax.grid(axis="x", linestyle=":", alpha=0.5, color="#CBD5E1")
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
@@ -1204,6 +1211,81 @@ def build_hoq_diagram():
     plt.close(fig)
 
 
+def build_erd_diagram():
+    """Render a clean 26-Table Relational Database ERD grouped by 5 functional domains with PK/FK links."""
+    fig, ax = plt.subplots(figsize=(11.8, 5.4), dpi=220)
+    fig.patch.set_facecolor("#F8FAFC")
+    ax.set_facecolor("#FFFFFF")
+    ax.axis("off")
+
+    domains = [
+        ("1. CLINICAL & EHR CORE (5 Tables)", 0.2, 3.35, 3.45, 2.25, "#00A389", [
+            "patients  (PK: id, phone, allergies)",
+            "prescriptions  (PK: rx_id, FK: patient_id)",
+            "narcotic_register  (PK: entry_id, rx_id, PIN)",
+            "clinical_interventions  (PK: intervention_id)",
+            "adr_reports  (PK: adr_id, FK: patient_id)",
+        ]),
+        ("2. POS BILLING & RETURNS (3 Tables)", 4.3, 3.35, 3.45, 2.25, "#0284C7", [
+            "invoices  (PK: invoice_id, FK: rx_id, staff_id)",
+            "sales_returns  (PK: return_id, FK: invoice_id)",
+            "discount_campaigns  (PK: discount_id, author)",
+        ]),
+        ("3. INVENTORY, FEFO & LOGISTICS (7 Tables)", 8.4, 3.35, 3.5, 2.25, "#D97706", [
+            "suppliers  (PK: id, gstin, contact)",
+            "purchase_orders  (PK: po_id, FK: supplier)",
+            "medicines  (PK: id/sku, batch, expiry, stock)",
+            "consignment_batches, supplier_payouts",
+            "temperature_logs (2-8°C)  |  refill_schedules",
+            "delivery_orders  (PK: order_id, OTP e-POD)",
+        ]),
+        ("4. STORE ADMIN TREASURY & AUDIT (7 Tables)", 0.2, 0.35, 5.7, 2.25, "#0A2540", [
+            "staff  (PK: id, username, role, sha256_hash)",
+            "staff_payroll  (PK: staff_id FK -> staff.id, salary, bonus, status)",
+            "pharmacy_bank_config  (id=1, bank_name, ifsc, upi_id)",
+            "restock_budget & restock_budget_logs  (id=1, limit, spent)",
+            "z_reports (PK: report_id, cash_variance)  |  audit_logs & active_sessions",
+        ]),
+        ("5. MULTI-TENANT SAAS GOVERNANCE (4 Tables)", 6.25, 0.35, 5.65, 2.25, "#7C3AED", [
+            "pharmacy_tenants  (PK: tenant_id, license_key, plan, mrr, status)",
+            "system_features  (PK: feature_key, enabled, dashboard_id)",
+            "SaaS Module Matrix -> governs all 6 RBAC workstation views",
+            "Tri-Platform Persistence: SQLite WAL (Desktop/Web) == LocalStorage (Pages)",
+        ]),
+    ]
+
+    for title, x, y, w, h, hdr_col, lines in domains:
+        ax.add_patch(patches.FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.04,rounding_size=0.1",
+                                            facecolor="#FFFFFF", edgecolor=hdr_col, linewidth=1.6, zorder=2))
+        ax.add_patch(patches.FancyBboxPatch((x, y + h - 0.42), w, 0.42, boxstyle="round,pad=0.04,rounding_size=0.08",
+                                            facecolor=hdr_col, edgecolor=hdr_col, zorder=3))
+        ax.text(x + 0.14, y + h - 0.21, title, va="center", ha="left", fontsize=8.5, fontweight="bold", color="white", zorder=4)
+        step_y = (h - 0.56) / max(len(lines), 1)
+        for li, line in enumerate(lines):
+            ly = y + h - 0.62 - li * step_y
+            ax.text(x + 0.14, ly, f"• {line}", va="center", ha="left", fontsize=7.6, color="#1E293B", zorder=4)
+
+    # FK / Cross-Domain Relationship Arrows
+    arrow_kw = dict(arrowstyle="-|>", lw=1.6, color="#0F766E", mutation_scale=12, zorder=5)
+    ax.annotate("", xy=(4.24, 4.45), xytext=(3.70, 4.45), arrowprops=arrow_kw)
+    ax.text(3.97, 4.62, "FK\nrx_id", ha="center", va="bottom", fontsize=7.2, fontweight="bold", color="#0F766E")
+
+    ax.annotate("", xy=(7.81, 4.45), xytext=(8.34, 4.45), arrowprops=dict(arrowstyle="<|-|>", lw=1.6, color="#D97706", mutation_scale=12, zorder=5))
+    ax.text(8.08, 4.62, "FEFO /\nOTP", ha="center", va="bottom", fontsize=7.2, fontweight="bold", color="#B45309")
+
+    ax.annotate("", xy=(5.1, 2.66), xytext=(5.1, 3.29), arrowprops=dict(arrowstyle="-|>", lw=1.6, color="#0A2540", mutation_scale=12, zorder=5))
+    ax.text(5.22, 2.98, "Bank UPI, Z-Report\n& Audit Trigger", ha="left", va="center", fontsize=7.2, fontweight="bold", color="#0A2540")
+
+    ax.annotate("", xy=(9.6, 2.66), xytext=(9.6, 3.29), arrowprops=dict(arrowstyle="-|>", lw=1.6, color="#D97706", mutation_scale=12, zorder=5))
+    ax.text(9.72, 2.98, "Restock Budget\nPO Cap Gate", ha="left", va="center", fontsize=7.2, fontweight="bold", color="#B45309")
+
+    ax.set_xlim(0.0, 12.1)
+    ax.set_ylim(0.1, 5.8)
+    plt.tight_layout()
+    fig.savefig(ERD_CHART_PNG, dpi=220)
+    plt.close(fig)
+
+
 # ==============================================================================
 # 5. PPTX THEME & UPDATE + NEW REVIEW 3 & 4 SLIDES
 # ==============================================================================
@@ -1242,6 +1324,24 @@ def rewrite_textbox(shape, paragraphs_spec):
 
 
 def apply_review1_2_fixes(prs: Presentation):
+    # Slide 3 (index 2): Reframe unsupported absolute claims into measurable quality targets (Prof Review Feedback #8)
+    s3 = prs.slides[2]
+    rewrite_textbox(s3.shapes[0], [("Measurable Quality Targets Aligned with TQM Principles", 24, True, NAVY_DARK)])
+    s3_cards = [
+        (3, "Target 1: Minimize Medication Dispensing Defects (<0.05% Target Error Rate)",
+            "Poka-Yoke error-proofing: Automated Clinical Decision Support System (CDSS) intercepts allergen cross-reactions (Penicillin, NSAIDs) and toxic DDI events prior to checkout."),
+        (6, "Target 2: ≥99.5% Cold-Chain Storage & Transport Compliance (2.0°C–8.0°C)",
+            "Biological Integrity: Continuously monitor thermo-sensitive insulin & vaccines via background IoT telemetry and trigger immediate acoustic/visual excursion alarms."),
+        (9, "Target 3: <0.5% Expiry Dead-Stock Shrinkage (FEFO Scheduling)",
+            "Process Quality: Minimize inventory spoilage by algorithmically prioritizing First-Expiry, First-Out (FEFO) lots and hard-locking expired SKUs at billing."),
+        (12, "Target 4: Minimal Cash Register Discrepancy (≤₹0.00 Target Variance)",
+            "Fact-Based Management: Reconcile opening float, Cash/UPI/Card receipts, refunds & payouts mathematically through the Daily Z-Report & Money Flow P&L engine."),
+        (15, "Target 5: Continuous Regulatory Audit Readiness (ISO 9001 & CDSCO)",
+            "Continuous Assurance: Maintain an append-only SQLite audit stream, dual-PIN Schedule X narcotic register, and 1-click CSV export ready for inspection."),
+    ]
+    for sh_idx, head, body in s3_cards:
+        rewrite_textbox(s3.shapes[sh_idx], [(head, 12.5, True, NAVY_DARK), (body, 10.5, False, TEXT_MAIN)])
+
     # Slide 5 (index 4): Fix Inventory Manager pill wrapping & add Super Admin note
     s5 = prs.slides[4]
     inv_hdr = s5.shapes[12]
@@ -1278,7 +1378,7 @@ def apply_review1_2_fixes(prs: Presentation):
         ("└── main.py / web_app.py # Dual-mode entrypoints", 10, False, TEXT_MAIN),
     ])
 
-    # Slide 7 (index 6): Tighten SRS FR-01..FR-10 font & spacing so zero bottom overflow
+    # Slide 7 (index 6): Tighten SRS FR-01..FR-10 + remove unsupported absolute claim in NFR-02
     s7 = prs.slides[6]
     s7.shapes[2].top = Inches(1.92)
     s7.shapes[2].height = Inches(4.85)
@@ -1295,6 +1395,32 @@ def apply_review1_2_fixes(prs: Presentation):
         ("• FR-09 (Payroll, P&L & Z-Report): Salaries/bonuses, Money Flow P&L & till close.", 10, False, TEXT_MAIN),
         ("• FR-10 (SaaS & Audit Log): Multi-pharmacy licensing + 21 CFR Part 11 stream.", 10, False, TEXT_MAIN),
     ])
+    rewrite_textbox(s7.shapes[4], [
+        ("⚡ NON-FUNCTIONAL REQUIREMENTS & STANDARDS", 11.5, True, BLUE_INFO),
+        ("NFR-01 (Performance & Latency): UI click response <50ms; SQLite transaction commit <10ms; 60 FPS hardware acceleration.", 10.2, False, TEXT_MAIN),
+        ("NFR-02 (ACID Reliability): Atomic SQLite ACID transaction commits with automated daily snapshot backups in backups/.", 10.2, False, TEXT_MAIN),
+        ("NFR-03 (Security & Non-Repudiation): Role-based route shields, session timeout, and append-only audit logging.", 10.2, False, TEXT_MAIN),
+        ("NFR-04 (Statutory Compliance): Indian Drugs & Cosmetics Act 1940 (Schedule H1/X) and GST electronic tax calculation.", 10.2, False, TEXT_MAIN),
+        ("Formal SRS Artifacts: Submitted as IEEE Std 830-1998 compliant DOCX (`SRS_TQM_Pharm_Enterprise.docx`) and PDF.", 10.2, False, NAVY_DARK),
+    ])
+
+    # Slide 10 (index 9): Frame Quality Goals as measurable targets instead of unsupported absolutes
+    s10_tbl = prs.slides[9].shapes[1].table
+    s10_targets = {
+        1: "Target: Minimize Dispensing Defects (<0.05%) / Poka-Yoke Error Proofing (Shingo)",
+        2: "Target: Minimize Expiry Dead-Stock (<0.5%) / Process Waste Reduction",
+        3: "Target: Prevent Thermal Degradation (≥99.5% 2-8°C Compliance) / QA",
+        4: "Target: Minimize Till Variance (≤₹0.00 Target) / Fact-Based Reconciliation (Juran)",
+        5: "Target: Prevent Narcotic Diversion / Indian Drugs & Cosmetics Act 1940",
+    }
+    for ri, goal_txt in s10_targets.items():
+        cell = s10_tbl.rows[ri].cells[1]
+        p = cell.text_frame.paragraphs[0]
+        p.text = goal_txt
+        for run in p.runs:
+            run.font.name = "Segoe UI"
+            run.font.size = Pt(11.5)
+            run.font.color.rgb = TEXT_MAIN
 
     # Slide 11 (index 10): Expand Data Dictionary cleanly to all 26 relational tables without overflow
     s11 = prs.slides[10]
@@ -1344,6 +1470,17 @@ def apply_review1_2_fixes(prs: Presentation):
             run.font.bold = True
             run.font.color.rgb = TEXT_WHITE if ri == 0 else NAVY_DARK
 
+    # Slide 14 (index 13): Update to 6 roles & avoid unsupported "100%" parity phrasing
+    s14 = prs.slides[13]
+    rewrite_textbox(s14.shapes[6], [
+        ("2. Workstation Persona Login Portal Grid", 13, True, NAVY_DARK),
+        ("Interactive visual tiles for all 6 RBAC roles (including Super Admin SaaS), pre-filling workstation credentials and binding active terminal counters.", 11, False, TEXT_MAIN),
+    ])
+    rewrite_textbox(s14.shapes[12], [
+        ("4. Synchronized Tri-Platform Deployment Parity", 13, True, NAVY_DARK),
+        ("Desktop app (Edge WebView2), FastAPI Cloud Web portal, and GitHub Pages SPA share synchronized UI views & verified RPC parity across laptops and mobile.", 11, False, TEXT_MAIN),
+    ])
+
     # Slide 22 (index 21): Update Setup, Credentials (include Super Admin), 31/31 tests & GitHub/Live URLs
     s22 = prs.slides[21]
     s22.shapes[3].width = Inches(6.95)
@@ -1374,12 +1511,12 @@ def apply_review1_2_fixes(prs: Presentation):
     rewrite_textbox(s24.shapes[2], [("Review 1 & Review 2: Incorporated Corrections & Verified Milestones", 20, True, NAVY_DARK)])
     rewrite_textbox(s24.shapes[5], [("Review 1 Deliverables & Corrections Applied", 12, True, TEXT_WHITE)])
     rewrite_textbox(s24.shapes[6], [
-        ("100% Completed & Updated for Review 3/4 Continuity:", 10.5, True, NAVY_DARK),
+        ("Completed & Verified Foundations for Review 3/4 Continuity:", 10.5, True, NAVY_DARK),
         ("• Complete 17-Step Pharmacy Workflow Mapping & 6 Prioritized Modules.", 10, False, TEXT_MAIN),
         ("• Stakeholder Layman-to-SRS Mapping + Standalone Excel Workbook.", 10, False, TEXT_MAIN),
-        ("• Fixed Slide 5 role header, Slide 6/7/11 overflows & Slide 13 CRUD row alignment.", 10, False, TEXT_MAIN),
-        ("• Expanded Data Dictionary from 14 to all 26 relational SQLite tables.", 10, False, TEXT_MAIN),
-        ("• Updated test baseline from 24 to 31/31 passing unit & integration tests.", 10, False, TEXT_MAIN),
+        ("• Added Role Process Flows, Visual 26-Table ERD & Worked Ledger/Audit Demo.", 10, False, TEXT_MAIN),
+        ("• Reframed absolute claims into measurable TQM quality targets + Returns FMEA.", 10, False, TEXT_MAIN),
+        ("• Fixed Slide 5 pill, Slide 6/7/11 overflows, Slide 13 CRUD & 31/31 passing tests.", 10, False, TEXT_MAIN),
     ])
     rewrite_textbox(s24.shapes[9], [("Review 2 Working Chain (Verified Live)", 12, True, TEXT_WHITE)])
     rewrite_textbox(s24.shapes[10], [
@@ -1564,7 +1701,7 @@ def add_review3_4_slides(prs: Presentation):
     tb2 = sl.shapes.add_textbox(Inches(7.52), Inches(1.62), Inches(4.90), Inches(5.2))
     rewrite_textbox(tb2, [
         ("✅ AUTOMATED QUALITY VERIFICATION PROOF", 12, True, RGBColor(94, 234, 212)),
-        ("31 / 31 Unit & Integration Tests Passing (100% OK)", 13.5, True, TEXT_WHITE),
+        ("31 / 31 Unit & Integration Tests Passing (All Verified)", 13.5, True, TEXT_WHITE),
         ("Command: .\\.venv\\Scripts\\python.exe -m unittest tests.test_all_features -v", 9.5, False, TEAL_LIGHT),
         ("• Schema Integrity: 26 SQLite Relational Tables + WAL Mode", 10, False, TEXT_WHITE),
         ("• Bridge Layer: 90 Typed RPC Methods + Strict Validators", 10, False, TEXT_WHITE),
@@ -1594,26 +1731,26 @@ def add_review3_4_slides(prs: Presentation):
         ("• Formulas Used: IF/AND quadrant auto-classification, Priority Scoring (P×I), COUNTIF, AVERAGE & 16-row SRS Traceability.", 9.0, True, BLUE_INFO),
     ])
 
-    # 4. Module-Process FMEA Matrix Part 1 (Rows 0..8)
+    # 4. Module-Process FMEA Matrix Part 1 (Rows 0..9)
     sl = prs.slides.add_slide(blank)
     add_fmea_table_slide(
         prs,
         sl,
         "Module-Process FMEA Matrix (Part 1: Clinical, POS & Inventory)",
         "REVIEW 3 & 4 DELIVERABLE 3: TQM_PHARM_FMEA_ANALYSIS.XLSX (RPN = S × O × D)",
-        FMEA_ROWS[:9],
-        "Excel Workbook (TQM_Pharm_FMEA_Analysis.xlsx) maps all 18 failure modes dynamically using live RPN & % Reduction formulas.",
+        FMEA_ROWS[:10],
+        "Excel Workbook (TQM_Pharm_FMEA_Analysis.xlsx) maps all 19 failure modes across 9 modules dynamically using live RPN & % Reduction formulas.",
     )
 
-    # 5. Module-Process FMEA Matrix Part 2 (Rows 9..17)
+    # 5. Module-Process FMEA Matrix Part 2 (Rows 10..18, including Returns FM-19)
     sl = prs.slides.add_slide(blank)
     add_fmea_table_slide(
         prs,
         sl,
-        "Module-Process FMEA Matrix (Part 2: Cold-Chain, Delivery, Treasury & SaaS)",
+        "Module-Process FMEA Matrix (Part 2: Cold-Chain, Delivery, Returns & Treasury)",
         "REVIEW 3 & 4 DELIVERABLE 3: TQM_PHARM_FMEA_ANALYSIS.XLSX (RPN = S × O × D)",
-        FMEA_ROWS[9:],
-        "Every single failure mode achieves >= 75% RPN reduction after Poka-Yoke engineering controls and passes automated unittest checks.",
+        FMEA_ROWS[10:],
+        "Covers Purchase, Receiving, Inventory, Clinical, Dispensing, POS, Delivery, Treasury, SaaS & Customer Returns (FM-19) — all pass unittest.",
     )
 
     # 6. FMEA Risk Reduction Analytics Chart
@@ -1636,7 +1773,7 @@ def add_review3_4_slides(prs: Presentation):
         (f"• Revised Mean RPN: {avg_rev:.1f}", 12, True, RGBColor(134, 239, 172)),
         (f"• Mean Risk Reduction: {overall_red:.1f}%", 12, True, TEXT_WHITE),
         ("• Peak Initial RPN: 250 (Penicillin allergy release — FM-01) -> Dropped to 10 (-96%).", 9.5, False, TEAL_LIGHT),
-        ("• High-Risk Items (>100): Dropped from 15/18 down to 0/18 across all 8 modules.", 9.5, False, TEXT_WHITE),
+        ("• High-Risk Items (>100): Dropped from 16/19 down to 0/19 across all 9 modules (incl. Returns).", 9.5, False, TEXT_WHITE),
         ("• Excel Sheets Included: Module-Process FMEA, Module Risk Summary + Chart & S-O-D Scales.", 9.5, False, RGBColor(253, 224, 71)),
     ])
 
@@ -1651,10 +1788,10 @@ def add_review3_4_slides(prs: Presentation):
     sl = prs.slides.add_slide(blank)
     add_header_and_bg(prs, sl, "Complete Review 1–4 Readiness & Deliverable Checklist", "FINAL EVALUATION ALIGNMENT SUMMARY (AMRAPALI UNIVERSITY)")
     rows_chk = [
-        ("Review 1 & 2 Corrections", "Fixed Slide 5 pill, Slide 6/7/11 overflows, Slide 13 CRUD row alignment, 26 DB tables & 31 tests", "✅ Verified & Integrated", "TQM_Pharm_Presentation_Piyush_Bhatt.pptx"),
+        ("Review 1 & 2 Corrections", "Reframed absolutes to targets, added ERD, Role Flows, Ledger Demo, Returns FMEA & fixed Slide 5-13", "✅ Verified & Integrated", "TQM_Pharm_Presentation_Piyush_Bhatt.pptx"),
         ("Working GitHub Repository", "Clean main branch, CI deployed static website, 90 RPCs, 26 tables, 31/31 passing unit tests", "✅ Live & Deployed", GITHUB_REPO_URL),
         ("Stakeholder Excel Sheet", "10 stakeholders, Power-Interest IF/AND matrix, 16-row traceability & live KPI formulas", "✅ Ready for Review", "TQM_Pharm_Stakeholder_Analysis.xlsx"),
-        ("Module-Process FMEA Excel", "18 failure modes across all 8 modules, S×O×D RPN formulas, Poka-Yoke controls & BarChart", "✅ 92%+ Mean Reduction", "TQM_Pharm_FMEA_Analysis.xlsx"),
+        ("Module-Process FMEA Excel", "19 failure modes across all 9 modules (incl. Returns), S×O×D RPN formulas & BarChart", "✅ 92%+ Mean Reduction", "TQM_Pharm_FMEA_Analysis.xlsx"),
         ("House of Quality (HOQ)", "6-room QFD matrix (10 WHATs × 10 HOWs, roof correlations, SUMPRODUCT & competitive benchmark)", "✅ Score 5.0 vs 1.4/2.5", "TQM_Pharm_House_of_Quality_HOQ.xlsx"),
         ("Live Software Application", "Super Admin SaaS, Bank UPI QR, 1-Page Print, Draft Edit/Cancel, Payroll, Restock Cap, Money Flow P&L", "✅ Demo Ready", LIVE_WEB_URL),
     ]
@@ -1691,12 +1828,116 @@ def add_review3_4_slides(prs: Presentation):
                 r.font.bold = (ci in (0, 2))
                 r.font.color.rgb = GREEN_OK if ci == 2 else (BLUE_INFO if ci == 3 else TEXT_MAIN)
 
-    # Move original "Thank You" slide (was at index 24 before adding 8 slides) to the very end!
+    # 9. Role-Wise Operational Process Flows (Inserted after Slide 5)
+    sld_roles = prs.slides.add_slide(blank)
+    add_header_and_bg(prs, sld_roles, "Role-Wise Step-by-Step Operational Process Flows (5 Core Roles)", "REVIEW 1 PROCESS COMPLETENESS: ROLE EXECUTION PIPELINES")
+    role_pipes = [
+        ("👑 Store Admin", NAVY_DARK, ["Login & Bank/UPI Setup", "→", "Set Staff Payroll & Bonuses", "→", "Allocate Restock Budget", "→", "Approve Offers & Z-Report"]),
+        ("🩺 Pharmacist", TEAL_ACCENT, ["Review Incoming eRx Queue", "→", "CDSS Allergy & DDI Check", "→", "Dual-PIN Sched X Sign-off", "→", "Approve eRx / Log MTM"]),
+        ("💳 Cashier POS", BLUE_INFO, ["1-Click eRx Import & Scan", "→", "Auto FEFO Nearest-Expiry", "→", "Draft Review (UPI QR/Cash)", "→", "Print 1-Pg GST Receipt"]),
+        ("📦 Inventory Mgr", AMBER_WARN, ["Receive PO & 180d GRN Check", "→", "Pay-on-Sale Batch Ledger", "→", "Monitor 2-8°C Cold-Chain", "→", "Auto-ROP PO within Cap"]),
+        ("🛵 Delivery Agent", PURPLE_ACCENT, ["Accept Kanban Route Order", "→", "Verify Cold-Bag Ice Pack", "→", "Navigate Doorstep Delivery", "→", "4-Digit OTP e-POD Close"]),
+    ]
+    for ri, (rname, rcol, steps) in enumerate(role_pipes):
+        y = Inches(1.42) + ri * Inches(1.13)
+        add_rounded_card(sld_roles, Inches(0.55), y, Inches(12.23), Inches(0.98), bg=CARD_BG, border=BORDER_COLOR, radius=0.03)
+        pill = sld_roles.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.68), y + Inches(0.14), Inches(1.95), Inches(0.70))
+        pill.fill.solid()
+        pill.fill.fore_color.rgb = rcol
+        pill.line.fill.background()
+        rewrite_textbox(pill, [(rname, 11.5, True, TEXT_WHITE)])
+        pill.text_frame.paragraphs[0].alignment = PP_ALIGN.CENTER
+
+        box_x = Inches(2.80)
+        for st in steps:
+            if st == "→":
+                arr = sld_roles.shapes.add_textbox(box_x, y + Inches(0.24), Inches(0.28), Inches(0.45))
+                rewrite_textbox(arr, [("→", 15, True, rcol)])
+                arr.text_frame.paragraphs[0].alignment = PP_ALIGN.CENTER
+                box_x += Inches(0.28)
+            else:
+                sb = add_rounded_card(sld_roles, box_x, y + Inches(0.15), Inches(2.22), Inches(0.68), bg=RGBColor(248, 250, 252), border=rcol, radius=0.05)
+                rewrite_textbox(sb, [(st, 9.2, True, NAVY_DARK)])
+                sb.text_frame.paragraphs[0].alignment = PP_ALIGN.CENTER
+                box_x += Inches(2.26)
+
+    # 10. Visual Relational ERD (Inserted after Slide 11 Data Dictionary)
+    sld_erd = prs.slides.add_slide(blank)
+    add_header_and_bg(prs, sld_erd, "Relational Database Architecture — Entity-Relationship Diagram (26 Tables)", "REVIEW 1 ARCHITECTURE: 5-DOMAIN NORMALIZED SQLITE SCHEMA + WAL CONCURRENCY")
+    add_rounded_card(sld_erd, Inches(0.50), Inches(1.30), Inches(12.33), Inches(5.85))
+    sld_erd.shapes.add_picture(ERD_CHART_PNG, Inches(0.62), Inches(1.38), width=Inches(12.08))
+
+    # 11. Worked Inventory Ledger & Immutable Audit Log Demo (Inserted after Slide 17 Balancing Equation)
+    sld_ledger = prs.slides.add_slide(blank)
+    add_header_and_bg(prs, sld_ledger, "Worked Inventory Ledger & Immutable Audit Log Demonstration", "REVIEW 1 & 2 TRACEABILITY PROOF: SKU MED-001 (DOLO 650 • BATCH DOLO-1299)")
+    eq_banner = add_rounded_card(sld_ledger, Inches(0.55), Inches(1.34), Inches(12.23), Inches(0.86), bg=NAVY_DARK, border=TEAL_ACCENT, radius=0.03)
+    tb_eq = sld_ledger.shapes.add_textbox(Inches(0.75), Inches(1.42), Inches(11.83), Inches(0.70))
+    rewrite_textbox(tb_eq, [
+        ("LIVE WORKED BALANCING PROOF (MED-001 • Batch DOLO-1299):", 10, True, RGBColor(94, 234, 212)),
+        ("Opening (100) + GRN Receipt (+50) + Customer Return (+2) − POS Sale (−12) − Supplier Return (−5) − Damage/Expired (−1) ± Audit Adj (0)  =  Closing Stock (134 Units)", 11.5, True, TEXT_WHITE),
+    ])
+
+    audit_demo = [
+        ("TX-INV-2026-0911", "2026-12-11 09:15:10", "Vikram Rathore (Inventory)", "GRN_INWARD", "100 → 150 (+50)", "PO-2026-441 MedLife Consignment Receipt"),
+        ("TX-POS-2026-8841", "2026-12-11 11:04:32", "Amit Deshmukh (Cashier)", "POS_SALE_FEFO", "150 → 138 (-12)", "Invoice INV-95428641 (Rx Verified FEFO Pick)"),
+        ("TX-RET-2026-1029", "2026-12-11 13:20:05", "Amit Deshmukh (Cashier)", "CUST_RETURN", "138 → 140 (+2)", "Credit Note RET-4091 (Unopened Blister Restock)"),
+        ("TX-SUP-2026-0412", "2026-12-11 15:40:18", "Vikram Rathore (Inventory)", "SUPP_RETURN", "140 → 135 (-5)", "Short-Expiry Exchange Credit to Distributor"),
+        ("TX-DMG-2026-0087", "2026-12-11 17:12:44", "Vikram Rathore (Inventory)", "DAMAGE_WRITE_OFF", "135 → 134 (-1)", "Crushed Blister Quarantined during Rack Audit"),
+        ("TX-AUD-2026-9902", "2026-12-11 19:00:00", "Dr. Rajesh Kulkarni (Admin)", "Z_REPORT_CLOSE", "₹0.00 Variance", "Daily Z-Report & Closing Balance Verified (134)"),
+    ]
+    tbl_l = sld_ledger.shapes.add_table(len(audit_demo) + 1, 6, Inches(0.55), Inches(2.34), Inches(12.23), Inches(4.52)).table
+    for ci, w in enumerate([1.72, 1.78, 2.15, 1.55, 1.65, 3.38]):
+        tbl_l.columns[ci].width = Inches(w)
+    for ci, h in enumerate(["Transaction ID", "Date & Time", "User & Role", "Action Type", "Old → New Value", "Reason / Linked Reference"]):
+        c = tbl_l.rows[0].cells[ci]
+        c.fill.solid()
+        c.fill.fore_color.rgb = TEAL_ACCENT
+        c.vertical_anchor = MSO_ANCHOR.MIDDLE
+        p = c.text_frame.paragraphs[0]
+        p.text = h
+        p.alignment = PP_ALIGN.CENTER
+        for r in p.runs:
+            r.font.name = "Segoe UI"
+            r.font.size = Pt(9.5)
+            r.font.bold = True
+            r.font.color.rgb = TEXT_WHITE
+    for ri, row in enumerate(audit_demo, start=1):
+        bg = RGBColor(255, 255, 255) if ri % 2 == 1 else RGBColor(248, 250, 252)
+        for ci, val in enumerate(row):
+            c = tbl_l.rows[ri].cells[ci]
+            c.fill.solid()
+            c.fill.fore_color.rgb = bg
+            c.vertical_anchor = MSO_ANCHOR.MIDDLE
+            p = c.text_frame.paragraphs[0]
+            p.text = val
+            p.alignment = PP_ALIGN.CENTER if ci in (0, 1, 3, 4) else PP_ALIGN.LEFT
+            for r in p.runs:
+                r.font.name = "Segoe UI"
+                r.font.size = Pt(9.0)
+                r.font.bold = (ci in (0, 3, 4))
+                r.font.color.rgb = NAVY_DARK if ci in (0, 3) else (TEAL_ACCENT if ci == 4 else TEXT_MAIN)
+
+    # Deterministically arrange all slides in logical Review 1 -> 2 -> 3 -> 4 sequence
     sldIdLst = prs.slides._sldIdLst
-    thank_you_idx = new_slides_start_idx - 1  # index 24
-    thank_you_el = sldIdLst[thank_you_idx]
-    sldIdLst.remove(thank_you_el)
-    sldIdLst.append(thank_you_el)
+    all_els = [el for el in sldIdLst]
+    # Baseline 25 slides: all_els[0..23] + all_els[24] (Thank you)
+    # Added 8 Review 3&4 slides: all_els[25..32]
+    # Added 3 Process Completeness slides: all_els[33]=sld_roles, all_els[34]=sld_erd, all_els[35]=sld_ledger
+    ordered = (
+        all_els[0:5]        # 1..5 (incl. Scope & User Roles)
+        + [all_els[33]]     # 6: Role-Wise Operational Process Flows
+        + all_els[5:11]     # 7..12 (incl. 26-table Data Dictionary)
+        + [all_els[34]]     # 13: Relational Database ERD (26 Tables)
+        + all_els[11:17]    # 14..19 (incl. CRUD Matrix, 17-Stage Workflow, Inventory Equation)
+        + [all_els[35]]     # 20: Worked Inventory Ledger & Audit Log Demo
+        + all_els[17:24]    # 21..27 (Replenishment, Pareto, FMEA, Setup, Demo, Completed Review 1-2)
+        + all_els[25:33]    # 28..35 (Review 3 & 4 Deliverables, Charts, HOQ, Readiness Checklist)
+        + [all_els[24]]     # 36: Thank You
+    )
+    for el in all_els:
+        sldIdLst.remove(el)
+    for el in ordered:
+        sldIdLst.append(el)
 
 
 def main():
@@ -1713,6 +1954,7 @@ def main():
     build_power_interest_chart()
     build_fmea_chart()
     build_hoq_diagram()
+    build_erd_diagram()
 
     print("[5/5] Updating PowerPoint deck with Review 1 & 2 fixes + Review 3 & 4 slides...")
     prs = Presentation(PPTX_PATH)
