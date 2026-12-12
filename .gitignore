@@ -28,3 +28,6 @@ backups/*.csv
 # PyInstaller
 build/
 dist/
+
+# Microsoft Office temporary lock files
+~$*
