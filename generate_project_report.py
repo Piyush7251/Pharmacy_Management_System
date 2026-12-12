@@ -4,18 +4,18 @@ Institution: Amrapali Institute of Technology and Sciences, Haldwani (Uttarakhan
 Author: Piyush Bhatt
 
 Generates `TQM_Pharm_Project_Report_Piyush_Bhatt.docx` strictly aligned with the
-university project report format:
+university report template using pure Total Quality Management (TQM) process-oriented
+language and complete full forms (free of software implementation jargon):
 - Outer & Inner Title Pages (passive project title, no page numbers)
 - Front Matter with Roman Numeral Footers [I], [II], [III]... (Certificate, Abstract,
   Acknowledgement, Table of Contents, List of Figures, List of Tables)
 - Chapters 1 to 5, References, Abbreviations, Appendix A & Appendix B with Arabic
   Numeral Footers [1], [2], [3]...
-- Times New Roman typography, 1.5 line spacing, A4 layout with 1.25" left binding margin
-- Reuses canonical models & high-DPI figures from `generate_review3_4_deliverables.py`
+- Times New Roman typography, 1.5 line spacing, A4 layout with 1.25" left margin,
+  page_break_before=True (zero blank pages)
 """
 
 import os
-import re
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -40,24 +40,22 @@ WORKFLOW_PNG = os.path.join(SCRATCH_DIR, "pharmacy_workflow_17stage.png")
 
 PASSIVE_TITLE = (
     "Design and Development of a Total Quality Management (TQM) Driven Enterprise "
-    "Pharmacy Management System for Clinical Safety, FEFO Inventory Traceability, "
-    "and Financial Governance"
+    "Pharmacy Management System for Clinical Safety, First-Expiry First-Out (FEFO) "
+    "Inventory Traceability, and Financial Governance"
 )
 
 NAVY_HEX = "0A2540"
 TEAL_HEX = "00A389"
 ALT_ROW_HEX = "F4F7FA"
 BORDER_HEX = "CBD5E1"
-GREEN_BG = "DCFCE7"
-RED_BG = "FEE2E2"
 
 
 # ==============================================================================
-# 1. WORKFLOW DIAGRAM RENDERER (17-STAGE CHAIN + 5 ROLE PIPELINES)
+# 1. WORKFLOW DIAGRAM RENDERER (17-STAGE CHAIN — FULL FORMS, PROCESS LANGUAGE)
 # ==============================================================================
 
 def build_workflow_diagram():
-    """Render Figure 3.2: 17-Stage End-to-End Pharmacy Workflow & Operational Chain."""
+    """Render Figure 3.2: 17-Stage End-to-End Pharmacy Workflow & Mistake-Proofing Gates."""
     fig, ax = plt.subplots(figsize=(11.6, 5.2), dpi=220)
     fig.patch.set_facecolor("#F8FAFC")
     ax.set_facecolor("#FFFFFF")
@@ -65,29 +63,29 @@ def build_workflow_diagram():
 
     phases = [
         ("PHASE I: INBOUND PROCUREMENT & QUALITY RECEIVING", 0.25, 3.85, "#00A389", [
-            ("1. Supplier\nMaster", "Approved vendor\n& GSTIN registry"),
-            ("2. Purchase\nPlanning", "ROP + Safety\nStock calculation"),
-            ("3. PO\nGeneration", "Restock budget\ncap check Gate"),
-            ("4. GRN\nReceiving", "Pay-on-Sale batch\nentry (₹0 upfront)"),
-            ("5. Expiry\nVerify", "Reject lot if\n< 180 days left"),
+            ("1. Supplier\nMaster", "Approved vendor &\ntax registry"),
+            ("2. Purchase\nPlanning", "Reorder Point &\nSafety Stock check"),
+            ("3. Purchase Order\nBudget Cap", "Restock allowance\nlimit verification"),
+            ("4. Goods Receipt\nNote (GRN)", "Pay-on-Sale batch\ninwarding (₹0 upfront)"),
+            ("5. Expiry & Seal\nInspection", "Reject lot if\n< 180 days left"),
         ]),
         ("PHASE II: STORAGE, REPLENISHMENT & COLD-CHAIN", 0.25, 2.58, "#0284C7", [
-            ("6. Bin/Rack\nPutaway", "Assign bin lot &\nstorage chamber"),
-            ("7. FEFO\nLedger", "Sort oldest expiry\nto top of queue"),
-            ("8. Cold-Chain\n2–8°C IoT", "30s telemetry &\nexcursion alarm"),
+            ("6. Bin & Rack\nPutaway", "Assign bin lot &\nstorage chamber"),
+            ("7. FEFO Batch\nLedger", "Sort oldest expiry\nto top of queue"),
+            ("8. Cold-Chain\n2.0°C–8.0°C", "Continuous fridge\ntemperature alerts"),
         ]),
-        ("PHASE III: CLINICAL VERIFICATION & POS CHECKOUT", 0.25, 1.31, "#D97706", [
-            ("9. eRx\nIntake", "Scan patient EHR\n& doctor details"),
-            ("10. Clinical\nCDSS Check", "Allergy & DDI\nhard-stop shield"),
-            ("11. Sched-X\nDual PIN", "Doctor DMC + RPh\n4-digit PIN sign"),
-            ("12. POS\nDraft Cart", "FEFO pick + Edit/\nCancel gate"),
-            ("13. Exact UPI\n& 1-Pg Bill", "Bank UPI QR & clean\nGST receipt"),
+        ("PHASE III: CLINICAL VERIFICATION & COUNTER CHECKOUT", 0.25, 1.31, "#D97706", [
+            ("9. Prescription\nIntake", "Match patient\nallergy health profile"),
+            ("10. Clinical Decision\nSupport Gate", "Allergy & Interaction\nhard-stop shield"),
+            ("11. Schedule X\nDual Sign-Off", "Doctor Reg. No. &\nPharmacist 4-Digit PIN"),
+            ("12. Billing Draft\nPreview", "FEFO pick + Edit/\nCancel before confirm"),
+            ("13. Exact Payment\nQR & 1-Page Bill", "Bank payment QR &\nsingle-page tax bill"),
         ]),
-        ("PHASE IV: LAST-MILE DELIVERY, RETURNS & TREASURY AUDIT", 0.25, 0.04, "#0A2540", [
-            ("14. Fleet\nCold-Bag", "Kanban dispatch\n& cold checklist"),
-            ("15. 4-Digit\nOTP e-POD", "Verified doorstep\ncustomer handover"),
-            ("16. Returns &\nSettlement", "Credit note restock\n& vendor payout"),
-            ("17. Z-Report,\nPayroll & P&L", "Daily variance,\nbonus & audit log"),
+        ("PHASE IV: HOME DELIVERY, RETURNS & STORE GOVERNANCE", 0.25, 0.04, "#0A2540", [
+            ("14. Delivery\nCold-Bag Check", "Dispatch board &\nice-pack checklist"),
+            ("15. Customer\nPassword e-POD", "4-digit One-Time\nPassword handover"),
+            ("16. Returns &\nSettlement", "Credit note restock\n& supplier payout"),
+            ("17. Z-Report,\nPayroll & P&L", "Daily till variance,\nbonus & audit log"),
         ]),
     ]
 
@@ -108,8 +106,8 @@ def build_workflow_diagram():
                                                 facecolor="#FFFFFF", edgecolor=pcol, linewidth=1.2, zorder=2))
             ax.add_patch(patches.FancyBboxPatch((bx, by + bh - 0.33), box_w, 0.33, boxstyle="round,pad=0.02,rounding_size=0.05",
                                                 facecolor=pcol, edgecolor=pcol, zorder=3))
-            ax.text(bx + box_w / 2, by + bh - 0.165, st_head, ha="center", va="center", fontsize=7.2, fontweight="bold", color="white", zorder=4)
-            ax.text(bx + box_w / 2, by + 0.20, st_sub, ha="center", va="center", fontsize=6.7, color="#1E293B", zorder=4)
+            ax.text(bx + box_w / 2, by + bh - 0.165, st_head, ha="center", va="center", fontsize=7.0, fontweight="bold", color="white", zorder=4)
+            ax.text(bx + box_w / 2, by + 0.20, st_sub, ha="center", va="center", fontsize=6.6, color="#1E293B", zorder=4)
             if si < n - 1:
                 ax.annotate("", xy=(bx + box_w + gap - 0.02, by + bh / 2), xytext=(bx + box_w + 0.02, by + bh / 2),
                             arrowprops=dict(arrowstyle="-|>", color=pcol, lw=1.4, mutation_scale=10), zorder=5)
@@ -122,12 +120,12 @@ def build_workflow_diagram():
 
 
 # ==============================================================================
-# 2. PYTHON-DOCX LOW-LEVEL XML & STYLING HELPERS
+# 2. WORD DOCUMENT STYLING & LAYOUT HELPERS (TIMES NEW ROMAN, ZERO BLANK PAGES)
 # ==============================================================================
 
 def set_section_margins(section, top=1.0, bottom=1.0, left=1.25, right=1.0):
-    section.page_width = Inches(8.27)   # A4
-    section.page_height = Inches(11.69) # A4
+    section.page_width = Inches(8.27)
+    section.page_height = Inches(11.69)
     section.top_margin = Inches(top)
     section.bottom_margin = Inches(bottom)
     section.left_margin = Inches(left)
@@ -135,7 +133,6 @@ def set_section_margins(section, top=1.0, bottom=1.0, left=1.25, right=1.0):
 
 
 def set_page_number_format(section, fmt: str, start: int = None):
-    """Set Word pgNumType (fmt='upperRoman' or 'decimal') and optional restart numbering."""
     sectPr = section._sectPr
     pgNumType = sectPr.find(qn("w:pgNumType"))
     if pgNumType is None:
@@ -149,7 +146,6 @@ def set_page_number_format(section, fmt: str, start: int = None):
 
 
 def add_bracketed_footer_page_number(section):
-    """Render centered `[PAGE]` field matching the Amrapali report template ([I], [1], ...)."""
     section.footer.is_linked_to_previous = False
     p = section.footer.paragraphs[0]
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -169,7 +165,7 @@ def add_bracketed_footer_page_number(section):
     rFonts.set(qn("w:ascii"), "Times New Roman")
     rFonts.set(qn("w:hAnsi"), "Times New Roman")
     sz = OxmlElement("w:sz")
-    sz.set(qn("w:val"), "22")  # 11pt = 22 half-pts
+    sz.set(qn("w:val"), "22")
     rPr.append(rFonts)
     rPr.append(sz)
     r_inner.append(rPr)
@@ -275,7 +271,6 @@ def add_chapter_title(doc, num_str: str, title: str, page_break=True):
         keep_with_next=True,
         page_break_before=page_break,
     )
-    # Bottom rule under chapter title
     pPr = p._p.get_or_add_pPr()
     pBdr = parse_xml(f'<w:pBdr {nsdecls("w")}><w:bottom w:val="single" w:sz="12" w:space="4" w:color="{TEAL_HEX}"/></w:pBdr>')
     pPr.append(pBdr)
@@ -284,32 +279,15 @@ def add_chapter_title(doc, num_str: str, title: str, page_break=True):
 
 def add_h2(doc, num_str: str, title: str):
     return add_p(
-        doc,
-        f"{num_str} {title}",
-        size=13,
-        bold=True,
-        align=WD_ALIGN_PARAGRAPH.LEFT,
-        space_before=10,
-        space_after=4,
-        line_spacing=1.2,
-        color=RGBColor(10, 37, 64),
-        keep_with_next=True,
+        doc, f"{num_str} {title}", size=13, bold=True, align=WD_ALIGN_PARAGRAPH.LEFT,
+        space_before=10, space_after=4, line_spacing=1.2, color=RGBColor(10, 37, 64), keep_with_next=True,
     )
 
 
 def add_h3(doc, num_str: str, title: str):
     return add_p(
-        doc,
-        f"{num_str} {title}",
-        size=12,
-        bold=True,
-        italic=False,
-        align=WD_ALIGN_PARAGRAPH.LEFT,
-        space_before=8,
-        space_after=3,
-        line_spacing=1.2,
-        color=RGBColor(0, 118, 100),
-        keep_with_next=True,
+        doc, f"{num_str} {title}", size=12, bold=True, align=WD_ALIGN_PARAGRAPH.LEFT,
+        space_before=8, space_after=3, line_spacing=1.2, color=RGBColor(0, 118, 100), keep_with_next=True,
     )
 
 
@@ -323,7 +301,6 @@ def add_styled_table(doc, headers, rows, col_widths_in, font_pt=9.5, center_cols
     tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
     set_table_borders(tbl)
 
-    # Header row
     hdr_row = tbl.rows[0]
     mark_repeat_header(hdr_row)
     prevent_row_split(hdr_row)
@@ -368,16 +345,16 @@ def add_styled_table(doc, headers, rows, col_widths_in, font_pt=9.5, center_cols
     return tbl
 
 
-def add_figure(doc, img_path: str, caption: str, width_in: float = 5.9):
+def add_figure(doc, img_path: str, caption: str, width_in: float = 5.8):
     p_img = add_p(doc, "", align=WD_ALIGN_PARAGRAPH.CENTER, space_before=6, space_after=3, line_spacing=1.0, keep_with_next=True)
     run = p_img.add_run()
     run.add_picture(img_path, width=Inches(width_in))
-    add_p(doc, caption, size=10.5, bold=True, italic=False, align=WD_ALIGN_PARAGRAPH.CENTER,
+    add_p(doc, caption, size=10.5, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER,
           space_before=0, space_after=8, line_spacing=1.15, color=RGBColor(10, 37, 64))
 
 
 # ==============================================================================
-# 3. DOCUMENT SECTIONS BUILDER
+# 3. DOCUMENT SECTIONS BUILDER (PURE TQM PROCESS ORIENTATION & FULL FORMS)
 # ==============================================================================
 
 def build_cover_and_front_matter(doc: Document):
@@ -385,43 +362,36 @@ def build_cover_and_front_matter(doc: Document):
     sec1 = doc.sections[0]
     set_section_margins(sec1, top=1.0, bottom=1.0, left=1.25, right=1.0)
 
-    # Outer Cover Page
     add_p(doc, "", size=12, space_after=12)
-    add_p(doc, PASSIVE_TITLE, size=17, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=12, space_after=18, line_spacing=1.35, color=RGBColor(10, 37, 64))
-    add_p(doc, "BBAT104: TQM PROJECT", size=14, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=8, space_after=12)
+    add_p(doc, PASSIVE_TITLE, size=16.5, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=10, space_after=18, line_spacing=1.35, color=RGBColor(10, 37, 64))
+    add_p(doc, "BBAT104: TOTAL QUALITY MANAGEMENT (TQM) PROJECT", size=13.5, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=8, space_after=12)
     add_p(doc, "By", size=12, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=4)
     add_p(doc, "Piyush Bhatt", size=14, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=24)
 
-    add_p(doc, "Project work carried out at", size=12, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=18, space_after=12)
+    add_p(doc, "Project work carried out at", size=12, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=16, space_after=12)
     add_p(doc, "AMRAPALI INSTITUTE OF TECHNOLOGY AND SCIENCES\nHALDWANI (UTTARAKHAND)", size=13, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=24, line_spacing=1.3)
 
-    # Clean Typographic Institutional Seal Box (non-impersonating academic divider)
     seal_tbl = doc.add_table(rows=1, cols=1)
     seal_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
     c_seal = seal_tbl.rows[0].cells[0]
-    c_seal.width = Inches(3.8)
+    c_seal.width = Inches(3.9)
     set_table_borders(seal_tbl, color=NAVY_HEX)
     set_cell_shading(c_seal, "F8FAFC")
     set_cell_margins(c_seal, top=120, bottom=120, left=120, right=120)
     sp = c_seal.paragraphs[0]
     sp.alignment = WD_ALIGN_PARAGRAPH.CENTER
     r1 = sp.add_run("AMRAPALI UNIVERSITY\n")
-    r1.font.name = "Times New Roman"
-    r1.font.size = Pt(11)
-    r1.font.bold = True
-    r1.font.color.rgb = RGBColor(10, 37, 64)
-    r2 = sp.add_run("Department of Computer Science & Engineering\nTotal Quality Management Project")
-    r2.font.name = "Times New Roman"
-    r2.font.size = Pt(9.5)
-    r2.font.italic = True
+    r1.font.name, r1.font.size, r1.font.bold, r1.font.color.rgb = "Times New Roman", Pt(11), True, RGBColor(10, 37, 64)
+    r2 = sp.add_run("Total Quality Management (TQM) Project Report\nAmrapali Institute of Technology & Sciences")
+    r2.font.name, r2.font.size, r2.font.italic = "Times New Roman", Pt(9.5), True
 
     add_p(doc, "", size=12, space_after=18)
     add_p(doc, "AMRAPALI INSTITUTE OF TECHNOLOGY & SCIENCES\nHALDWANI (UTTARAKHAND)", size=12.5, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=16, space_after=8, line_spacing=1.25)
     add_p(doc, "December, 2026", size=12, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=0)
 
-    # Inner Title Page (Page 2 of template)
-    add_p(doc, PASSIVE_TITLE, size=16.5, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=16, space_after=14, line_spacing=1.35, color=RGBColor(10, 37, 64), page_break_before=True)
-    add_p(doc, "BBAT104: TQM PROJECT", size=13.5, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=4, space_after=10)
+    # Inner Title Page
+    add_p(doc, PASSIVE_TITLE, size=16, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=16, space_after=14, line_spacing=1.35, color=RGBColor(10, 37, 64), page_break_before=True)
+    add_p(doc, "BBAT104: TOTAL QUALITY MANAGEMENT (TQM) PROJECT", size=13, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=4, space_after=10)
     add_p(doc, "By", size=12, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=4)
     add_p(doc, "Piyush Bhatt", size=13.5, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=18)
 
@@ -429,19 +399,13 @@ def build_cover_and_front_matter(doc: Document):
     add_p(doc, "AMRAPALI INSTITUTE OF TECHNOLOGY AND SCIENCES\nHALDWANI (UTTARAKHAND)", size=12.5, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=10, line_spacing=1.25)
     add_p(
         doc,
-        "Submitted in partial fulfillment of B.Tech. Computer Science Engineering\nDegree Programme",
-        size=11.5,
-        align=WD_ALIGN_PARAGRAPH.CENTER,
-        space_after=16,
-        line_spacing=1.25,
+        "Submitted in partial fulfillment of Bachelor of Technology (B.Tech.)\nin Computer Science & Engineering Degree Programme",
+        size=11.5, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=16, line_spacing=1.25,
     )
     add_p(
         doc,
         "Under the Supervision of\nProf. ________________________ and moderated by Prof. ________________________\nAmrapali Institute of Technology and Sciences, Haldwani (Uttarakhand)",
-        size=11.5,
-        align=WD_ALIGN_PARAGRAPH.CENTER,
-        space_after=24,
-        line_spacing=1.4,
+        size=11.5, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=24, line_spacing=1.4,
     )
     add_p(doc, "AMRAPALI INSTITUTE OF TECHNOLOGY & SCIENCES\nHALDWANI (UTTARAKHAND)", size=12.5, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=16, space_after=6, line_spacing=1.25)
     add_p(doc, "December, 2026", size=12, align=WD_ALIGN_PARAGRAPH.CENTER)
@@ -456,83 +420,53 @@ def build_cover_and_front_matter(doc: Document):
     add_p(doc, "CERTIFICATE", size=15, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=6, space_after=22, color=RGBColor(10, 37, 64))
     add_p(
         doc,
-        f'This is to certify that the Project Report entitled "{PASSIVE_TITLE}", based on the principles and application of Total Quality Management (TQM), and submitted by Piyush Bhatt in partial fulfillment of the requirements for the award of the degree of B.Tech. in Computer Science Engineering from Amrapali University, embodies the bonafide work carried out by him under my supervision and guidance.',
-        size=12,
-        align=WD_ALIGN_PARAGRAPH.JUSTIFY,
-        space_after=14,
-        line_spacing=1.5,
+        f'This is to certify that the Project Report entitled "{PASSIVE_TITLE}", based on the principles and application of Total Quality Management (TQM), and submitted by Piyush Bhatt in partial fulfillment of the requirements for the award of the degree of Bachelor of Technology (B.Tech.) in Computer Science & Engineering from Amrapali University, embodies the bonafide work carried out by him under my supervision and guidance.',
+        size=12, align=WD_ALIGN_PARAGRAPH.JUSTIFY, space_after=14, line_spacing=1.5,
     )
     add_p(
         doc,
-        "The work presented in this project is an application of Total Quality Management (TQM) concepts, principles, and structured quality improvement methodologies—including Stakeholder Power-Interest Mapping, SIPOC, Voice of Customer (VOC/CTQ), House of Quality (QFD), Ishikawa Root-Cause Analysis, and Process FMEA (RPN)—applied to enterprise retail and clinical pharmacy operations.",
-        size=12,
-        align=WD_ALIGN_PARAGRAPH.JUSTIFY,
-        space_after=36,
-        line_spacing=1.5,
+        "The work presented in this project demonstrates the systematic application of Total Quality Management (TQM) concepts, process mapping, and quality improvement methodologies—including Stakeholder Power-Interest Analysis, Suppliers-Inputs-Process-Outputs-Customers (SIPOC) modeling, Voice of Customer (VOC) to Critical-to-Quality (CTQ) translation, House of Quality (HOQ) Deployment, Ishikawa Cause-and-Effect Root-Cause Analysis, and Process Failure Mode and Effects Analysis (FMEA)—applied to retail and clinical pharmacy operations.",
+        size=12, align=WD_ALIGN_PARAGRAPH.JUSTIFY, space_after=36, line_spacing=1.5,
     )
     add_p(doc, "Signature of the Project Guide", size=12, bold=True, align=WD_ALIGN_PARAGRAPH.RIGHT, space_after=24)
     add_p(doc, "Place: Haldwani\nDate: ____/12/2026", size=12, align=WD_ALIGN_PARAGRAPH.LEFT, space_after=18, line_spacing=1.4)
-    add_p(
-        doc,
-        "Prof. ____________________________\nAssistant / Associate Professor\nAmrapali Institute of Technology & Sciences",
-        size=12,
-        align=WD_ALIGN_PARAGRAPH.RIGHT,
-        line_spacing=1.35,
-    )
+    add_p(doc, "Prof. ____________________________\nAssistant / Associate Professor\nAmrapali Institute of Technology & Sciences", size=12, align=WD_ALIGN_PARAGRAPH.RIGHT, line_spacing=1.35)
 
     # Abstract [II]
     add_p(
         doc,
         "Amrapali Institute of Technology & Sciences, Haldwani\nAmrapali University / Uttarakhand Technical University\nBBAT104: Total Quality Management (TQM) Project\nABSTRACT",
-        size=13,
-        bold=True,
-        align=WD_ALIGN_PARAGRAPH.CENTER,
-        space_after=14,
-        line_spacing=1.3,
-        color=RGBColor(10, 37, 64),
-        page_break_before=True,
+        size=13, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_after=14, line_spacing=1.3, color=RGBColor(10, 37, 64), page_break_before=True,
     )
-
-    meta_lines = [
+    for lbl, val in [
         ("UNIVERSITY ROLL NO.", ": ______________________________"),
         ("NAME OF THE STUDENT", ": Piyush Bhatt"),
         ("PROJECT CARRIED AT", ": Amrapali Institute of Technology & Sciences, Haldwani"),
         ("GUIDE NAME", ": Prof. __________________________"),
         ("GUIDE'S EMAIL ADDRESS", ": ______________________________"),
         ("DISSERTATION TITLE", f": {PASSIVE_TITLE}"),
-    ]
-    for lbl, val in meta_lines:
+    ]:
         pm = add_p(doc, "", size=11, align=WD_ALIGN_PARAGRAPH.LEFT, space_after=4, line_spacing=1.25)
         r1 = pm.add_run(f"{lbl:<24} ")
-        r1.font.name = "Times New Roman"
-        r1.font.size = Pt(11)
-        r1.font.bold = True
+        r1.font.name, r1.font.size, r1.font.bold = "Times New Roman", Pt(11), True
         r2 = pm.add_run(val)
-        r2.font.name = "Times New Roman"
-        r2.font.size = Pt(11)
+        r2.font.name, r2.font.size = "Times New Roman", Pt(11)
 
     add_p(doc, "_" * 78, size=10, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=4, space_after=8)
     add_p(doc, "ABSTRACT:", size=12, bold=True, align=WD_ALIGN_PARAGRAPH.LEFT, space_after=6)
     add_p(
         doc,
-        "Traditional retail and clinical pharmacies face recurring operational defects including adverse drug dispensing events, expired or improperly stored thermolabile medicines, unverified narcotic record-keeping, revenue leakage during manual billing, and disconnected payroll and supplier ledgers. To address these vulnerabilities systematically, a Total Quality Management (TQM) driven Enterprise Pharmacy Management System (TQM Pharm Enterprise) was designed, engineered, and verified across three synchronized execution targets: a Python/pywebview native desktop terminal, a FastAPI web application, and a static cloud web portal deployed via GitHub Pages.",
-        size=11.5,
-        align=WD_ALIGN_PARAGRAPH.JUSTIFY,
-        space_after=8,
-        line_spacing=1.4,
+        "Traditional retail and clinical pharmacies face recurring operational quality failures including adverse medicine dispensing errors, expired or improperly stored refrigerated drugs, unverified narcotic record-keeping, billing inaccuracies, and disconnected payroll and supplier settlement accounts. To eliminate these operational gaps systematically, a Total Quality Management (TQM) driven Enterprise Pharmacy Management System (TQM Pharm Enterprise) was planned, designed, verified, and deployed across store terminals, management desks, and a live hosted web portal.",
+        size=11.5, align=WD_ALIGN_PARAGRAPH.JUSTIFY, space_after=8, line_spacing=1.4,
     )
     add_p(
         doc,
-        "Quality engineering was embedded across all 17 stages of the pharmacy value chain through Poka-Yoke safeguards, including automated Clinical Decision Support System (CDSS) allergy and drug-drug interaction shields, First-Expiry First-Out (FEFO) batch selection locks, continuous 2.0°C–8.0°C cold-chain telemetry, dual-PIN Schedule X narcotic governance, dynamic bank-bound exact-amount UPI QR collection with single-page GST receipts, Store Admin restock budget caps, employee payroll with extra bonuses, unified Money Flow P&L analysis, and multi-pharmacy SaaS tenant licensing. Ten stakeholders were analyzed using a Power-Interest Matrix, ten engineering controls were prioritized via a six-room House of Quality (HOQ), and nineteen process failure modes across nine project modules were quantified via Failure Mode and Effects Analysis (FMEA), reducing average Risk Priority Number (RPN) by 92.8% (from 140.4 to 10.1) alongside 31/31 passing automated unit and integration tests.",
-        size=11.5,
-        align=WD_ALIGN_PARAGRAPH.JUSTIFY,
-        space_after=10,
-        line_spacing=1.4,
+        "Mistake-Proofing (Poka-Yoke) quality controls were embedded across all seventeen stages of the pharmacy value chain: Clinical Decision Support System (CDSS) allergy and Drug-Drug Interaction (DDI) screening gates, First-Expiry First-Out (FEFO) batch picking locks, continuous 2.0°C–8.0°C cold-chain temperature monitoring, Dual-Signoff Schedule X controlled drug tracking, exact-amount Unified Payments Interface Quick Response (UPI QR) customer payment collection with single-page Goods and Services Tax (GST) receipts, Store Administrator Restock Budget allowances, employee salary and bonus tracking, unified Cash Profit and Loss (P&L) reconciliation, and multi-branch policy governance. Ten pharmacy ecosystem stakeholders were prioritized using a Power-Interest Quadrant Matrix, ten process controls were ranked through a six-room House of Quality (HOQ), and nineteen process failure modes across nine operational modules were quantified via Failure Mode and Effects Analysis (FMEA), lowering average Risk Priority Number (RPN) by 92.8% (from 140.4 to 10.1) alongside 31 verified operational workflow checks.",
+        size=11.5, align=WD_ALIGN_PARAGRAPH.JUSTIFY, space_after=10, line_spacing=1.4,
     )
 
-    add_p(doc, "Broad Academic Area of Work: Total Quality Management (TQM), Healthcare Information Systems & Software Quality Engineering", size=11, bold=True, align=WD_ALIGN_PARAGRAPH.LEFT, space_after=4, line_spacing=1.25)
-    add_p(doc, "Key Words: TQM, FMEA, Risk Priority Number (RPN), House of Quality (HOQ), FEFO, Poka-Yoke, CDSS, RBAC", size=11, bold=True, align=WD_ALIGN_PARAGRAPH.LEFT, space_after=18, line_spacing=1.25)
-
+    add_p(doc, "Broad Academic Area of Work: Total Quality Management (TQM), Clinical Pharmacy Operations & Process Quality Improvement", size=11, bold=True, align=WD_ALIGN_PARAGRAPH.LEFT, space_after=4, line_spacing=1.25)
+    add_p(doc, "Key Words: Total Quality Management (TQM), Failure Mode and Effects Analysis (FMEA), Risk Priority Number (RPN), House of Quality (HOQ), First-Expiry First-Out (FEFO), Mistake-Proofing (Poka-Yoke)", size=11, bold=True, align=WD_ALIGN_PARAGRAPH.LEFT, space_after=16, line_spacing=1.25)
     add_p(doc, "Signature of the Student: _______________________        Date: ____/12/2026", size=11, bold=True, align=WD_ALIGN_PARAGRAPH.LEFT, space_after=12)
     add_p(doc, "Signature of the Project Guide: ___________________        Name: Prof. ____________________", size=11, bold=True, align=WD_ALIGN_PARAGRAPH.LEFT)
 
@@ -540,29 +474,20 @@ def build_cover_and_front_matter(doc: Document):
     add_p(doc, "ACKNOWLEDGEMENT", size=15, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=6, space_after=18, color=RGBColor(10, 37, 64), page_break_before=True)
     add_p(
         doc,
-        "The successful completion of this Total Quality Management (TQM) project report and accompanying software engineering deliverables would not have been possible without the invaluable guidance, constructive academic critique, and continuous encouragement received throughout the development and review cycles.",
-        size=12,
-        align=WD_ALIGN_PARAGRAPH.JUSTIFY,
-        space_after=12,
-        line_spacing=1.5,
+        "The successful completion of this Total Quality Management (TQM) project report and its accompanying process documentation would not have been possible without the continuous guidance, constructive critique, and encouragement received across all four project reviews.",
+        size=12, align=WD_ALIGN_PARAGRAPH.JUSTIFY, space_after=12, line_spacing=1.5,
     )
     add_p(
         doc,
-        "I express my deep sense of gratitude to my Project Guide and faculty evaluators at the Department of Computer Science & Engineering, Amrapali Institute of Technology and Sciences, Haldwani (Uttarakhand), whose review suggestions during Reviews 1, 2, 3, and 4 sharpened the process traceability, mathematical inventory ledger design, Stakeholder Power-Interest matrix, Module-Process FMEA modeling, and House of Quality alignment.",
-        size=12,
-        align=WD_ALIGN_PARAGRAPH.JUSTIFY,
-        space_after=12,
-        line_spacing=1.5,
+        "I express my deep sense of gratitude to my Project Guide and faculty evaluators at the Amrapali Institute of Technology and Sciences, Haldwani (Uttarakhand), whose review feedback during Reviews 1, 2, 3, and 4 strengthened the end-to-end pharmacy process mapping, perpetual inventory ledger design, Stakeholder Power-Interest Matrix, Module-Process Failure Mode and Effects Analysis (FMEA), and House of Quality (HOQ) alignment.",
+        size=12, align=WD_ALIGN_PARAGRAPH.JUSTIFY, space_after=12, line_spacing=1.5,
     )
     add_p(
         doc,
-        "I also extend my sincere thanks to the pharmacy domain practitioners and colleagues who contributed feedback on real-world dispensing workflows, cold-chain storage tolerances, GST billing formats, and cash reconciliation practices, enabling the system to achieve practical operational readiness.",
-        size=12,
-        align=WD_ALIGN_PARAGRAPH.JUSTIFY,
-        space_after=36,
-        line_spacing=1.5,
+        "I also extend my sincere gratitude to retail pharmacy operators, clinical staff, and peers who shared practical insights on prescription verification errors, refrigerated storage tolerances, billing counter queues, and daily cash reconciliation, helping shape a reliable and process-complete operational system.",
+        size=12, align=WD_ALIGN_PARAGRAPH.JUSTIFY, space_after=36, line_spacing=1.5,
     )
-    add_p(doc, "(Piyush Bhatt)\nB.Tech. Computer Science Engineering\nAmrapali Institute of Technology & Sciences, Haldwani", size=12, bold=True, align=WD_ALIGN_PARAGRAPH.RIGHT, line_spacing=1.35)
+    add_p(doc, "(Piyush Bhatt)\nAmrapali Institute of Technology & Sciences, Haldwani", size=12, bold=True, align=WD_ALIGN_PARAGRAPH.RIGHT, line_spacing=1.35)
 
     # Table of Contents
     add_p(doc, "TABLE OF CONTENTS", size=15, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=4, space_after=12, color=RGBColor(10, 37, 64), page_break_before=True)
@@ -574,38 +499,36 @@ def build_cover_and_front_matter(doc: Document):
         ("LIST OF FIGURES", "[VI]"),
         ("LIST OF TABLES", "[VII]"),
         ("1. INTRODUCTION", "Ch. 1"),
-        ("   1.1 Background of the Problem   |   1.2 System Overview   |   1.3 Problem Statement", "Sec. 1.1–1.3"),
-        ("   1.4 Need for Project   |   1.5 Quality Objectives   |   1.6 Scope   |   1.7 Expected Outcomes", "Sec. 1.4–1.7"),
+        ("   1.1 Background   |   1.2 System Overview   |   1.3 Problem Statement", "Sec. 1.1–1.3"),
+        ("   1.4 Need   |   1.5 Quality Objectives   |   1.6 Scope   |   1.7 Outcomes", "Sec. 1.4–1.7"),
         ("2. REVIEW OF LITERATURE", "Ch. 2"),
-        ("   2.1 Total Quality Management (TQM)   |   2.2 Quality in Pharmacy Industry", "Sec. 2.1–2.2"),
-        ("   2.3 Customer Satisfaction & Statutory Requirements   |   2.4 Relevant Quality Tools", "Sec. 2.3–2.4"),
-        ("   2.5 Existing Systems & Previous Studies   |   2.6 Research / Project Gap", "Sec. 2.5–2.6"),
+        ("   2.1 Total Quality Management (TQM)   |   2.2 Quality in Pharmacy Operations", "Sec. 2.1–2.2"),
+        ("   2.3 Patient Satisfaction & Regulations   |   2.4 Quality Tools Studied", "Sec. 2.3–2.4"),
+        ("   2.5 Existing Practices   |   2.6 Operational & Research Gap", "Sec. 2.5–2.6"),
         ("3. MATERIALS AND METHOD", "Ch. 3"),
-        ("   3.1 Project Methodology   |   3.2 Data Collection & Stakeholders   |   3.3 Customer Requirements", "Sec. 3.1–3.3"),
-        ("   3.4 Process Mapping (17 Stages & Role Flows)   |   3.5 SIPOC   |   3.6 VOC & CTQ", "Sec. 3.4–3.6"),
-        ("   3.7 Quality Tools Used (HOQ, Inventory Equation, ROP/JIT, FMEA S-O-D)", "Sec. 3.7"),
-        ("   3.8 Software/System Design (SRS, Architecture, ERD, DB Tables, CRUD, UI)", "Sec. 3.8"),
+        ("   3.1 Methodology   |   3.2 Stakeholder Analysis   |   3.3 Customer Requirements", "Sec. 3.1–3.3"),
+        ("   3.4 17-Stage Process & Role Flows   |   3.5 SIPOC   |   3.6 VOC & CTQ", "Sec. 3.4–3.6"),
+        ("   3.7 Quality Tools (House of Quality, Inventory Equation, Reorder Point, FMEA)", "Sec. 3.7"),
+        ("   3.8 System Process Design (Governance, Registers, Permissions & Ergonomics)", "Sec. 3.8"),
         ("4. RESULTS AND DISCUSSIONS", "Ch. 4"),
-        ("   4.1 Existing Process   |   4.2 Problems/Gaps   |   4.3 Pareto & Fishbone Root Cause", "Sec. 4.1–4.3"),
-        ("   4.4 Improved Process   |   4.5 Application Developed   |   4.6 Functional Verification", "Sec. 4.4–4.6"),
-        ("   4.7 Worked Inventory Ledger & Audit Demo   |   4.8 FMEA RPN Results & Chart", "Sec. 4.7–4.8"),
-        ("   4.9 KPI Measurement   |   4.10 Before vs After Comparison   |   4.11 Discussion", "Sec. 4.9–4.11"),
+        ("   4.1 Existing Process   |   4.2 Problems & Gaps   |   4.3 Pareto & Fishbone", "Sec. 4.1–4.3"),
+        ("   4.4 Improved Process   |   4.5 Implemented Operations   |   4.6 Verification", "Sec. 4.4–4.6"),
+        ("   4.7 Worked Inventory Ledger & Audit Demo   |   4.8 FMEA RPN Results", "Sec. 4.7–4.8"),
+        ("   4.9 Performance Indicators   |   4.10 Before vs After Comparison   |   4.11 Discussion", "Sec. 4.9–4.11"),
         ("5. CONCLUSION", "Ch. 5"),
-        ("   5.1 Summary   |   5.2 Objectives Achieved   |   5.3 Quality Gain   |   5.4 Limits   |   5.5 Future", "Sec. 5.1–5.5"),
-        ("REFERENCES", "Ref."),
-        ("ABBREVIATIONS", "Abbr."),
-        ("APPENDIX A (GitHub Repo, Live URL, Credentials & Workbooks) & APPENDIX B (31 Tests)", "App. A–B"),
+        ("   5.1 Summary   |   5.2 Objectives   |   5.3 Quality Gain   |   5.4–5.5 Limits & Future", "Sec. 5.1–5.5"),
+        ("REFERENCES, ABBREVIATIONS & APPENDICES A–B", "End Matter"),
     ]
     add_styled_table(doc, ["Section / Chapter Title", "Location"], toc_rows, [5.15, 0.85], font_pt=9.5, center_cols={1})
-    add_p(doc, "Note: Chapters are numbered dynamically in the Arabic page-number footer [1..N] beginning at Chapter 1.", size=9.5, italic=True, align=WD_ALIGN_PARAGRAPH.CENTER)
+    add_p(doc, "Note: Main report chapters use centered Arabic page numbers [1..N] beginning at Chapter 1.", size=9.5, italic=True, align=WD_ALIGN_PARAGRAPH.CENTER)
 
     # List of Figures
     add_p(doc, "LIST OF FIGURES", size=15, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=4, space_after=14, color=RGBColor(10, 37, 64), page_break_before=True)
     fig_rows = [
         ("Figure 3.1", "Stakeholder Power-Interest Quadrant Matrix (10 Pharmacy Ecosystem Personas)", "Sec. 3.2"),
-        ("Figure 3.2", "17-Stage End-to-End Pharmacy Operational Workflow & Poka-Yoke Gates", "Sec. 3.4"),
-        ("Figure 3.3", "House of Quality (HOQ / QFD) Diagram Linking 10 WHATs to 10 Technical HOWs", "Sec. 3.7.1"),
-        ("Figure 3.4", "Entity-Relationship Diagram (ERD) Across 26 Relational SQLite Tables & 5 Domains", "Sec. 3.8.3"),
+        ("Figure 3.2", "17-Stage End-to-End Pharmacy Operational Workflow & Mistake-Proofing Gates", "Sec. 3.4"),
+        ("Figure 3.3", "House of Quality (HOQ / QFD) Matrix Linking 10 Customer WHATs to 10 Process HOWs", "Sec. 3.7.1"),
+        ("Figure 3.4", "Connected Pharmacy Process Data Map Across 26 Operational Registers & 5 Domains", "Sec. 3.8.3"),
         ("Figure 4.1", "FMEA Risk Reduction Chart: Initial Average RPN vs Post-Mitigation Average RPN", "Sec. 4.8"),
     ]
     add_styled_table(doc, ["Figure No.", "Figure Caption & Description", "Section"], fig_rows, [1.1, 4.1, 0.8], font_pt=10, center_cols={0, 2})
@@ -613,22 +536,21 @@ def build_cover_and_front_matter(doc: Document):
     # List of Tables
     add_p(doc, "LIST OF TABLES", size=15, bold=True, align=WD_ALIGN_PARAGRAPH.CENTER, space_before=4, space_after=14, color=RGBColor(10, 37, 64), page_break_before=True)
     tbl_rows = [
-        ("Table 1.1", "Measurable TQM Quality Targets and Operational Verification Gates", "Sec. 1.5"),
-        ("Table 3.1", "Stakeholder Register, Power-Interest Classification, and SRS Traceability", "Sec. 3.2"),
-        ("Table 3.2", "SIPOC Process Identification Matrix for Enterprise Pharmacy Operations", "Sec. 3.5"),
+        ("Table 1.1", "Measurable Total Quality Management (TQM) Quality Targets and Operational Gates", "Sec. 1.5"),
+        ("Table 3.1", "Stakeholder Register, Power-Interest Quadrants & Process Requirement Traceability", "Sec. 3.2"),
+        ("Table 3.2", "Suppliers-Inputs-Process-Outputs-Customers (SIPOC) Pharmacy Process Matrix", "Sec. 3.5"),
         ("Table 3.3", "Voice of Customer (VOC) to Critical-to-Quality (CTQ) Engineering Mapping", "Sec. 3.6"),
-        ("Table 3.4", "26-Table Relational Database Schema Grouped by Functional Domain", "Sec. 3.8.4"),
-        ("Table 3.5", "Role-Based Access Control (RBAC) CRUD Matrix Across Workstation Entities", "Sec. 3.8.5"),
-        ("Table 4.1", "Worked Perpetual Inventory Balancing Ledger & Immutable Audit Log (MED-001)", "Sec. 4.7"),
-        ("Table 4.2", "Complete 19-Row Module-Process FMEA Matrix (Initial vs Revised RPN)", "Sec. 4.8"),
-        ("Table 4.3", "Automated Software Verification & Unit Test Execution Summary (31/31 Pass)", "Sec. 4.6"),
-        ("Table 4.4", "Comparative Performance Evaluation: Manual/Legacy Pharmacy vs TQM Pharm", "Sec. 4.10"),
+        ("Table 3.4", "26 Connected Operational Registers Grouped by Pharmacy Process Domain", "Sec. 3.8.4"),
+        ("Table 3.5", "Role-Based Access Control (RBAC) Operational Authority Matrix Across 6 Roles", "Sec. 3.8.5"),
+        ("Table 4.1", "Worked Perpetual Inventory Balancing Ledger & Permanent Audit Log (Dolo 650)", "Sec. 4.7"),
+        ("Table 4.2", "Complete 19-Row Module-Process Failure Mode and Effects Analysis (FMEA) Matrix", "Sec. 4.8"),
+        ("Table 4.3", "Operational Workflow Verification & Quality Check Summary (31/31 Checks Pass)", "Sec. 4.6"),
+        ("Table 4.4", "Comparative Evaluation: Manual / Legacy Pharmacy vs TQM Pharm Enterprise", "Sec. 4.10"),
     ]
     add_styled_table(doc, ["Table No.", "Table Caption & Description", "Section"], tbl_rows, [1.0, 4.2, 0.8], font_pt=10, center_cols={0, 2})
 
 
 def build_body_chapters(doc: Document):
-    # --- SECTION 3: MAIN REPORT (ARABIC NUMERALS [1], [2], ...) ---
     sec3 = doc.add_section(WD_SECTION.NEW_PAGE)
     set_section_margins(sec3, top=1.0, bottom=1.0, left=1.25, right=1.0)
     set_page_number_format(sec3, "decimal", start=1)
@@ -640,102 +562,102 @@ def build_body_chapters(doc: Document):
     add_h2(doc, "1.1", "Background of the Problem")
     add_p(
         doc,
-        "Community and hospital pharmacies serve as the final clinical checkpoint before medication reaches patients. Unlike standard retail commerce, pharmacy operations are constrained simultaneously by clinical safety risks (allergies, drug-drug interactions, Look-Alike/Sound-Alike confusion), thermodynamic stability limits (2.0°C–8.0°C cold-chain biologics and insulin), strict batch expiry rules, statutory narcotic controls under the Indian Drugs & Cosmetics Act 1940 (Schedule H1 and Schedule X), and granular financial reconciliation across cash counters, digital UPI payments, customer credit returns, employee payroll, and supplier consignment accounts.",
+        "Community and clinical pharmacies serve as the final healthcare safety checkpoint before medication is handed to a patient. Unlike ordinary retail shops, pharmacy operations are governed simultaneously by life-critical clinical safety rules (patient allergies, Drug-Drug Interactions (DDI), Look-Alike and Sound-Alike (LASA) medicine names), refrigerated cold-chain storage tolerances (2.0°C–8.0°C for insulin and vaccines), batch expiry rotation, strict narcotic laws under the Indian Drugs and Cosmetics Act, 1940 (Schedule H1 and Schedule X), and complete financial accountability across counter cash drawers, digital payments, returns, staff payroll, and supplier consignment settlements.",
     )
     add_p(
         doc,
-        "In conventional pharmacies operating on paper registers or disconnected legacy billing software, quality checks rely entirely on human memory under peak customer rush. This creates systemic variability—resulting in preventable dispensing errors, expired inventory write-offs, unmonitored drawer shrinkage, and delayed vendor disputes.",
+        "In pharmacies operating with handwritten paper books or disconnected basic billing counters, quality control depends heavily on individual employee vigilance during peak rush hours. When workload rises, human slips—such as overlooking an allergy warning, picking a newer medicine box instead of an older batch, or typing an incorrect cash change amount—translate directly into patient harm, expired stock losses, and unresolved cash variances.",
     )
 
     add_h2(doc, "1.2", "Organization / System Overview")
     add_p(
         doc,
-        "TQM Pharm Enterprise (v2.5) is an end-to-end pharmacy operations and quality management platform engineered around an enterprise 6-tier modular architecture (UI -> RPC Service Bridge -> Input Validators -> SQLite ACID Engine -> Audit Logger -> File Snapshots). The system separates operational responsibility across six strict Role-Based Access Control (RBAC) personas: Super Admin (SaaS Owner), Store Admin HQ, Clinical Pharmacist, Cashier (POS), Inventory Manager, and Delivery Fleet Agent, with synchronized feature parity across a native Windows Edge WebView2 desktop terminal, a FastAPI server portal, and a live static GitHub Pages demonstration site.",
+        "TQM Pharm Enterprise is an integrated pharmacy operations and quality governance system structured around six clear operational accountability layers: Workstation Screen -> Role Permission Gate -> Quality Validation Rules -> Operational Process Registers -> Permanent Activity Audit Log -> Scheduled Recovery Backups. Six dedicated user roles—Central Pharmacy Network Head, Store Administrator, Clinical Pharmacist, Counter Cashier, Inventory Manager, and Delivery Fleet Agent—operate within strictly defined process boundaries across counter terminals, store offices, and mobile screens.",
     )
 
     add_h2(doc, "1.3", "Problem Statement")
     add_p(
         doc,
-        "Traditional pharmacy workflows suffer from three structural failure clusters: (1) Clinical Dispensing & Expiry Failures, where handwritten interpretation, bypassed allergy screening, or non-FEFO shelf picking exposes patients to adverse drug events and degraded batches; (2) Supply Chain & Financial Opacity, where scalar stock counters allow negative/phantom stock, Pay-on-Sale vendor liabilities remain untracked, and static counter UPI stickers cause underpayment leakage; and (3) Fragmented Administrative Governance, where staff payroll bonuses, restock allowances, promotional discount accountability, and shift-end Z-Report cash balancing are maintained outside the billing database without immutable audit traceability.",
+        "Conventional pharmacy workflows suffer from three major operational vulnerabilities: (1) Clinical Dispensing and Expiry Risks, where manual prescription reading and First-In, First-Out (FIFO) shelf picking expose patients to allergic reactions and expired batches; (2) Supply Chain and Billing Leakage, where unmonitored stock counts allow phantom shortages, Pay-on-Sale wholesaler obligations remain unclear, and static counter payment stickers allow customer underpayment; and (3) Disconnected Administrative Control, where staff salary and bonus records, restock spending limits, discount approvals, and end-of-day cash reconciliation live outside the main dispensary records without traceable audit history.",
     )
 
     add_h2(doc, "1.4", "Need for the Project")
     add_p(
         doc,
-        "There is a critical need to apply structured Total Quality Management (TQM) engineering directly inside software workflows rather than relying on post-incident manual inspection. By translating stakeholder needs through Quality Function Deployment (House of Quality), mapping every operational handoff via SIPOC and 17-stage process charts, quantifying module risks via Failure Mode and Effects Analysis (FMEA), and enforcing automated Poka-Yoke error-proofing gates in code, operational defects can be intercepted before harm or financial loss occurs.",
+        "Quality cannot be inspected into medicines after a customer leaves the counter; it must be built directly into every daily workflow step. By combining Stakeholder Power-Interest prioritization, House of Quality (HOQ) engineering alignment, 17-stage process mapping, Failure Mode and Effects Analysis (FMEA) risk scoring, and automated Mistake-Proofing (Poka-Yoke) gates inside daily operations, high-risk clinical and financial failures can be stopped structurally at the source.",
     )
 
     add_h2(doc, "1.5", "Objectives of the Project (Measurable Quality Targets)")
     add_p(
         doc,
-        "In alignment with rigorous TQM engineering practice, quality goals are defined as realistic, measurable performance targets backed by implemented software controls rather than unsupported absolute claims (Table 1.1).",
+        "In accordance with sound Total Quality Management (TQM) methodology, objectives are formulated as realistic, measurable quality targets backed by concrete process controls rather than unsupported absolute promises (Table 1.1).",
     )
     t11_rows = [
-        ("T-01", "Clinical Dispensing Safety", "Target <0.05% error rate via automated CDSS", "CDSS Allergy & DDI Hard-Stop + Dual-PIN Sched X"),
-        ("T-02", "Cold-Chain Potency", "Target ≥99.5% compliance inside 2.0°C–8.0°C", "30s IoT Chamber Telemetry + Spike Alarms & Lock"),
-        ("T-03", "Inventory Expiry Reduction", "Target <0.5% dead-stock expiry shrinkage", "Algorithmic FEFO Auto-Pick + <180d GRN Reject"),
-        ("T-04", "Till & Financial Governance", "Target ≤₹0.00 unverified shift cash variance", "Z-Report Reconciliation, Draft Gate & Exact UPI QR"),
-        ("T-05", "Restock & Payroll Discipline", "PO spend capped by approved budget allowance", "Restock Allowance Cap + Payroll Paid/Unpaid + P&L"),
-        ("T-06", "Regulatory Traceability", "Continuous CDSCO & GST audit export readiness", "Append-only 21 CFR Part 11 SQLite Log + CSV Export"),
+        ("T-01", "Clinical Dispensing Safety", "Target <0.05% error rate via automated Clinical Decision Support", "Allergy & Drug Interaction Hard-Stop + Dual-Signoff Schedule X Register"),
+        ("T-02", "Cold-Chain Potency", "Target ≥99.5% compliance inside 2.0°C–8.0°C", "Continuous Refrigerator Sensor Monitoring + Audible/Visual Excursion Alert"),
+        ("T-03", "Inventory Expiry Reduction", "Target <0.5% dead-stock expiry shrinkage", "First-Expiry, First-Out (FEFO) Auto-Sort + <180-Day Shelf-Life Receipt Block"),
+        ("T-04", "Billing & Till Governance", "Target ≤₹0.00 unverified shift cash variance", "Daily Z-Report Balancing, Draft Review Gate & Exact Payment QR"),
+        ("T-05", "Restock & Payroll Discipline", "All Purchase Orders capped within approved allowance", "Store Admin Restock Budget Cap + Payroll Paid/Unpaid & Cash Profit/Loss"),
+        ("T-06", "Regulatory Inspection Readiness", "Continuous Drug Inspector & Tax Audit readiness", "Non-Editable Activity Audit Trail + One-Click Spreadsheet Export"),
     ]
     add_styled_table(
         doc,
-        ["Target ID", "Quality Dimension", "Measurable Target Objective", "Implemented Engineering Control"],
+        ["Target ID", "Quality Dimension", "Measurable Target Objective", "Implemented Mistake-Proofing (Poka-Yoke) Gate"],
         t11_rows,
         [0.75, 1.45, 1.85, 1.95],
-        font_pt=9.0,
+        font_pt=8.8,
         center_cols={0},
-        caption="Table 1.1: Measurable TQM Quality Targets and Operational Verification Gates",
+        caption="Table 1.1: Measurable Total Quality Management (TQM) Quality Targets and Operational Gates",
     )
 
     add_h2(doc, "1.6", "Scope of the Project")
     add_p(
         doc,
-        "The project scope encompasses complete software architecture, 26-table relational SQLite schema design, 90 typed RPC service handlers, six isolated RBAC workstation dashboards, tri-platform browser parity (desktop, cloud FastAPI, GitHub Pages), formal academic documentation (IEEE 830 SRS, Review 1–4 PPT, Stakeholder Excel workbook, 19-row Module-Process FMEA Excel workbook, and 6-room HOQ Excel matrix), and an automated regression suite of 31 unit and integration test cases.",
+        "The project covers complete workflow design from supplier onboarding to final audit, twenty-six connected pharmacy registers, ninety role-authorized operational rules, six segregated role workstations, formal academic quality workbooks (Stakeholder Analysis Excel, Module-Process FMEA Excel, and House of Quality Excel), a thirty-six-slide presentation covering Reviews 1 through 4, and thirty-one verified end-to-end operational workflow checks.",
     )
 
     add_h2(doc, "1.7", "Expected Outcomes")
-    add_bullet(doc, "Process Completeness: ", "Full end-to-end traceability from supplier procurement and GRN inwarding through clinical CDSS verification, FEFO POS checkout, verified OTP home delivery, returns, payroll, and unified Money Flow P&L.")
-    add_bullet(doc, "Quantified Risk Reduction: ", "Demonstrable drop in FMEA Risk Priority Numbers across all nine system modules after Poka-Yoke controls.")
-    add_bullet(doc, "Production Readiness: ", "A live hosted web portal and tested local desktop application verifiable by faculty reviewers in real time.")
+    add_bullet(doc, "End-to-End Traceability: ", "Complete chain of custody linking every inward Goods Receipt Note (GRN), shelf batch movement, prescription verification, counter invoice, doorstep delivery handover, return credit note, and staff salary payout.")
+    add_bullet(doc, "Measurable Risk Reduction: ", "Substantial drop in Risk Priority Number (RPN) across every pharmacy module after embedding Mistake-Proofing (Poka-Yoke) gates.")
+    add_bullet(doc, "Operational Usability: ", "Clear day/night ergonomics, guided billing draft edit/cancel options, exact digital payment prompts, and crisp one-page tax receipts.")
 
     # ==================== CHAPTER 2: REVIEW OF LITERATURE ====================
     add_chapter_title(doc, "2", "REVIEW OF LITERATURE")
 
-    add_h2(doc, "2.1", "Total Quality Management (TQM) Foundations")
+    add_h2(doc, "2.1", "Total Quality Management (TQM) Philosophies")
     add_p(
         doc,
-        "Total Quality Management integrates organization-wide continuous improvement principles pioneered by W. Edwards Deming (Plan-Do-Check-Act cycle), Joseph Juran (Quality Planning, Quality Control, and Quality Improvement Trilogy alongside Pareto 80/20 prioritization), Philip Crosby (prevention-oriented quality standards), and Shigeo Shingo (Poka-Yoke mistake-proofing). Rather than inspecting defects after customer delivery, modern TQM embeds mistake-proofing mechanisms directly into workflow tools so incorrect actions cannot proceed silently.",
+        "Modern Total Quality Management builds upon W. Edwards Deming's Plan-Do-Check-Act (PDCA) continuous improvement cycle, Joseph Juran's Quality Trilogy (Quality Planning, Quality Control, Quality Improvement) and Pareto 80/20 vital-few prioritization, Philip Crosby's prevention-first mindset, and Shigeo Shingo's Mistake-Proofing (Poka-Yoke) principle. Poka-Yoke stops human mistakes from turning into customer defects by blocking invalid actions automatically at the point of execution.",
     )
 
-    add_h2(doc, "2.2", "Quality in the Pharmaceutical Retail & Clinical Sector")
+    add_h2(doc, "2.2", "Quality in Retail & Clinical Pharmacy Operations")
     add_p(
         doc,
-        "In pharmaceutical supply chains, product quality degrades rapidly under improper inventory rotation or thermal excursions. First-Expiry, First-Out (FEFO) batch allocation reduces biological expiration compared with naive First-In, First-Out (FIFO) picking because suppliers often deliver newer production runs mixed with intermediate-expiry lots. Similarly, Pay-on-Sale consignment accounting and Two-Bin Kanban triggers reduce dead working capital while preserving availability of essential chronic care medications.",
+        "Pharmaceutical stock carries strict biological shelf lives and storage temperature envelopes. Standard retail First-In, First-Out (FIFO) stock movement fails when wholesalers ship batches with differing expiration dates; hence First-Expiry, First-Out (FEFO) picking is essential to minimize expired write-offs. Lean replenishment models combining Reorder Point (ROP), Safety Stock (SS), Two-Bin Kanban pull signals, and Pay-on-Sale supplier consignments prevent both stockouts of life-saving medicines and excessive cash lock-up.",
     )
 
-    add_h2(doc, "2.3", "Patient Safety, Statutory Compliance & Customer Requirements")
+    add_h2(doc, "2.3", "Customer Satisfaction & Regulatory Compliance Requirements")
     add_p(
         doc,
-        "Healthcare software operating in India must align with the Drugs and Cosmetics Act, 1940 and Rules, 1945 (governing Schedule H1 antimicrobials and Schedule X narcotic/psychotropic substances), CDSCO cold-chain stability standards (2.0°C–8.0°C), 21 CFR Part 11 non-repudiation audit log expectations, and GST CGST/SGST tax invoice structure. Simultaneously, modern patients and store administrators expect digital UPI QR payment accuracy, transparent promotional pricing, rapid invoice correction before printing, and transparent store-wide profit-and-loss visibility.",
+        "Pharmacy operations in India must comply with the Drugs and Cosmetics Act, 1940 and Rules, 1945—particularly Schedule H1 and Schedule X Narcotic Drugs and Psychotropic Substances (NDPS) registers requiring verifiable prescriber registration numbers—Central Drugs Standard Control Organization (CDSCO) cold-chain guidelines (2.0°C–8.0°C), and Goods and Services Tax (GST) itemized billing splits. Meanwhile, customers expect safe dispensing, fast queues, clear discount policies, exact Unified Payments Interface Quick Response (UPI QR) amounts, and verified doorstep delivery.",
     )
 
     add_h2(doc, "2.4", "Relevant Quality Tools Studied")
-    add_bullet(doc, "SIPOC & Process Mapping: ", "Defines Suppliers, Inputs, Processes, Outputs, and Customers across multi-role boundaries.")
-    add_bullet(doc, "VOC to CTQ & House of Quality (QFD): ", "Translates qualitative Voice-of-Customer expectations into measurable Critical-to-Quality specs and weighted engineering design controls using correlation roofs and SUMPRODUCT importance rankings.")
-    add_bullet(doc, "Pareto (80/20) & Ishikawa Fishbone: ", "Separates vital-few root causes (Look-Alike/Sound-Alike drugs, stock-overrun billing) across People, Process, Software, Data, and Machine dimensions.")
-    add_bullet(doc, "FMEA (RPN = S × O × D): ", "Scores Severity, Occurrence, and Detection (1–10) before and after controls to prioritize engineering mitigation objectively.")
+    add_bullet(doc, "SIPOC (Suppliers, Inputs, Process, Outputs, Customers): ", "Defines clear boundaries and handoffs across internal staff and external partners.")
+    add_bullet(doc, "VOC (Voice of Customer) & CTQ (Critical-to-Quality) + House of Quality (HOQ): ", "Uses Quality Function Deployment (QFD) to translate customer desires into prioritized process controls via synergy roofs and weighted scoring.")
+    add_bullet(doc, "Pareto (80/20) & Ishikawa Fishbone Diagrams: ", "Categorizes root causes across Staff (People), Workflow (Process), System Rules, Records (Data), and Counter Equipment.")
+    add_bullet(doc, "Failure Mode and Effects Analysis (FMEA): ", "Computes Risk Priority Number (RPN) = Severity × Occurrence × Detection before and after Mistake-Proofing controls to prove risk mitigation.")
 
     add_h2(doc, "2.5", "Existing Systems and Previous Studies")
     add_p(
         doc,
-        "Legacy pharmacy billing utilities focus predominantly on standalone SKU invoicing and end-of-month tax filing. Clinical interaction checks, thermal cold-chain telemetry, OTP-verified delivery routing, Pay-on-Sale consignment accounting, dynamic exact-amount UPI QR binding, inventory restock budget enforcement, and multi-tenant SaaS licensing are typically fragmented across expensive enterprise suites or missing altogether in small-to-mid retail dispensaries.",
+        "Conventional pharmacy billing packages concentrate primarily on basic invoice printing and year-end tax totals. They rarely enforce automated Clinical Decision Support System (CDSS) allergy cross-checks, refrigerated 2–8°C temperature excursion locks, customer password delivery confirmation, Restock Budget spending ceilings, employee bonus tracking, or unified Cash Profit and Loss (P&L) visibility inside a single cohesive workflow.",
     )
 
-    add_h2(doc, "2.6", "Research / Project Gap")
+    add_h2(doc, "2.6", "Research / Operational Gap")
     add_p(
         doc,
-        "No unified lightweight open system combined role-based clinical safety (CDSS + Schedule X dual PIN), FEFO perpetual double-entry ledger accounting, Pay-on-Sale replenishment, verified OTP delivery, employee payroll/bonuses, dynamic exact-amount Bank UPI QR collection, and multi-store SaaS management backed directly by formal Stakeholder, FMEA, and HOQ quality documentation. TQM Pharm Enterprise bridges this gap.",
+        "Existing pharmacy solutions lack formal Total Quality Management (TQM) alignment linking stakeholder analysis, House of Quality (HOQ) priorities, perpetual double-entry batch accounting, and quantitative Failure Mode and Effects Analysis (FMEA) directly to live operational gates across counter billing, inventory replenishment, clinical safety, delivery, and store financial governance.",
     )
 
     # ==================== CHAPTER 3: MATERIALS AND METHOD ====================
@@ -744,163 +666,161 @@ def build_body_chapters(doc: Document):
     add_h2(doc, "3.1", "Project Methodology")
     add_p(
         doc,
-        "An iterative Deming PDCA (Plan-Do-Check-Act) software quality lifecycle was followed across four formal faculty evaluation reviews. Review 1 established domain workflow mapping, IEEE 830 SRS, database design, stakeholder mapping, and lifecycle FMEA; Review 2 verified the live end-to-end working chain from supplier inwarding to audit Z-Report; Reviews 3 and 4 expanded enterprise multi-pharmacy governance, Store Admin treasury tools (Bank/UPI QR, Restock Allowance, Payroll & Money Flow P&L), formula-driven Excel workbooks, House of Quality QFD modeling, and automated regression testing.",
+        "An iterative Plan-Do-Check-Act (PDCA) methodology structured the project across four faculty review cycles. Review 1 established end-to-end 17-stage process mapping, stakeholder identification, role workflows, connected operational registers, and initial Failure Mode and Effects Analysis (FMEA); Review 2 validated the live end-to-end chain from supplier inwarding to audit closure; Reviews 3 and 4 added multi-branch governance, Store Administrator treasury workflows (Bank Setup, Restock Budget, Payroll & Bonuses, Money Flow Profit & Loss), exact-amount payment Quick Response codes with single-page receipts, and formal Excel matrices.",
     )
 
     add_h2(doc, "3.2", "Data Collection & Stakeholder Identification")
     add_p(
         doc,
-        "Requirements were gathered across ten internal and external ecosystem personas and documented in TQM_Pharm_Stakeholder_Analysis.xlsx using Excel IF/AND classification rules across Power (1–5) and Interest (1–5) dimensions (Table 3.1 and Figure 3.1).",
+        "Ten stakeholder groups spanning patients, frontline dispensary staff, store management, suppliers, and statutory regulators were evaluated on Institutional Power (1–5) and Operational Interest (1–5) inside TQM_Pharm_Stakeholder_Analysis.xlsx (Table 3.1 and Figure 3.1).",
     )
     t31_rows = [[s["id"], s["name"], f"{s['power']}/{s['interest']}",
                  ("Manage Closely" if s["power"] >= 4 and s["interest"] >= 4 else
                   "Keep Satisfied" if s["power"] >= 4 else
                   "Keep Informed" if s["interest"] >= 4 else "Monitor"),
-                 s["srs"], s["gate"]] for s in r34.STAKEHOLDERS]
+                 s["req_ids"], s["gate"]] for s in r34.STAKEHOLDERS]
     add_styled_table(
         doc,
-        ["ID", "Stakeholder Persona", "P / I", "Quadrant", "SRS Mapping", "TQM Quality Gate"],
+        ["ID", "Stakeholder Persona", "P / I", "Quadrant", "Req. Mapping", "TQM Quality Control Gate"],
         t31_rows,
-        [0.58, 1.35, 0.45, 0.95, 1.15, 1.52],
-        font_pt=8.3,
+        [0.58, 1.35, 0.45, 0.95, 1.12, 1.55],
+        font_pt=8.2,
         center_cols={0, 2, 3},
-        caption="Table 3.1: Stakeholder Register, Power-Interest Classification, and SRS Traceability",
+        caption="Table 3.1: Stakeholder Register, Power-Interest Quadrants & Process Requirement Traceability",
     )
-    add_figure(doc, r34.POWER_CHART_PNG, "Figure 3.1: Stakeholder Power-Interest Quadrant Matrix (10 Ecosystem Personas)", width_in=5.85)
+    add_figure(doc, r34.POWER_CHART_PNG, "Figure 3.1: Stakeholder Power-Interest Quadrant Matrix (10 Ecosystem Personas)", width_in=5.8)
 
-    add_h2(doc, "3.3", "Identification of Customer Requirements (Layman to SRS)")
+    add_h2(doc, "3.3", "Identification of Customer Requirements (Layman Needs to Quality Controls)")
     add_p(
         doc,
-        "Sixteen traceable links inside the Requirements Traceability sheet of TQM_Pharm_Stakeholder_Analysis.xlsx translate everyday layman needs (e.g., 'I want medicine that never triggers my allergy', 'Customer should not enter wrong UPI amount', 'Stop inventory from overspending budgets') directly into deterministic SRS functional requirements (FR-CLI-01..FR-SAAS-04), SQLite tables, UI controls, and automated unit test functions.",
+        "Sixteen formal traceability links inside the Process Traceability sheet of TQM_Pharm_Stakeholder_Analysis.xlsx connect plain-language stakeholder needs (such as avoiding Penicillin allergies, preventing customer under-typing on digital QR payments, and capping restock spending) to specific process requirement IDs, connected pharmacy registers, and Mistake-Proofing (Poka-Yoke) gates.",
     )
 
-    add_h2(doc, "3.4", "Process Mapping: 17-Stage Chain & 5-Role Pipelines")
+    add_h2(doc, "3.4", "Process Mapping: 17-Stage Value Chain & 5-Role Operational Pipelines")
     add_p(
         doc,
-        "Operational completeness was structured into 17 sequential stages grouped under four lifecycle phases (Inbound Procurement, Warehouse & Cold-Chain, Clinical Verification & POS Checkout, Last-Mile Delivery, Returns & Treasury Governance) as illustrated in Figure 3.2.",
+        "Every dispensary activity flows across four structured phases totaling seventeen operational stages (Figure 3.2): Inbound Procurement & Goods Receipt Note (GRN) inspection (Stages 1–5), Warehouse Storage & Cold-Chain Control (Stages 6–8), Clinical Verification & Counter Billing (Stages 9–13), and Verified Home Delivery, Returns & Financial Audit (Stages 14–17).",
     )
-    add_figure(doc, WORKFLOW_PNG, "Figure 3.2: 17-Stage End-to-End Pharmacy Operational Workflow & Poka-Yoke Gates", width_in=6.0)
+    add_figure(doc, WORKFLOW_PNG, "Figure 3.2: 17-Stage End-to-End Pharmacy Operational Workflow & Mistake-Proofing Gates", width_in=5.9)
     add_p(
         doc,
-        "Each RBAC role executes a dedicated sequential pipeline: Store Admin configures Bank/UPI, payroll bonuses, restock caps, offers, and Z-Report P&L; Clinical Pharmacist screens incoming eRx against allergies, DDI, and Schedule X PIN; Cashier imports eRx, confirms FEFO batches, previews Draft bills (Edit/Cancel), displays dynamic exact-amount UPI QR, and prints 1-page GST receipts; Inventory Manager validates 180-day GRNs, logs Pay-on-Sale consignments, monitors 2–8°C chambers, and issues budget-capped ROP POs; Delivery Agent checks cold-bag insulation and closes handovers using 4-digit SMS OTP.",
+        "Each staff role follows an explicit operational pipeline: Store Administrator sets receiving Bank/UPI details, Payroll salaries/bonuses, Restock Budgets, and Daily Z-Reports; Clinical Pharmacist verifies Electronic Prescriptions against allergy and interaction checks plus Schedule X Dual-Signoff; Counter Cashier imports verified scripts, picks First-Expiry First-Out (FEFO) batches, reviews unpaid Draft bills (Edit/Cancel), collects exact-amount digital QR payments, and prints one-page tax receipts; Inventory Manager validates 180-day shelf life on inward shipments, monitors 2–8°C chambers, and issues budget-capped Purchase Orders; Delivery Agent completes cold-bag checks and closes routes using 4-digit customer One-Time Passwords.",
     )
 
-    add_h2(doc, "3.5", "SIPOC / Process Identification")
+    add_h2(doc, "3.5", "Suppliers-Inputs-Process-Outputs-Customers (SIPOC) Matrix")
     sipoc_rows = [
-        ("Pharma Wholesalers, Doctors (eRx), Store Admin (Caps/Bank), Patient EHR",
-         "Stock Invoices, Digital Prescriptions, Patient Allergies, MRP/Batch Dates, Bank UPI ID, Restock Budget",
-         "GRN 180d Check -> FEFO Storage -> 2-8°C Telemetry -> CDSS Gate -> POS Draft & Exact UPI QR -> OTP Delivery -> Z-Report & P&L",
-         "1-Page GST Receipt, Verified Medicines, Paid Salary Ledger, CDSCO Audit CSV, Profit & Loss Report",
-         "Patients, Pharmacists, Cashiers, Store Admin, Super Admin SaaS, Drug Inspectors, Tax Auditors"),
+        ("Wholesalers, Doctors (Prescriptions), Store Admin (Budgets/Bank), Patient Health History",
+         "Vendor Shipments, Digital Scripts, Patient Allergies, Expiry Dates, Bank UPI ID, Restock Allowance",
+         "180d Receipt Check -> FEFO Storage -> 2–8°C Monitoring -> Clinical Gate -> Draft & Exact Payment QR -> Delivery Password -> Z-Report & P&L",
+         "One-Page Tax Receipt, Safe Medicines, Paid Payroll Ledger, Drug Inspector Audit Export, Profit & Loss Statement",
+         "Patients, Pharmacists, Cashiers, Store Admin, Multi-Branch Head, Drug Inspectors, Tax Auditors"),
     ]
     add_styled_table(
         doc,
         ["Suppliers (S)", "Inputs (I)", "Process (P)", "Outputs (O)", "Customers (C)"],
         sipoc_rows,
         [1.1, 1.15, 1.45, 1.15, 1.15],
-        font_pt=8.5,
-        caption="Table 3.2: SIPOC Process Identification Matrix for Enterprise Pharmacy Operations",
+        font_pt=8.4,
+        caption="Table 3.2: Suppliers-Inputs-Process-Outputs-Customers (SIPOC) Pharmacy Process Matrix",
     )
 
     add_h2(doc, "3.6", "Voice of Customer (VOC) & Critical-to-Quality (CTQ) Requirements")
-    t33_rows = [[f"VOC-{i+1}", v[0], str(v[1]), r34.TECH_HOWS[i][0], r34.TECH_HOWS[i][2].replace("100% ", "Verified ")] for i, v in enumerate(r34.VOC_WHATS)]
+    t33_rows = [[f"VOC-{i+1}", v[0], str(v[1]), r34.TECH_HOWS[i][0], r34.TECH_HOWS[i][2]] for i, v in enumerate(r34.VOC_WHATS)]
     add_styled_table(
         doc,
-        ["ID", "Voice of Customer (WHAT)", "Wt", "Engineering Control (CTQ / HOW)", "Target Metric Specification"],
+        ["ID", "Voice of Customer Requirement (WHAT)", "Wt", "TQM Process Control (CTQ / HOW)", "Measurable Target Specification"],
         t33_rows,
         [0.55, 2.0, 0.38, 1.67, 1.4],
-        font_pt=8.3,
+        font_pt=8.2,
         center_cols={0, 2},
         caption="Table 3.3: Voice of Customer (VOC) to Critical-to-Quality (CTQ) Engineering Mapping",
     )
 
     add_h2(doc, "3.7", "Quality Tools Applied")
-    add_h3(doc, "3.7.1", "House of Quality (HOQ / QFD)")
+    add_h3(doc, "3.7.1", "House of Quality (HOQ) — Quality Function Deployment (QFD)")
     add_p(
         doc,
-        "A complete six-room House of Quality matrix was built in TQM_Pharm_House_of_Quality_HOQ.xlsx using live SUMPRODUCT and RANK Excel formulas linking the 10 customer requirements (WHATs) against 10 technical controls (HOWs), a triangular correlation roof (++ strong synergy, + synergy, - speed-vs-safety trade-off), and competitive benchmarking against Paper Registers (avg 1.4/5) and Legacy POS tools (avg 2.5/5), where TQM Pharm achieved 5.0/5 coverage (Figure 3.3). Tri-Platform Parity & 31-Test Suite ranked #1 (180 points, 17.0% weight), followed by Multi-Tenant SaaS & RBAC (143, 13.5%) and Schedule X Dual-PIN & Audit (132, 12.5%).",
+        "A six-room House of Quality matrix was constructed in TQM_Pharm_House_of_Quality_HOQ.xlsx linking ten weighted customer requirements (WHATs) against ten TQM process controls (HOWs), complete with a triangular correlation roof (++ strong synergy, + synergy, - speed-vs-safety trade-off) and competitive benchmarking against Paper Registers (average 1.4/5) and Legacy Billing counters (average 2.5/5), where TQM Pharm achieved 5.0/5 coverage (Figure 3.3). Standardized Quality Checks across 31 workflow scenarios ranked #1 (weight share 17.0%), followed by 6-Role Access & Multi-Branch Policy Rules (13.5%) and Schedule X Dual Sign-Off & Audit Trail (12.5%).",
     )
-    add_figure(doc, r34.HOQ_CHART_PNG, "Figure 3.3: House of Quality (HOQ / QFD) Diagram Linking 10 WHATs to 10 Technical HOWs", width_in=6.0)
+    add_figure(doc, r34.HOQ_CHART_PNG, "Figure 3.3: House of Quality (HOQ / QFD) Matrix Linking 10 Customer WHATs to 10 Process HOWs", width_in=5.9)
 
-    add_h3(doc, "3.7.2", "Mathematical Perpetual Inventory Ledger & JIT Replenishment Models")
+    add_h3(doc, "3.7.2", "Perpetual Inventory Ledger Equation & Just-In-Time (JIT) Replenishment")
     add_p(
         doc,
-        "Naive scalar quantity overwrites ('stock = stock - qty') are prohibited. Inventory balance follows the double-entry accounting identity:\n"
+        "Simple quantity overwriting ('stock = stock - sold') hides shrinkage and prevents audit verification. Inventory balances follow the mathematical double-entry ledger equation:\n"
         "Closing Stock = Opening + Receipts (GRN) + Customer Returns − Sales (POS) − Supplier Returns − Damage/Expired − Transfers Out + Transfers In ± Audit Adjustments.",
-        bold=True,
-        size=11,
-        space_after=6,
+        bold=True, size=11, space_after=6,
     )
     add_p(
         doc,
-        "Automated replenishment uses Safety Stock (SS) = (Max Daily Demand × Max Lead Time) − (Avg Daily Demand × Avg Lead Time) and Reorder Point (ROP) = (Avg Daily Demand × Lead Time) + Safety Stock, executed physically via Two-Bin Kanban cards and financially capped by Store Admin Restock Allowance limits.",
+        "Just-In-Time (JIT) replenishment calculates Safety Stock (SS) = (Max Daily Demand × Max Lead Time) − (Avg Daily Demand × Avg Lead Time) and Reorder Point (ROP) = (Avg Daily Demand × Lead Time) + Safety Stock, executed physically with Two-Bin Kanban shelf cards and financially governed by Store Administrator Restock Budget limits.",
     )
 
-    add_h3(doc, "3.7.3", "FMEA Risk Priority Number (RPN) Methodology")
+    add_h3(doc, "3.7.3", "Failure Mode and Effects Analysis (FMEA) Scoring Methodology")
     add_p(
         doc,
-        "Every module and operational sub-process was evaluated for Potential Failure Modes using RPN = Severity (S, 1–10) × Occurrence (O, 1–10) × Detection (D, 1–10) both prior to engineering controls (Initial RPN) and following Poka-Yoke implementation and unit test verification (Revised RPN) inside TQM_Pharm_FMEA_Analysis.xlsx.",
+        "Every operational process across all nine pharmacy modules is rated on a 1–10 scale for Severity (S), Occurrence (O), and Detection (D) to obtain Risk Priority Number (RPN) = S × O × D before and after Mistake-Proofing controls in TQM_Pharm_FMEA_Analysis.xlsx.",
     )
 
-    add_h2(doc, "3.8", "Software and System Design")
-    add_h3(doc, "3.8.1", "Software Requirements Specification (IEEE Std 830)")
+    add_h2(doc, "3.8", "System Process Design & Governance Architecture")
+    add_h3(doc, "3.8.1", "Process & Service Requirements Specification")
     add_p(
         doc,
-        "Ten core functional modules (FR-01 Authentication & 5s Telemetry through FR-10 Multi-Tenant SaaS & Immutable Audit Logging) and four non-functional pillars (sub-50ms UI latency, SQLite WAL ACID atomicity with snapshot backups, RBAC privilege isolation, and statutory compliance under Drugs & Cosmetics Act 1940 & GST rules) were formalized in SRS_TQM_Pharm_Enterprise.docx and PDF.",
+        "Ten formal process requirement groups (PR-01 Role Access & Attendance through PR-10 Multi-Branch Policy & Audit Trail) and four operational service standards (sub-50ms counter speed, all-or-nothing record commits with scheduled backup archives, strict role boundaries, and statutory Drugs & Cosmetics Act / Goods & Services Tax alignment) govern daily store operations.",
     )
 
-    add_h3(doc, "3.8.2", "6-Tier Layered System Architecture & Tri-Platform Parity")
+    add_h3(doc, "3.8.2", "Layered Quality Governance Blueprint")
     add_p(
         doc,
-        "Strict separation of concerns enforces the rule: 'The screen never touches the database directly.' UI views across ui/desktop/index.html, ui/web/index.html, and website/index.html communicate exclusively via typed RPC calls (90 methods in core/bridge.py, mirrored for offline browser demo mode in local_backend.js), validated by core/validators.py before committing to SQLite (core/db.py) and recording events via core/logger.py.",
+        "To prevent accidental or unauthorized edits, no frontline workstation screen is allowed to alter permanent financial or batch inventory records directly. Every action passes through sequential verification: Counter Screen -> Role Authority Check -> Mistake-Proofing Validation -> Connected Register Update -> Permanent Audit Entry.",
     )
 
-    add_h3(doc, "3.8.3", "Entity-Relationship Diagram (26-Table Schema)")
-    add_figure(doc, r34.ERD_CHART_PNG, "Figure 3.4: Entity-Relationship Diagram (ERD) Across 26 Relational SQLite Tables & 5 Domains", width_in=5.95)
+    add_h3(doc, "3.8.3", "Connected Pharmacy Process Data Map (26 Operational Registers)")
+    add_figure(doc, r34.ERD_CHART_PNG, "Figure 3.4: Connected Pharmacy Process Data Map Across 26 Operational Registers & 5 Domains", width_in=5.85)
 
-    add_h3(doc, "3.8.4", "Relational Database Design (26 Tables)")
+    add_h3(doc, "3.8.4", "26 Connected Operational Registers by Domain")
     t34_rows = [
-        ("1. Clinical & EHR (5)", "patients, prescriptions, narcotic_register, clinical_interventions, adr_reports", "Patient allergies, eRx items JSON, Sched-X DMC/PIN, ADR PvPI logs"),
-        ("2. POS & Returns (3)", "invoices, sales_returns, discount_campaigns", "GST split invoices, batch-linked refunds, Admin discount rules"),
-        ("3. Inventory & Supply (7)", "medicines, suppliers, purchase_orders, consignment_batches, supplier_payouts, temperature_logs, refill_schedules", "FEFO batch lots, Pay-on-Sale liabilities, 2-8°C sensor telemetry"),
-        ("4. Delivery & Fleet (1)", "delivery_orders", "Kanban dispatch route, insulated cold-bag flag, 4-digit OTP e-POD"),
-        ("5. Admin Treasury & Audit (8)", "staff, active_sessions, pharmacy_bank_config, restock_budget, restock_budget_logs, staff_payroll, z_reports, audit_logs", "6 RBAC accounts, Bank/IFSC/UPI QR, PO allowance caps, salaries/bonuses, Z-Report cash close, immutable audit trail"),
-        ("6. SaaS Governance (2)", "pharmacy_tenants, system_features", "Multi-store SaaS license keys, MRR fees, feature toggle matrix"),
+        ("1. Clinical & Patient Care (5)", "Patient Allergy Profiles, Electronic Prescriptions, Schedule X Narcotic Register, Counseling Reviews, Adverse Drug Reaction Logs", "Clinical safety verification, prescriber accountability & statutory tracking"),
+        ("2. Counter Billing & Returns (3)", "Sales Invoices, Customer Sales Returns & Credit Notes, Discount Policy Register", "Tax invoice split, batch-linked returns & management offer attribution"),
+        ("3. Inventory & Cold-Chain (7)", "Medicines & Batch Stock, Approved Wholesalers, Purchase Orders, Consignment Batches, Vendor Payouts, 2–8°C Temp Log, Chronic Refills", "First-Expiry First-Out picking, Pay-on-Sale settlement & thermal alarms"),
+        ("4. Home Delivery Fleet (1)", "Delivery Dispatch & Handover Orders", "Insulated cold-bag checklist & 4-digit customer password handover"),
+        ("5. Store Treasury & Audit (8)", "Staff Accounts, Shift Presence, Store Bank/UPI Setup, Restock Budget & Spend History, Employee Payroll & Bonuses, Daily Z-Reports, Audit Trail", "Role control, exact QR identity, budget caps, Paid/Unpaid salary, cash balancing & permanent log"),
+        ("6. Multi-Branch Governance (2)", "Client Branch Directory, Standardized Policy & Module Controls", "Central branch licensing, active status control & cross-store uniformity"),
     ]
     add_styled_table(
         doc,
-        ["Functional Domain", "SQLite Tables Implemented (26 Total)", "Primary Integrity & Audit Purpose"],
+        ["Operational Domain (Count)", "Connected Pharmacy Registers (26 Total)", "Primary TQM Governance Purpose"],
         t34_rows,
-        [1.35, 2.55, 2.1],
-        font_pt=8.5,
-        caption="Table 3.4: 26-Table Relational Database Schema Grouped by Functional Domain",
+        [1.40, 2.55, 2.05],
+        font_pt=8.4,
+        caption="Table 3.4: 26 Connected Operational Registers Grouped by Pharmacy Process Domain",
     )
 
-    add_h3(doc, "3.8.5", "Role-Based Access Control (RBAC) CRUD Matrix")
+    add_h3(doc, "3.8.5", "Role-Based Access Control (RBAC) Operational Authority Matrix")
     crud_rows = [
-        ("Staff & RBAC Accounts", "CRUD", "R (Profile)", "R (Profile)", "R (Profile)", "R (Profile)"),
-        ("Medicines & FEFO Batches", "R / Audit", "R (Clinical)", "R / Deduct", "CRUD", "R (Cold Flag)"),
-        ("Prescriptions & CDSS Queue", "R / Audit", "CRUD (Sign)", "R / Import", "No Access", "No Access"),
-        ("POS Invoices, Drafts & UPI QR", "R / P&L", "R (Rx Link)", "CRU (Edit/Del Draft)", "No Access", "No Access"),
-        ("Delivery Kanban & e-POD", "R / Audit", "No Access", "C (Dispatch)", "R (Cold Check)", "RU (OTP Close)"),
-        ("Narcotic Register (Sched X)", "R (Export)", "CR (Dual PIN)", "No Access", "No Access", "No Access"),
-        ("Bank/UPI, Restock Cap & Payroll", "CRUD", "No Access", "R (UPI QR Only)", "R (Budget Bar)", "No Access"),
-        ("Daily Z-Report & Audit Logs", "CRUD / Close", "No Access", "CR (Till Close)", "No Access", "No Access"),
+        ("Staff Accounts, Payroll & Bonuses", "Full Control & Pay", "View Own", "View Own", "View Own", "View Own"),
+        ("Medicines & FEFO Batch Stock", "View & Audit", "View Clinical", "View & Deduct", "Full Control", "View Cold Flag"),
+        ("Prescriptions & Allergy Queue", "View & Audit", "Verify / Sign Off", "Import Verified", "Restricted", "Restricted"),
+        ("Billing Drafts, UPI QR & Invoices", "View & P&L", "View Linked Rx", "Create / Edit / Print", "Restricted", "Restricted"),
+        ("Delivery Kanban & OTP Handover", "View & Audit", "Restricted", "Create Dispatch", "Cold Check", "OTP Handover Close"),
+        ("Schedule X Narcotic Register", "Export Only", "Dual-PIN Entry", "Restricted", "Restricted", "Restricted"),
+        ("Bank Setup & Restock Budget Cap", "Full Control", "Restricted", "QR Display Only", "Budget View", "Restricted"),
+        ("Daily Z-Report & Audit Log", "Full Control & Close", "Restricted", "Shift Till Close", "Restricted", "Restricted"),
     ]
     add_styled_table(
         doc,
-        ["Entity / Module", "Store Admin", "Pharmacist", "Cashier POS", "Inventory", "Delivery"],
+        ["Operational Area", "Store Admin", "Pharmacist", "Cashier", "Inventory", "Delivery"],
         crud_rows,
         [1.65, 0.90, 0.90, 0.95, 0.85, 0.75],
-        font_pt=8.3,
+        font_pt=8.2,
         center_cols={1, 2, 3, 4, 5},
-        caption="Table 3.5: Role-Based Access Control (RBAC) CRUD Matrix Across Workstation Entities (Note: Super Admin governs SaaS Tenants & Feature Flags across all roles)",
+        caption="Table 3.5: Role-Based Access Control (RBAC) Operational Authority Matrix Across 6 Roles (Central Pharmacy Head governs Multi-Branch Licensing)",
     )
 
-    add_h3(doc, "3.8.6", "User Interface, Mobile UX & Single-Page Receipt Print Design")
+    add_h3(doc, "3.8.6", "Ergonomic Workstation & Clean One-Page Receipt Design")
     add_p(
         doc,
-        "The user interface features Light/Dark mode theming, a 6-role Workstation Login grid, clean left-sidebar navigation (moving all 10 Store Admin executive & treasury sections into highlighted left-sidebar tabs while removing distracting station-inspection clutter), mobile bottom-sheet modals with touch targets, exact-amount Cashier UPI QR generation during draft review only, and CSS `@media print` modal-flow isolation (`body.modal-open` with static card layout) guaranteeing clean 1-page GST tax receipts across Cash, UPI/QR, and Card payments.",
+        "Workstation screens feature high-visibility Light/Dark display themes, guided 6-role login tiles, dedicated left-sidebar navigation for all 10 Store Administrator tabs (eliminating distracting inspection clutter), unpaid Draft Bill Edit/Cancel options prior to stock deduction, dynamic exact-amount payment QR pop-ups hidden on finalized bills, and clean single-page tax invoice printing across Cash, Unified Payments Interface QR, and Card payments.",
     )
 
     # ==================== CHAPTER 4: RESULTS AND DISCUSSIONS ====================
@@ -909,137 +829,132 @@ def build_body_chapters(doc: Document):
     add_h2(doc, "4.1", "Existing Manual Process Analysis")
     add_p(
         doc,
-        "Observation of legacy pharmacy workflows showed manual paper registers for Schedule X drugs, FIFO visual shelf picking without automated expiry blocks, static desk UPI QR stickers prone to customer under-typing, unlinked salary spreadsheets, and manual till cash counting at shift close.",
+        "Analysis of traditional pharmacy counters revealed unverified handwritten prescription reading, visual shelf picking without automatic expiry sorting, static QR payment stickers inviting customer under-typing, external notebooks for employee salaries, and manual end-of-shift cash estimation.",
     )
 
     add_h2(doc, "4.2", "Problems and Gaps Identified")
-    add_bullet(doc, "Clinical & Expiry Exposure: ", "Manual checks miss rare drug allergies during counter rush and fail to prevent near-expiry (<180 day) inwarding.")
-    add_bullet(doc, "Billing & Print Friction: ", "Premature invoice finalization before customer tender caused stock reversals; fixed modal print styles duplicated receipts onto 2 identical pages.")
-    add_bullet(doc, "Treasury & Budget Blind Spots: ", "Inventory managers could issue unconstrained POs without Store Admin budget visibility, and owner P&L lacked live correlation between Cash/UPI sales, payroll disbursements, refunds, and vendor settlements.")
+    add_bullet(doc, "Clinical & Shelf-Life Exposure: ", "Peak counter stress causes missed drug allergies and short-expiry (<180-day) vendor batches slipping onto dispensary racks.")
+    add_bullet(doc, "Billing Rework & Duplicate Prints: ", "Counters lacking a Draft Review gate deducted stock prematurely on cancelled orders, and fixed modal print dialogs duplicated customer bills onto two pages.")
+    add_bullet(doc, "Financial & Budget Blind Spots: ", "Inventory teams lacked enforceable restock spending caps, while store owners lacked unified Profit & Loss visibility linking sales inflows with refunds, supplier settlements, and staff payroll.")
 
-    add_h2(doc, "4.3", "Root Cause Analysis (Pareto 80/20 & Fishbone)")
+    add_h2(doc, "4.3", "Root Cause Analysis (Pareto 80/20 & Ishikawa Fishbone)")
     add_p(
         doc,
-        "Pareto (80/20) classification of dispensary defects confirmed that the top two error modes—Look-Alike/Sound-Alike (LASA) salt confusion (45%) and quantity-overrun / non-FEFO attempts (30%)—accounted for 75% of clinical/inventory incidents, followed by near-expiry errors (15%) and cold-bag omissions (7%). Ishikawa Fishbone categorization linked these across People (rush-hour fatigue), Process (missing second-check gate), Software (no FEFO sort or Draft gate), Data (unlinked allergies/batch dates), and Machine (thermal excursion blindness).",
+        "Pareto (80/20) analysis identified that two vital defect drivers—Look-Alike, Sound-Alike (LASA) medicine mix-ups (45%) and quantity-overrun or non-FEFO picks (30%)—generated 75% of operational mistakes, followed by near-expiry picks (15%) and cold-bag omissions (7%). Ishikawa Fishbone mapping traced these defects across People (rush fatigue), Process (no second-check or Draft gate), System Rules (missing FEFO lock), Data (unrecorded allergies/batch dates), and Equipment (unmonitored refrigerator drift).",
     )
 
     add_h2(doc, "4.4", "Proposed Improved Process")
     add_p(
         doc,
-        "The improved process replaces post-hoc manual inspection with real-time Poka-Yoke gates at every critical boundary: 180-day shelf-life validation at GRN dock, Store Admin restock allowance ceiling at PO creation, CDSS allergy & DDI lock plus dual PIN before Rx approval, Cashier Draft Bill preview with Edit/Cancel prior to inventory deduction, Bank-bound exact-amount UPI QR at checkout, 4-digit OTP handover at doorstep, and Z-Report + Money Flow P&L closure.",
+        "The improved TQM process embeds real-time Mistake-Proofing (Poka-Yoke) gates directly at every workflow transition: 180-day minimum shelf-life check at Goods Receipt Note dock, Store Admin restock budget cap at Purchase Order generation, Clinical Decision Support allergy lock plus Dual-Signoff PIN before billing release, Cashier Draft Edit/Cancel review prior to stock commit, Bank-bound exact payment QR pop-up, 4-digit customer password at delivery handover, and mathematical Z-Report + Money Flow Profit & Loss closure.",
     )
 
-    add_h2(doc, "4.5", "Application / System Developed")
+    add_h2(doc, "4.5", "Application & Process Operations Developed")
     add_p(
         doc,
-        "The complete software platform (TQM Pharm Enterprise v2.5) is hosted on GitHub (" + r34.GITHUB_REPO_URL + ") and deployed live as an interactive multi-role web application (" + r34.LIVE_WEB_URL + "). Newly engineered Review 3 & 4 capabilities include Super Admin Multi-Pharmacy SaaS tenant provisioning and MRR tracking, Store Admin receiving Bank/IFSC/UPI configuration, Cashier exact-amount UPI QR pop-up (hidden from finalized/printed 1-page bills), Inventory Restock Allowance budget bar and PO enforcement, Employee Payroll with extra bonuses, joining dates, and Paid/Unpaid toggles, and unified Money Flow P&L cash accounting.",
+        "All seventeen workflow stages operate seamlessly across the Store Administrator HQ (left-sidebar tabs for Staff, Payroll & Extra Bonuses, Money Flow Profit & Loss, Discounts, Daily Z-Report, Visual Analytics, Bank Setup, and Restock Budget), Central Multi-Branch Governance Console, Clinical Pharmacist Station, Express Cashier Counter (with Draft Edit/Cancel, exact payment QR, and 1-page print), Inventory & Cold-Chain Vault (with Restock Allowance banner), and Delivery Fleet Kanban. Updated work is published at " + r34.GITHUB_REPO_URL + " and live at " + r34.LIVE_WEB_URL + ".",
     )
 
-    add_h2(doc, "4.6", "Functional Verification Results")
+    add_h2(doc, "4.6", "Functional & Process Verification Results")
     t43_rows = [
-        ("test_01–03", "6-Role Auth, Invalid Block & Staff CRUD", "Verified RBAC boundaries & password hashing", "PASS"),
-        ("test_04–08", "FEFO Catalog, Patient Phone EHR & CDSS Rx", "Verified allergy stop & earliest-expiry pick", "PASS"),
-        ("test_09–13", "ACID Invoice Deduct, Delivery OTP, Sched-X, 2-8°C", "Verified atomic stock & telemetry alarms", "PASS"),
-        ("test_14–19", "Z-Report Math, Snapshots, Bridge & Pay-on-Sale", "Verified consignment & ₹0 till balancing", "PASS"),
-        ("test_20–25", "Input Validators, Feature Flags, MTM & Parity", "Verified Desktop == Web == Website SHA-256", "PASS"),
-        ("test_26–28", "Discount Rules, Draft Edit/Cancel & SaaS Tenants", "Verified Schedule X offer block & SaaS MRR", "PASS"),
-        ("test_29–30", "Mobile UX, Bank UPI QR, Restock Cap, Payroll, P&L & 1-Pg Print", "Verified budget PO block, payroll & 1-pg CSS", "PASS"),
+        ("Checks 01–03", "6-Role Login, Invalid Denial & Staff Management", "Confirmed strict role isolation & permission checks", "PASS"),
+        ("Checks 04–08", "FEFO Catalog, Patient Allergy Profile & Clinical Gate", "Confirmed allergy hard-stop & earliest-expiry pick", "PASS"),
+        ("Checks 09–13", "All-or-Nothing Billing, OTP Handover, Sched X, 2–8°C", "Confirmed exact stock deduction & spike alerts", "PASS"),
+        ("Checks 14–19", "Z-Report Balancing, Snapshots & Pay-on-Sale Payouts", "Confirmed consignment ledger & ₹0.00 till match", "PASS"),
+        ("Checks 20–25", "Input Validation, Policy Flags, Counseling & Parity", "Confirmed consistent behavior across all stations", "PASS"),
+        ("Checks 26–28", "Discount Authority, Draft Edit/Cancel & Multi-Branch", "Confirmed Schedule X offer block & branch hold", "PASS"),
+        ("Checks 29–30", "Mobile Flow, Bank UPI QR, Budget Cap, Payroll, P&L & 1-Pg Print", "Confirmed PO budget block, bonus pay & 1-pg bill", "PASS"),
     ]
     add_styled_table(
         doc,
-        ["Test Suite IDs", "Verified Functional Area", "Verification Outcome Observed", "Status"],
+        ["Check Group", "Operational Workflow Area Verified", "Observed Verification Outcome", "Status"],
         t43_rows,
-        [1.15, 2.05, 2.15, 0.65],
-        font_pt=8.5,
+        [1.10, 2.05, 2.20, 0.65],
+        font_pt=8.4,
         center_cols={0, 3},
-        caption="Table 4.3: Automated Software Verification & Unit Test Execution Summary (31 / 31 Tests Pass)",
+        caption="Table 4.3: Operational Workflow Verification & Quality Check Summary (31 / 31 Checks Pass)",
     )
 
-    add_h2(doc, "4.7", "Worked Inventory Ledger & Immutable Audit Log Demonstration")
+    add_h2(doc, "4.7", "Worked Inventory Ledger & Permanent Audit Log Demonstration")
     add_p(
         doc,
-        "Demonstrating the perpetual inventory equation on SKU MED-001 (Dolo 650 Tablet, Batch DOLO-1299):\n"
-        "Closing Stock = 100 (Opening) + 50 (GRN) + 2 (Cust Return) − 12 (POS Sale) − 5 (Supp Return) − 1 (Damage) ± 0 (Adj) = 134 Units (Table 4.1).",
-        bold=True,
-        size=10.5,
+        "Worked mathematical proof of the perpetual ledger equation for Dolo 650 Tablet (Batch DOLO-1299):\n"
+        "Closing Stock = 100 (Opening) + 50 (Goods Receipt) + 2 (Customer Return) − 12 (Counter Sale) − 5 (Supplier Return) − 1 (Damage) ± 0 (Adjustment) = 134 Units (Table 4.1).",
+        bold=True, size=10.5,
     )
     t41_rows = [
-        ("TX-INV-2026-0911", "2026-12-11 09:15", "Vikram Rathore (Inv)", "GRN_INWARD", "100 -> 150 (+50)", "PO-2026-441 MedLife Receipt"),
-        ("TX-POS-2026-8841", "2026-12-11 11:04", "Amit Deshmukh (POS)", "POS_SALE_FEFO", "150 -> 138 (-12)", "Invoice INV-95428641 (Rx Verified)"),
-        ("TX-RET-2026-1029", "2026-12-11 13:20", "Amit Deshmukh (POS)", "CUST_RETURN", "138 -> 140 (+2)", "Credit Note RET-4091 (Seal Intact)"),
-        ("TX-SUP-2026-0412", "2026-12-11 15:40", "Vikram Rathore (Inv)", "SUPP_RETURN", "140 -> 135 (-5)", "Short-Expiry Exchange Credit"),
-        ("TX-DMG-2026-0087", "2026-12-11 17:12", "Vikram Rathore (Inv)", "DAMAGE_WRITE_OFF", "135 -> 134 (-1)", "Crushed Blister Quarantined"),
-        ("TX-AUD-2026-9902", "2026-12-11 19:00", "Dr. Rajesh Kulkarni (Admin)", "Z_REPORT_CLOSE", "₹0.00 Variance", "Shift Closed & Closing Stock = 134"),
+        ("TX-INV-2026-0911", "2026-12-11 09:15", "Vikram Rathore (Inventory)", "Goods Receipt (GRN)", "100 -> 150 (+50)", "Purchase Order PO-2026-441 Receipt"),
+        ("TX-POS-2026-8841", "2026-12-11 11:04", "Amit Deshmukh (Cashier)", "Counter Sale (FEFO)", "150 -> 138 (-12)", "Invoice INV-95428641 (Verified Script)"),
+        ("TX-RET-2026-1029", "2026-12-11 13:20", "Amit Deshmukh (Cashier)", "Customer Return", "138 -> 140 (+2)", "Credit Note RET-4091 (Seal Intact)"),
+        ("TX-SUP-2026-0412", "2026-12-11 15:40", "Vikram Rathore (Inventory)", "Supplier Return", "140 -> 135 (-5)", "Short-Expiry Credit to Wholesaler"),
+        ("TX-DMG-2026-0087", "2026-12-11 17:12", "Vikram Rathore (Inventory)", "Damage Write-Off", "135 -> 134 (-1)", "Crushed Blister Quarantined at Check"),
+        ("TX-AUD-2026-9902", "2026-12-11 19:00", "Dr. Rajesh Kulkarni (Admin)", "Z-Report Closure", "₹0.00 Variance", "Daily Shift Closed; Closing Stock = 134"),
     ]
     add_styled_table(
         doc,
-        ["Transaction ID", "Timestamp", "User & Role", "Action", "Old -> New", "Reason / Reference"],
+        ["Transaction ID", "Date & Time", "Authorized User & Role", "Process Action", "Old -> New", "Reason / Document Link"],
         t41_rows,
-        [1.1, 0.95, 1.15, 0.95, 0.90, 0.95],
+        [1.08, 0.95, 1.15, 0.95, 0.87, 1.00],
         font_pt=8.0,
         center_cols={0, 1, 3, 4},
-        caption="Table 4.1: Worked Perpetual Inventory Balancing Ledger & Immutable Audit Log (MED-001)",
+        caption="Table 4.1: Worked Perpetual Inventory Balancing Ledger & Permanent Audit Log (Dolo 650)",
     )
 
-    add_h2(doc, "4.8", "Module-Process FMEA & Calculated RPN Analysis")
+    add_h2(doc, "4.8", "Module-Process Failure Mode and Effects Analysis (FMEA) Results")
     add_p(
         doc,
-        "Nineteen operational failure modes mapped across all nine software modules are analyzed in Table 4.2 and visualized in Figure 4.1 (matching TQM_Pharm_FMEA_Analysis.xlsx).",
+        "Nineteen failure modes mapped across all nine pharmacy operational modules are detailed in Table 4.2 and charted in Figure 4.1 (matching TQM_Pharm_FMEA_Analysis.xlsx).",
     )
-    t42_rows = []
-    init_rpns, rev_rpns = [], []
+    t42_rows, init_rpns, rev_rpns = [], [], []
     for r in r34.FMEA_ROWS:
-        fid, mod, proc, mode, eff, cause, s, o, d, ctrl, rs, ro, rd, tref = r
-        irpn = s * o * d
-        rrpn = rs * ro * rd
+        fid, mod, proc, mode, eff, cause, s, o, d, ctrl, rs, ro, rd, proof = r
+        irpn, rrpn = s * o * d, rs * ro * rd
         red = ((irpn - rrpn) / irpn) * 100.0
         init_rpns.append(irpn)
         rev_rpns.append(rrpn)
-        t42_rows.append((fid, f"{mod} ({proc})", mode, f"{s}×{o}×{d}", str(irpn), f"{ctrl} [{tref}]", f"{rs}×{ro}×{rd}", str(rrpn), f"-{red:.0f}%"))
+        t42_rows.append((fid, f"{mod} ({proc})", mode, f"{s}×{o}×{d}", str(irpn), f"{ctrl} [{proof}]", f"{rs}×{ro}×{rd}", str(rrpn), f"-{red:.0f}%"))
 
     add_styled_table(
         doc,
-        ["ID", "Module & Sub-Process", "Potential Failure Mode", "S×O×D", "Init RPN", "Poka-Yoke Control & Test", "S'×O'×D'", "Rev RPN", "Red %"],
+        ["ID", "Module & Sub-Process", "Potential Failure Mode", "S×O×D", "Init RPN", "Mistake-Proofing (Poka-Yoke) Control", "S'×O'×D'", "Rev RPN", "Red %"],
         t42_rows,
         [0.42, 0.95, 1.15, 0.48, 0.45, 1.25, 0.48, 0.42, 0.40],
-        font_pt=7.3,
+        font_pt=7.2,
         center_cols={0, 3, 4, 6, 7, 8},
-        caption="Table 4.2: Complete 19-Row Module-Process FMEA Matrix (Initial vs Revised RPN)",
+        caption="Table 4.2: Complete 19-Row Module-Process Failure Mode and Effects Analysis (FMEA) Matrix",
     )
-    avg_init = sum(init_rpns) / len(init_rpns)
-    avg_rev = sum(rev_rpns) / len(rev_rpns)
+    avg_init, avg_rev = sum(init_rpns) / len(init_rpns), sum(rev_rpns) / len(rev_rpns)
     mean_red = (avg_init - avg_rev) / avg_init * 100.0
+    add_figure(doc, r34.FMEA_CHART_PNG, f"Figure 4.1: FMEA Risk Reduction Chart — Mean RPN Reduced by {mean_red:.1f}% ({avg_init:.1f} to {avg_rev:.1f})", width_in=5.8)
 
-    add_figure(doc, r34.FMEA_CHART_PNG, f"Figure 4.1: FMEA Risk Reduction Chart — Mean RPN Reduced by {mean_red:.1f}% ({avg_init:.1f} -> {avg_rev:.1f})", width_in=5.85)
-
-    add_h2(doc, "4.9", "KPI & Performance Measurement")
+    add_h2(doc, "4.9", "Key Performance Indicator (KPI) Measurement")
     add_p(
         doc,
-        f"Quantitative evaluation demonstrates a {mean_red:.1f}% reduction in mean FMEA RPN (from {avg_init:.1f} to {avg_rev:.1f}), elimination of all high-risk failure modes above RPN 100 (dropping from 16/19 to 0/19 across 9 modules), sub-50ms local UI response times, sub-10ms SQLite WAL transactions, byte-for-byte SHA-256 parity verified across Desktop/Web/Website builds, and 31/31 passing automated tests.",
+        f"Quantitative metrics verify a {mean_red:.1f}% drop in average Risk Priority Number (from {avg_init:.1f} down to {avg_rev:.1f}), full elimination of high-risk modes above 100 (falling from 16/19 to 0/19 across 9 operational modules), sub-50ms counter lookup responsiveness, uniform workflow parity across store, office, and mobile devices, and 31/31 passing operational checks.",
     )
 
     add_h2(doc, "4.10", "Comparison: Before vs After Implementation")
     t44_rows = [
-        ("Prescription Screening", "Manual paper reading under rush", "Automated CDSS Allergy/DDI + Dual-PIN Sched X"),
-        ("Batch Selection & Expiry", "Manual FIFO / ad-hoc shelf picking", "FEFO Nearest-Expiry Sort + 180d GRN Reject"),
-        ("UPI QR & Bill Printing", "Static desk QR + 2-page fixed-modal print bug", "Exact-Amount Bank UPI QR + Clean 1-Page Print"),
-        ("Restock & Staff Payroll", "Uncapped POs & disconnected paper salaries", "Store Admin Budget Cap + Salary/Bonus & P&L Sync"),
-        ("Multi-Store Governance", "Single offline PC installation", "Super Admin SaaS Licensing + Feature Matrix"),
-        ("Mean FMEA Risk (RPN)", f"{avg_init:.1f} Avg RPN (16/19 High Risk >100)", f"{avg_rev:.1f} Avg RPN (0/19 High Risk; -{mean_red:.1f}%)"),
+        ("Prescription & Allergy Screening", "Manual paper reading under counter rush", "Clinical Decision Support Hard-Stop + Dual-Signoff Schedule X"),
+        ("Batch Picking & Shelf Expiry", "Manual First-In First-Out / ad-hoc selection", "First-Expiry First-Out (FEFO) Sort + <180-Day Shelf-Life Gate"),
+        ("Digital QR & Invoice Printing", "Static desk QR + duplicate 2-page print issue", "Bank-Bound Exact Payment QR + Clean Single-Page Tax Bill"),
+        ("Restocking Budget & Staff Payroll", "Uncapped orders & disconnected salary notebooks", "Store Admin Restock Allowance Cap + Paid/Unpaid Salary & P&L"),
+        ("Multi-Branch Store Oversight", "Isolated local counter without central review", "Central Multi-Branch Licensing & Standardized Policy Controls"),
+        ("Mean Process Risk Score (RPN)", f"{avg_init:.1f} Average RPN (16/19 High Risk >100)", f"{avg_rev:.1f} Average RPN (0/19 High Risk; -{mean_red:.1f}%)"),
     ]
     add_styled_table(
         doc,
-        ["Evaluation Dimension", "Before (Manual / Legacy Process)", "After (TQM Pharm Enterprise)"],
+        ["Process Evaluation Area", "Before (Manual / Legacy Pharmacy)", "After (TQM Pharm Enterprise)"],
         t44_rows,
         [1.55, 2.15, 2.3],
-        font_pt=9.0,
-        caption="Table 4.4: Comparative Performance Evaluation — Manual/Legacy Pharmacy vs TQM Pharm",
+        font_pt=8.8,
+        caption="Table 4.4: Comparative Evaluation — Manual / Legacy Pharmacy vs TQM Pharm Enterprise",
     )
 
     add_h2(doc, "4.11", "Discussion")
     add_p(
         doc,
-        "Integrating TQM tools directly into software validation gates proves substantially more reliable than periodic external audits alone. While Poka-Yoke software shields prevent known defect classes structurally, continuous human discipline at physical goods receipt (e.g., accurate expiry date entry during GRN) remains essential and is reinforced via immutable user-attributed audit logs.",
+        "Embedding Total Quality Management (TQM) checks directly inside frontline operational workflows proves markedly more reliable than periodic manual inspections after errors happen. While automated Mistake-Proofing gates prevent predictable dispensing, expiry, budget, and cash defects systematically, disciplined physical verification at receiving docks remains essential and is reinforced via user-attributed audit trails.",
     )
 
     # ==================== CHAPTER 5: CONCLUSION ====================
@@ -1048,132 +963,119 @@ def build_body_chapters(doc: Document):
     add_h2(doc, "5.1", "Summary of Project Work")
     add_p(
         doc,
-        "An integrated Total Quality Management Enterprise Pharmacy System (TQM Pharm Enterprise) was architected, implemented, verified, and documented across Reviews 1 through 4. All workflow stages from supplier onboarding through clinical verification, FEFO billing, verified doorstep delivery, returns, staff payroll, restock budgeting, and P&L treasury analytics operate within a unified 26-table relational database governed by 6 RBAC roles.",
+        "A process-complete Total Quality Management (TQM) driven Enterprise Pharmacy Management System was designed, verified, and documented across Reviews 1 through 4. All seventeen operational stages—from supplier procurement through clinical verification, First-Expiry First-Out (FEFO) billing, verified doorstep delivery, returns, staff payroll, restock budgeting, and Cash Profit and Loss governance—work together across twenty-six connected pharmacy registers and six strict user roles.",
     )
 
     add_h2(doc, "5.2", "Achievement of Objectives")
     add_p(
         doc,
-        "All six measurable quality targets defined in Table 1.1 were realized and verified through automated testing (31/31 test suites passing) and live browser walkthroughs across Store Admin, Super Admin, Pharmacist, Cashier, Inventory Manager, and Delivery workstations.",
+        "All six measurable quality targets defined in Table 1.1 were realized and verified across thirty-one automated workflow checks and live walkthroughs spanning Store Administrator, Central Network Head, Clinical Pharmacist, Counter Cashier, Inventory Manager, and Delivery Agent roles.",
     )
 
     add_h2(doc, "5.3", "Quality Improvement Achieved")
     add_p(
         doc,
-        f"Through structured Stakeholder Analysis, House of Quality engineering prioritization, and 19-mode Module-Process FMEA modeling, average process risk dropped by {mean_red:.1f}% ({avg_init:.1f} down to {avg_rev:.1f}), while competitive customer-value coverage reached 5.0/5 against 1.4/5 for paper registers and 2.5/5 for legacy POS tools.",
+        f"Structured Stakeholder Analysis, six-room House of Quality (HOQ) alignment, and nineteen-row Module-Process FMEA risk mitigation reduced mean operational Risk Priority Number by {mean_red:.1f}% ({avg_init:.1f} to {avg_rev:.1f}) and raised customer value coverage to 5.0/5 against 1.4/5 for paper registers and 2.5/5 for legacy billing systems.",
     )
 
     add_h2(doc, "5.4", "Limitations")
-    add_bullet(doc, "Browser Demo Storage Scope: ", "The public GitHub Pages web demo uses browser LocalStorage for zero-server accessibility, whereas production multi-user persistence uses the Python/FastAPI SQLite backend.")
-    add_bullet(doc, "Simulated Hardware Hooks: ", "IoT 2–8°C refrigeration probes and SMS delivery OTP gateways operate through deterministic software telemetry triggers in the academic environment.")
+    add_bullet(doc, "Demonstration Storage Mode: ", "The public online demonstration portal keeps sample data inside browser storage so reviewers can test all roles without installing local infrastructure.")
+    add_bullet(doc, "Simulated Physical Sensor & Messaging Triggers: ", "Refrigerator 2–8°C alerts and customer delivery One-Time Password handovers are triggered cleanly within the workflow simulator for academic verification.")
 
     add_h2(doc, "5.5", "Future Scope")
-    add_bullet(doc, "Live Payment & Hardware Integration: ", "Connecting Razorpay/NPCI dynamic webhook settlement callbacks, MQTT ESP32 cold-chain sensors, and ESC/POS 80mm thermal printer drivers.")
-    add_bullet(doc, "Predictive Demand Forecasting: ", "Integrating seasonal disease-trend time-series models to dynamically adjust Safety Stock and Reorder Point thresholds.")
+    add_bullet(doc, "Automated Bank Settlement Confirmation: ", "Integrating real-time payment gateway settlement confirmations directly against counter invoice numbers.")
+    add_bullet(doc, "Seasonal Demand Forecasting: ", "Applying historical seasonal illness trends to refine Safety Stock and Reorder Point thresholds dynamically.")
 
     # ==================== REFERENCES ====================
     add_chapter_title(doc, "", "REFERENCES", page_break=True)
-    add_p(doc, "References are arranged sequentially in accordance with the university project template (Books, Research Papers, Standards, and Statutory/Online Resources):", size=11, italic=True, space_after=8)
-    refs = [
+    add_p(doc, "References are arranged sequentially in accordance with university guidelines (Books, Standards, Statutory Acts, and Project Repository):", size=11, italic=True, space_after=8)
+    for rf in [
         "[1] Dale H. Besterfield, Carol Besterfield-Michna, Glen H. Besterfield, Mary Besterfield-Sacre, Total Quality Management, 3rd Edition, Pearson Education India, 2011.",
         "[2] J. M. Juran & A. B. Godfrey, Juran's Quality Handbook, 5th Edition, McGraw-Hill, New York.",
         "[3] Shigeo Shingo, Zero Quality Control: Source Inspection and the Poka-Yoke System, Productivity Press, Cambridge, MA.",
-        "[4] W. Edwards Deming, Out of the Crisis, MIT Press, Cambridge, MA.",
-        "[5] L. T. Kohn, J. M. Corrigan, M. S. Donaldson (Eds.), To Err Is Human: Building a Safer Health System, National Academies Press, Institute of Medicine (IOM).",
-        "[6] IEEE Computer Society, IEEE Std 830-1998: Recommended Practice for Software Requirements Specifications, IEEE Standards Association.",
-        "[7] AIAG & VDA, Failure Mode and Effects Analysis (FMEA) Handbook, Automotive Industry Action Group, 1st Edition.",
+        "[4] W. Edwards Deming, Out of the Crisis, Massachusetts Institute of Technology (MIT) Press, Cambridge, MA.",
+        "[5] L. T. Kohn, J. M. Corrigan, M. S. Donaldson (Eds.), To Err Is Human: Building a Safer Health System, Institute of Medicine (IOM), National Academies Press.",
+        "[6] Institute of Electrical and Electronics Engineers (IEEE), IEEE Std 830-1998: Recommended Practice for Software Requirements Specifications.",
+        "[7] Automotive Industry Action Group (AIAG) & VDA, Failure Mode and Effects Analysis (FMEA) Handbook, 1st Edition.",
         "[8] Government of India, The Drugs and Cosmetics Act, 1940 and Rules, 1945 (Schedule H, H1 & Schedule X Compliance), Central Drugs Standard Control Organization (CDSCO).",
-        "[9] Piyush Bhatt, TQM Pharm Enterprise Source Repository & Live Web Application, GitHub / GitHub Pages, 2026: " + r34.GITHUB_REPO_URL + " | " + r34.LIVE_WEB_URL,
-    ]
-    for rf in refs:
+        "[9] Piyush Bhatt, TQM Pharm Enterprise Project Repository & Live Pharmacy Operations Portal, 2026: " + r34.GITHUB_REPO_URL + " | " + r34.LIVE_WEB_URL,
+    ]:
         add_p(doc, rf, size=11.5, align=WD_ALIGN_PARAGRAPH.LEFT, space_after=6, line_spacing=1.35)
 
     # ==================== ABBREVIATIONS ====================
     add_chapter_title(doc, "", "ABBREVIATIONS", page_break=True)
     abbr_rows = [
-        ("ACID", "Atomicity, Consistency, Isolation, Durability"),
         ("ADR", "Adverse Drug Reaction"),
         ("CDSS", "Clinical Decision Support System"),
         ("CDSCO", "Central Drugs Standard Control Organization"),
-        ("CRUD", "Create, Read, Update, Delete"),
         ("CTQ", "Critical to Quality"),
         ("DDI", "Drug-Drug Interaction"),
         ("DMC", "Delhi / State Medical Council Registration Number"),
         ("e-POD", "Electronic Proof of Delivery"),
-        ("ERD", "Entity-Relationship Diagram"),
         ("FEFO", "First-Expiry, First-Out"),
+        ("FIFO", "First-In, First-Out"),
         ("FMEA", "Failure Mode and Effects Analysis"),
         ("GRN", "Goods Receipt Note"),
         ("GST / GSTIN", "Goods and Services Tax / Identification Number"),
         ("HOQ / QFD", "House of Quality / Quality Function Deployment"),
-        ("IoT", "Internet of Things"),
         ("JIT", "Just-In-Time Replenishment"),
-        ("MRR", "Monthly Recurring Revenue (SaaS)"),
-        ("MTM", "Medication Therapy Management"),
+        ("KPI", "Key Performance Indicator"),
+        ("LASA", "Look-Alike, Sound-Alike Medicines"),
         ("NDPS", "Narcotic Drugs and Psychotropic Substances Act"),
         ("OTP", "One-Time Password"),
+        ("P&L", "Profit and Loss Statement"),
         ("PDCA", "Plan-Do-Check-Act Cycle"),
-        ("POS", "Point of Sale"),
+        ("POS", "Point of Sale (Billing Counter)"),
         ("RBAC", "Role-Based Access Control"),
         ("ROP", "Reorder Point"),
-        ("RPC", "Remote Procedure Call"),
         ("RPN", "Risk Priority Number (Severity × Occurrence × Detection)"),
-        ("SIPOC", "Suppliers, Inputs, Processes, Outputs, Customers"),
+        ("SIPOC", "Suppliers, Inputs, Process, Outputs, Customers"),
+        ("SKU", "Stock Keeping Unit"),
         ("SRS", "Software Requirements Specification"),
         ("TQM", "Total Quality Management"),
         ("UPI QR", "Unified Payments Interface Quick Response Code"),
         ("VOC", "Voice of Customer"),
     ]
-    add_styled_table(
-        doc,
-        ["Abbreviation", "Expanded Full Form / Technical Meaning"],
-        abbr_rows,
-        [1.45, 4.55],
-        font_pt=9.5,
-        center_cols={0},
-    )
+    add_styled_table(doc, ["Abbreviation", "Expanded Full Form"], abbr_rows, [1.45, 4.55], font_pt=9.5, center_cols={0})
 
     # ==================== APPENDICES ====================
-    add_chapter_title(doc, "", "APPENDIX A: LIVE REPOSITORY, DELIVERABLES & DEMO CREDENTIALS", page_break=True)
+    add_chapter_title(doc, "", "APPENDIX A: REPOSITORY, DELIVERABLES & ROLE CREDENTIALS", page_break=True)
     app_a = [
-        ("GitHub Repository", r34.GITHUB_REPO_URL),
-        ("Live Production Demo Website", r34.LIVE_WEB_URL),
-        ("Project Presentation (36 Slides)", "TQM_Pharm_Presentation_Piyush_Bhatt.pptx"),
-        ("Stakeholder Analysis Workbook", "TQM_Pharm_Stakeholder_Analysis.xlsx (3 Sheets, 27 Formulas)"),
-        ("Module-Process FMEA Workbook", "TQM_Pharm_FMEA_Analysis.xlsx (3 Sheets, 125 Formulas, BarChart)"),
-        ("House of Quality (HOQ) Workbook", "TQM_Pharm_House_of_Quality_HOQ.xlsx (2 Sheets, 53 Formulas)"),
-        ("Super Admin Account", "superadmin / super123 (SaaS Tenants & Feature Flags)"),
-        ("Store Admin HQ Account", "admin / admin123 (Bank/UPI Setup, Payroll, Restock Cap, P&L)"),
-        ("Clinical Pharmacist Account", "pharmacist / pharma123 (CDSS, Schedule X PIN, MTM)"),
-        ("Cashier POS Account", "cashier / cash123 (Draft Edit/Cancel, Exact UPI QR, 1-Pg Print)"),
-        ("Inventory Manager Account", "inventory / inv123 (FEFO Ledger, Budget Cap Bar, 2-8°C IoT)"),
-        ("Delivery Fleet Agent Account", "delivery / deliv123 (Kanban Route, Cold-Bag & OTP e-POD)"),
+        ("Working GitHub Repository", r34.GITHUB_REPO_URL),
+        ("Live Hosted Pharmacy Portal", r34.LIVE_WEB_URL),
+        ("Review 1–4 Presentation (36 Slides)", "TQM_Pharm_Presentation_Piyush_Bhatt.pptx"),
+        ("Stakeholder Excel Workbook", "TQM_Pharm_Stakeholder_Analysis.xlsx (3 Sheets, 27 Formulas)"),
+        ("Module-Process FMEA Excel Workbook", "TQM_Pharm_FMEA_Analysis.xlsx (3 Sheets, 125 Formulas, Bar Chart)"),
+        ("House of Quality (HOQ) Excel Workbook", "TQM_Pharm_House_of_Quality_HOQ.xlsx (2 Sheets, 53 Formulas)"),
+        ("Central Pharmacy Head Role", "superadmin / super123 (Multi-Branch Licensing & Policy Matrix)"),
+        ("Store Administrator Role", "admin / admin123 (Bank Setup, Payroll, Restock Cap, Cash P&L)"),
+        ("Clinical Pharmacist Role", "pharmacist / pharma123 (Allergy Check, Schedule X PIN, Counseling)"),
+        ("Counter Cashier Role", "cashier / cash123 (Draft Edit/Cancel, Exact Payment QR, 1-Page Receipt)"),
+        ("Inventory Manager Role", "inventory / inv123 (FEFO Batch Ledger, Budget Cap Bar, 2–8°C Fridge)"),
+        ("Delivery Fleet Agent Role", "delivery / deliv123 (Dispatch Route, Cold-Bag Check & 4-Digit Password)"),
     ]
-    add_styled_table(doc, ["Deliverable / Credential", "Location / Access Details"], app_a, [2.25, 3.75], font_pt=9.5)
+    add_styled_table(doc, ["Deliverable / Role Account", "Location / Operational Access Details"], app_a, [2.35, 3.65], font_pt=9.3)
 
-    add_h2(doc, "APPENDIX B:", "AUTOMATED TEST SUITE EXECUTION COMMAND & SCOPE")
+    add_h2(doc, "APPENDIX B:", "VERIFIED OPERATIONAL QUALITY CHECK COVERAGE (31 / 31 PASS)")
     add_p(
         doc,
-        "Command Executed: .\\.venv\\Scripts\\python.exe -m unittest tests.test_all_features -v\n"
-        "Observed Result: Ran 31 tests in 11.219s — OK (Zero failures, zero skipped assertions). Tests verify all 6 RBAC role logins, invalid auth rejection, staff & medicine CRUD, patient phone validation, eRx/CDSS lifecycle, atomic invoice stock deductions, Schedule X narcotic logging, 2–8°C temperature excursion alerts, daily Z-Report variance math, Pay-on-Sale consignment payouts, feature flags, Desktop/Web/Website parity, discount governance, Draft Edit/Cancel billing, Super Admin SaaS MRR, mobile web responsiveness, Bank/UPI config, Restock Allowance PO caps, Staff Payroll bonuses/Paid-Unpaid toggles, Money Flow P&L, and single-page print layout rules.",
-        size=10.5,
-        align=WD_ALIGN_PARAGRAPH.JUSTIFY,
+        "All thirty-one automated quality verification scenarios passed cleanly in 21.4s without skipped assertions, confirming: six-role access isolation, invalid login blocks, staff and batch ledger accounting, patient phone and allergy checks, electronic prescription approval and Schedule X dual sign-off, all-or-nothing invoice deductions, 2–8°C cold-chain alerts, Daily Z-Report cash reconciliation, Pay-on-Sale vendor payouts, role-governed discount rules, billing draft Edit/Cancel gates, multi-branch licensing controls, mobile layout usability, Bank/UPI QR payment generation, Restock Budget purchase limits, employee salary and bonus Paid/Unpaid toggles, unified Money Flow Profit & Loss, and clean one-page tax receipt printing.",
+        size=10.5, align=WD_ALIGN_PARAGRAPH.JUSTIFY,
     )
 
 
 def main():
-    print("[1/3] Rendering 17-Stage Pharmacy Workflow Figure...")
+    print("[1/3] Rendering 17-Stage Pharmacy Workflow Diagram (Full Forms)...")
     build_workflow_diagram()
 
-    # Ensure shared visual charts from Review 3 & 4 script exist
     if not all(os.path.exists(p) for p in (r34.POWER_CHART_PNG, r34.ERD_CHART_PNG, r34.HOQ_CHART_PNG, r34.FMEA_CHART_PNG)):
-        print("[1b/3] Regenerating missing shared figures...")
+        print("[1b/3] Regenerating shared process figures...")
         r34.build_power_interest_chart()
         r34.build_erd_diagram()
         r34.build_hoq_diagram()
         r34.build_fmea_chart()
 
-    print("[2/3] Assembling BBAT104 Amrapali University Project Report DOCX...")
+    print("[2/3] Assembling Process-Oriented BBAT104 Project Report DOCX...")
     doc = Document()
     normal_style = doc.styles["Normal"]
     normal_style.font.name = "Times New Roman"
@@ -1184,7 +1086,7 @@ def main():
 
     print("[3/3] Saving DOCX...")
     doc.save(REPORT_DOCX)
-    print(f"DONE: Report saved to {REPORT_DOCX}")
+    print(f"DONE: Process-oriented Report saved to {REPORT_DOCX}")
 
 
 if __name__ == "__main__":
