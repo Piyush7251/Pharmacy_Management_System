@@ -740,6 +740,7 @@ def build_body_chapters(doc: Document):
     )
 
     n_voc = len(r34.VOC_WHATS)
+    n_how = len(r34.TECH_HOWS)
     avg_tqm = sum(v[2] for v in r34.VOC_WHATS) / float(n_voc)
     avg_marg = sum(v[3] for v in r34.VOC_WHATS) / float(n_voc)
     avg_ev = sum(v[4] for v in r34.VOC_WHATS) / float(n_voc)
@@ -750,9 +751,9 @@ def build_body_chapters(doc: Document):
     add_h3(doc, "3.7.1", "House of Quality (HOQ) — Quality Function Deployment (QFD)")
     add_p(
         doc,
-        f"A standard six-room House of Quality matrix was constructed in TQM_Pharm_House_of_Quality_HOQ.xlsx linking {n_voc} industry-standard Voice of Customer requirements (WHATs) against ten TQM process controls (HOWs), complete with a triangular correlation roof (++ strong synergy, + synergy, - speed-vs-safety trade-off), Planned Targets, Improvement Ratios, and an objective multi-competitor benchmark comparing TQM Pharm Enterprise ({avg_tqm:.1f}/5) against eVitalRx Pharmacy ({avg_ev:.1f}/5), Marg ERP Pharmacy ({avg_marg:.1f}/5), RetailGraph ({avg_rg:.1f}/5), and Paper Registers ({avg_pap:.1f}/5) (Figure 3.3). Rather than scoring TQM Pharm at the ceiling across every row, the matrix objectively records competitor leads in pre-loaded national drug catalogs, native consumer mobile apps, offline desktop multi-year ledgers, and direct bank/tax portal interfaces (generating >1.00x Improvement Ratios for future releases), while TQM Pharm leads decisively on clinical allergy blocking, 2–8°C cold-chain control, expired returnable vs non-returnable disposition, customer delivery password proof, restock budget caps, and staff payroll governance.",
+        f"A standard six-room House of Quality matrix was constructed in TQM_Pharm_House_of_Quality_HOQ.xlsx linking {n_voc} industry-standard Voice of Customer requirements (WHATs) against {n_how} TQM process controls (HOWs), complete with a triangular correlation roof (++ strong synergy, + synergy, - speed-vs-safety trade-off), Planned Targets, Improvement Ratios, and an objective multi-competitor benchmark comparing TQM Pharm Enterprise ({avg_tqm:.1f}/5) against Marg ERP Pharmacy ({avg_marg:.1f}/5), eVitalRx Pharmacy ({avg_ev:.1f}/5), RetailGraph ({avg_rg:.1f}/5), and Paper Registers ({avg_pap:.1f}/5) (Figure 3.3). Rather than scoring TQM Pharm at the ceiling across every row, the matrix objectively records competitor leads in pre-loaded national drug catalogs, native consumer mobile apps, offline desktop multi-year ledgers, and direct bank/tax portal interfaces (generating >1.00x Improvement Ratios for future releases), while TQM Pharm leads decisively on clinical allergy blocking, 2–8°C cold-chain control, expired returnable vs non-returnable disposition, customer delivery password proof, restock budget caps, and staff payroll governance.",
     )
-    add_figure(doc, r34.HOQ_CHART_PNG, f"Figure 3.3: Standard House of Quality (HOQ / QFD) Matrix Linking {n_voc} Industry VOCs to 10 Process HOWs", width_in=5.9)
+    add_figure(doc, r34.HOQ_CHART_PNG, f"Figure 3.3: Standard House of Quality (HOQ / QFD) Matrix Linking {n_voc} Industry VOCs to {n_how} Process HOWs", width_in=5.9)
 
     add_h3(doc, "3.7.2", "Perpetual Inventory Ledger Equation & Just-In-Time (JIT) Replenishment")
     add_p(
