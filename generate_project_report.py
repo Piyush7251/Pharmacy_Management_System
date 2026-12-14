@@ -725,24 +725,34 @@ def build_body_chapters(doc: Document):
     )
 
     add_h2(doc, "3.6", "Voice of Customer (VOC) & Critical-to-Quality (CTQ) Requirements")
-    t33_rows = [[f"VOC-{i+1}", v[0], str(v[1]), r34.TECH_HOWS[i][0], r34.TECH_HOWS[i][2]] for i, v in enumerate(r34.VOC_WHATS)]
+    t33_rows = []
+    for i, v in enumerate(r34.VOC_WHATS):
+        best_j = r34.HOQ_REL[i].index(max(r34.HOQ_REL[i]))
+        t33_rows.append([f"VOC-{i+1}", v[0], str(v[1]), r34.TECH_HOWS[best_j][0], r34.TECH_HOWS[best_j][2]])
     add_styled_table(
         doc,
-        ["ID", "Voice of Customer Requirement (WHAT)", "Wt", "TQM Process Control (CTQ / HOW)", "Measurable Target Specification"],
+        ["ID", "Voice of Customer Requirement (WHAT)", "Wt", "Primary TQM Control (CTQ / HOW)", "Measurable Target Specification"],
         t33_rows,
-        [0.55, 2.0, 0.38, 1.67, 1.4],
-        font_pt=8.2,
+        [0.55, 2.05, 0.38, 1.62, 1.4],
+        font_pt=7.8,
         center_cols={0, 2},
-        caption="Table 3.3: Voice of Customer (VOC) to Critical-to-Quality (CTQ) Engineering Mapping",
+        caption=f"Table 3.3: 20-Item Voice of Customer (VOC) to Critical-to-Quality (CTQ) Engineering Mapping",
     )
+
+    n_voc = len(r34.VOC_WHATS)
+    avg_tqm = sum(v[2] for v in r34.VOC_WHATS) / float(n_voc)
+    avg_marg = sum(v[3] for v in r34.VOC_WHATS) / float(n_voc)
+    avg_ev = sum(v[4] for v in r34.VOC_WHATS) / float(n_voc)
+    avg_rg = sum(v[5] for v in r34.VOC_WHATS) / float(n_voc)
+    avg_pap = sum(v[6] for v in r34.VOC_WHATS) / float(n_voc)
 
     add_h2(doc, "3.7", "Quality Tools Applied")
     add_h3(doc, "3.7.1", "House of Quality (HOQ) — Quality Function Deployment (QFD)")
     add_p(
         doc,
-        "A six-room House of Quality matrix was constructed in TQM_Pharm_House_of_Quality_HOQ.xlsx linking ten weighted customer requirements (WHATs) against ten TQM process controls (HOWs), complete with a triangular correlation roof (++ strong synergy, + synergy, - speed-vs-safety trade-off) and direct multi-competitor benchmarking against eVitalRx Pharmacy (average 3.5/5), Marg ERP Pharmacy (average 3.3/5), RetailGraph (average 3.1/5), and Paper Registers (average 1.4/5), where TQM Pharm Enterprise achieved 5.0/5 coverage (Figure 3.3). A dedicated 20-capability benchmark sheet in the workbook confirms full process parity across commercial retail features—Goods and Services Tax GSTR-1 export, fast counter billing, Return Medicine Hub with partial-quantity restock, Salt Substitute Finder, vendor spreadsheet purchase bill import with 180-day shelf-life validation, Fast/Slow/Non-Moving velocity control, Schedule H1 sale register, automated internal tax audit, expired returnable vs non-returnable bulk supplier returns, connected bank auto-reconciliation, WhatsApp alerts, Promise Orders, and barcode-free billing—while leading in clinical allergy blocking, 2–8°C cold-chain monitoring, customer handover password proof, and multi-branch governance.",
+        f"A standard six-room House of Quality matrix was constructed in TQM_Pharm_House_of_Quality_HOQ.xlsx linking {n_voc} industry-standard Voice of Customer requirements (WHATs) against ten TQM process controls (HOWs), complete with a triangular correlation roof (++ strong synergy, + synergy, - speed-vs-safety trade-off), Planned Targets, Improvement Ratios, and an objective multi-competitor benchmark comparing TQM Pharm Enterprise ({avg_tqm:.1f}/5) against eVitalRx Pharmacy ({avg_ev:.1f}/5), Marg ERP Pharmacy ({avg_marg:.1f}/5), RetailGraph ({avg_rg:.1f}/5), and Paper Registers ({avg_pap:.1f}/5) (Figure 3.3). Rather than scoring TQM Pharm at the ceiling across every row, the matrix objectively records competitor leads in pre-loaded national drug catalogs, native consumer mobile apps, offline desktop multi-year ledgers, and direct bank/tax portal interfaces (generating >1.00x Improvement Ratios for future releases), while TQM Pharm leads decisively on clinical allergy blocking, 2–8°C cold-chain control, expired returnable vs non-returnable disposition, customer delivery password proof, restock budget caps, and staff payroll governance.",
     )
-    add_figure(doc, r34.HOQ_CHART_PNG, "Figure 3.3: House of Quality (HOQ / QFD) Matrix Linking 10 Customer WHATs to 10 Process HOWs", width_in=5.9)
+    add_figure(doc, r34.HOQ_CHART_PNG, f"Figure 3.3: Standard House of Quality (HOQ / QFD) Matrix Linking {n_voc} Industry VOCs to 10 Process HOWs", width_in=5.9)
 
     add_h3(doc, "3.7.2", "Perpetual Inventory Ledger Equation & Just-In-Time (JIT) Replenishment")
     add_p(
@@ -979,7 +989,7 @@ def build_body_chapters(doc: Document):
     add_h2(doc, "5.3", "Quality Improvement Achieved")
     add_p(
         doc,
-        f"Structured Stakeholder Analysis, six-room House of Quality (HOQ) alignment, and twenty-row Module-Process FMEA risk mitigation reduced mean operational Risk Priority Number by {mean_red:.1f}% ({avg_init:.1f} to {avg_rev:.1f}) and raised customer value coverage to 5.0/5 against 3.5/5 for eVitalRx Pharmacy, 3.3/5 for Marg ERP Pharmacy, 3.1/5 for RetailGraph, and 1.4/5 for paper registers.",
+        f"Structured Stakeholder Analysis, a {n_voc}-VOC industry-standard House of Quality (HOQ) alignment with Planned Targets and Improvement Ratios, and a twenty-row Module-Process FMEA mitigation plan reduced mean operational Risk Priority Number by {mean_red:.1f}% ({avg_init:.1f} to {avg_rev:.1f}) and achieved {avg_tqm:.1f}/5 overall customer value coverage against {avg_ev:.1f}/5 for eVitalRx Pharmacy, {avg_marg:.1f}/5 for Marg ERP Pharmacy, {avg_rg:.1f}/5 for RetailGraph, and {avg_pap:.1f}/5 for paper registers.",
     )
 
     add_h2(doc, "5.4", "Limitations")
