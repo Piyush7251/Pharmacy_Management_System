@@ -7,6 +7,7 @@ patients, suppliers, purchase orders, narcotic NDPS register, and cold chain log
 
 import sqlite3
 import os
+import re
 import json
 import secrets
 from datetime import datetime, timedelta
@@ -3727,3 +3728,322 @@ def send_whatsapp_refill_reminder(refill_id: str) -> Tuple[bool, Dict[str, Any]]
         return True, dict(cur.fetchone())
     finally:
         conn.close()
+
+
+# --- 18. REMAINING MARG ERP FEATURES: SALT SUBSTITUTES, CSV PURCHASE IMPORT, FSN ANALYSIS, SCHEDULE H1 & GST AUDIT ---
+
+
+def find_medicine_substitutes(med_id: str) -> Dict[str, Any]:
+    """Find alternative in-stock medicines sharing generic salt or therapeutic category."""
+    clean_id = str(med_id or "").strip()
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM medicines ORDER BY days_to_expiry ASC")
+    all_meds = [dict(r) for r in cur.fetchall()]
+    conn.close()
+
+    target = next((m for m in all_meds if m.get("id") == clean_id), None)
+    if not target:
+        return {"target": None, "substitutes": [], "error": f"Medicine '{clean_id}' not found."}
+
+    target_gen = str(target.get("generic") or "").strip().lower()
+    target_cat = str(target.get("category") or "").strip().lower()
+    target_mrp = float(target.get("mrp") or 0.0)
+    gen_tokens = [t for t in re.split(r"[\s+/,\-]+", target_gen) if len(t) >= 4]
+    primary_salt = gen_tokens[0] if gen_tokens else target_gen
+
+    subs: List[Dict[str, Any]] = []
+    for m in all_meds:
+        if m.get("id") == clean_id:
+            continue
+        if int(m.get("stock") or 0) <= 0 or int(m.get("days_to_expiry") or 0) <= 0:
+            continue
+        m_gen = str(m.get("generic") or "").strip().lower()
+        m_cat = str(m.get("category") or "").strip().lower()
+        is_exact_salt = bool(target_gen and (m_gen == target_gen or (len(primary_salt) >= 4 and primary_salt in m_gen)))
+        is_same_cat = bool(target_cat and m_cat == target_cat)
+        if not (is_exact_salt or is_same_cat):
+            continue
+
+        sub_mrp = float(m.get("mrp") or 0.0)
+        savings = round(target_mrp - sub_mrp, 2)
+        savings_pct = round((savings / target_mrp) * 100.0, 1) if target_mrp > 0 else 0.0
+        subs.append({
+            **m,
+            "match_type": "Exact Salt Match" if is_exact_salt else "Same Therapeutic Class",
+            "savings_per_unit": savings,
+            "savings_pct": savings_pct,
+        })
+
+    subs.sort(key=lambda x: (0 if x["match_type"] == "Exact Salt Match" else 1, float(x.get("mrp") or 0.0)))
+    return {"target": target, "substitutes": subs}
+
+
+def import_supplier_purchase_csv(
+    rows: List[Dict[str, Any]],
+    supplier_name: str = "MedLife Pharma Distributors",
+) -> Tuple[bool, Dict[str, Any]]:
+    """Bulk import supplier purchase invoice rows into FEFO inventory, enforcing the 180-day shelf-life gate."""
+    if not isinstance(rows, list) or len(rows) == 0:
+        return False, {"error": "Upload at least one valid CSV/table row to import."}
+
+    today = datetime.now().date()
+    imported_count = 0
+    skipped_reasons: List[str] = []
+    total_cost = 0.0
+
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        for idx, raw in enumerate(rows, start=1):
+            if not isinstance(raw, dict):
+                skipped_reasons.append(f"Row {idx}: invalid row object.")
+                continue
+            name = str(raw.get("name") or "").strip()[:120]
+            batch = str(raw.get("batch") or "").strip()[:40]
+            expiry_str = str(raw.get("expiry") or "").strip()[:20]
+            generic = str(raw.get("generic") or name).strip()[:120]
+            category = str(raw.get("category") or "General Medicine").strip()[:80]
+            schedule = str(raw.get("schedule") or "OTC").strip()[:20]
+            rack = str(raw.get("rack") or "R-01").strip()[:20]
+            cold_chain = 1 if str(raw.get("cold_chain") or "").strip().lower() in ("1", "true", "yes") else 0
+
+            if len(name) < 2 or len(batch) < 2:
+                skipped_reasons.append(f"Row {idx}: missing medicine name or batch number.")
+                continue
+            try:
+                qty = int(float(raw.get("qty") or 0))
+                mrp = round(float(raw.get("mrp") or 0.0), 2)
+                cost = round(float(raw.get("cost_price") or (mrp * 0.7)), 2)
+            except (TypeError, ValueError):
+                skipped_reasons.append(f"Row {idx} ({name}): invalid qty/mrp/cost.")
+                continue
+            if qty <= 0 or mrp <= 0:
+                skipped_reasons.append(f"Row {idx} ({name}): qty and MRP must be positive.")
+                continue
+
+            try:
+                exp_dt = datetime.strptime(expiry_str, "%Y-%m-%d").date()
+            except ValueError:
+                skipped_reasons.append(f"Row {idx} ({name}): expiry '{expiry_str}' must be YYYY-MM-DD.")
+                continue
+            days_left = (exp_dt - today).days
+            if days_left < 180:
+                skipped_reasons.append(f"Row {idx} ({name}, Batch {batch}): rejected by 180-day shelf-life gate ({days_left} days left).")
+                continue
+
+            cur.execute("SELECT id, stock FROM medicines WHERE LOWER(name) = LOWER(?) AND LOWER(batch) = LOWER(?)", (name, batch))
+            existing = cur.fetchone()
+            if existing:
+                new_stock = int(existing["stock"] or 0) + qty
+                cur.execute("UPDATE medicines SET stock = ?, cost_price = ?, mrp = ? WHERE id = ?", (new_stock, cost, mrp, existing["id"]))
+            else:
+                new_id = f"MED-IMP-{datetime.now().strftime('%H%M%S')}-{secrets.token_hex(2).upper()}"
+                cur.execute("""
+                INSERT INTO medicines (id, name, generic, category, schedule, manufacturer, batch, expiry, days_to_expiry, stock, unit, mrp, cost_price, gst_pct, rack, cold_chain, interactions)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'strip', ?, ?, 12.0, ?, ?, '[]')
+                """, (new_id, name, generic, category, schedule, str(supplier_name or "MedLife Pharma Distributors")[:80], batch, expiry_str, days_left, qty, mrp, cost, rack, cold_chain))
+
+            imported_count += 1
+            total_cost += round(qty * cost, 2)
+
+        conn.commit()
+        return True, {
+            "imported_count": imported_count,
+            "skipped_count": len(skipped_reasons),
+            "skipped_reasons": skipped_reasons,
+            "total_cost": round(total_cost, 2),
+            "supplier_name": str(supplier_name or "MedLife Pharma Distributors"),
+        }
+    finally:
+        conn.close()
+
+
+def get_fsn_stock_analysis() -> Dict[str, Any]:
+    """Classify inventory SKUs into Fast-Moving, Slow-Moving, and Non-Moving (dead stock) bands."""
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM medicines ORDER BY name ASC")
+    meds = [dict(r) for r in cur.fetchall()]
+    cur.execute("SELECT items_json FROM invoices")
+    inv_rows = cur.fetchall()
+    conn.close()
+
+    sold_by_id: Dict[str, int] = {}
+    sold_by_name: Dict[str, int] = {}
+    for row in inv_rows:
+        try:
+            items = json.loads(row["items_json"] or "[]")
+        except Exception:
+            items = []
+        for it in items:
+            qty = int(it.get("qty") or 0)
+            mid = str(it.get("med_id") or "").strip()
+            mname = str(it.get("name") or "").strip().lower()
+            if mid:
+                sold_by_id[mid] = sold_by_id.get(mid, 0) + qty
+            if mname:
+                sold_by_name[mname] = sold_by_name.get(mname, 0) + qty
+
+    fast_cnt = 0
+    slow_cnt = 0
+    non_cnt = 0
+    dead_val = 0.0
+    analyzed: List[Dict[str, Any]] = []
+    for m in meds:
+        mid = str(m.get("id") or "")
+        mname_l = str(m.get("name") or "").strip().lower()
+        sold_qty = max(sold_by_id.get(mid, 0), sold_by_name.get(mname_l, 0))
+        stock_qty = int(m.get("stock") or 0)
+        cost = float(m.get("cost_price") or round(float(m.get("mrp") or 0.0) * 0.7, 2))
+        stk_val = round(stock_qty * cost, 2)
+
+        if sold_qty >= 5:
+            mv = "Fast-Moving"
+            action = "Auto-Reorder Priority"
+            fast_cnt += 1
+        elif sold_qty >= 1:
+            mv = "Slow-Moving"
+            action = "Monitor Shelf Turnover"
+            slow_cnt += 1
+        else:
+            mv = "Non-Moving"
+            action = "Clearance Discount / Return"
+            non_cnt += 1
+            dead_val += stk_val
+
+        analyzed.append({
+            "id": mid,
+            "name": m.get("name", ""),
+            "generic": m.get("generic", ""),
+            "category": m.get("category", ""),
+            "batch": m.get("batch", ""),
+            "stock": stock_qty,
+            "cost_price": round(cost, 2),
+            "mrp": round(float(m.get("mrp") or 0.0), 2),
+            "sold_qty": sold_qty,
+            "stock_value": stk_val,
+            "movement_class": mv,
+            "recommended_action": action,
+        })
+
+    analyzed.sort(key=lambda x: (-x["sold_qty"], -x["stock_value"]))
+    return {
+        "fast_count": fast_cnt,
+        "slow_count": slow_cnt,
+        "non_moving_count": non_cnt,
+        "dead_stock_value": round(dead_val, 2),
+        "items": analyzed,
+    }
+
+
+def get_schedule_h1_register() -> Dict[str, Any]:
+    """Generate statutory Schedule H / H1 dispensed medicine register across sales invoices."""
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT id, name, generic, schedule, batch FROM medicines")
+    med_rows = [dict(r) for r in cur.fetchall()]
+    cur.execute("SELECT invoice_id, timestamp, patient_name, cashier_name, items_json FROM invoices ORDER BY timestamp DESC")
+    invs = [dict(r) for r in cur.fetchall()]
+    conn.close()
+
+    by_id = {m["id"]: m for m in med_rows}
+    by_name = {str(m["name"] or "").strip().lower(): m for m in med_rows}
+
+    entries: List[Dict[str, Any]] = []
+    for inv in invs:
+        try:
+            items = json.loads(inv.get("items_json") or "[]")
+        except Exception:
+            items = []
+        for it in items:
+            med_info = by_id.get(str(it.get("med_id") or "")) or by_name.get(str(it.get("name") or "").strip().lower()) or {}
+            sched = str(med_info.get("schedule") or it.get("schedule") or "").strip()
+            sched_u = sched.upper()
+            if sched_u in ("H", "H1") or "H1" in sched_u or "SCHEDULE H" in sched_u:
+                entries.append({
+                    "invoice_id": inv.get("invoice_id", ""),
+                    "date": inv.get("timestamp", ""),
+                    "patient_name": inv.get("patient_name", "Counter Customer"),
+                    "medicine_name": it.get("name") or med_info.get("name", ""),
+                    "generic": med_info.get("generic", ""),
+                    "schedule": sched,
+                    "batch": it.get("batch") or med_info.get("batch", ""),
+                    "qty": int(it.get("qty") or 1),
+                    "amount": round(float(it.get("amount") or (float(it.get("rate") or 0.0) * int(it.get("qty") or 1))), 2),
+                    "cashier_name": inv.get("cashier_name", "Staff"),
+                })
+
+    return {"total_entries": len(entries), "entries": entries}
+
+
+def run_internal_gst_audit() -> Dict[str, Any]:
+    """Run automated pre-filing GST internal audit on all invoices and credit notes."""
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT invoice_id, timestamp, patient_name, subtotal, gst_amount, total_amount FROM invoices ORDER BY timestamp DESC")
+    invs = [dict(r) for r in cur.fetchall()]
+    cur.execute("SELECT return_id, invoice_id, refund_amount FROM sales_returns")
+    rets = [dict(r) for r in cur.fetchall()]
+    conn.close()
+
+    ret_by_inv: Dict[str, float] = {}
+    for r in rets:
+        iid = str(r.get("invoice_id") or "")
+        ret_by_inv[iid] = ret_by_inv.get(iid, 0.0) + float(r.get("refund_amount") or 0.0)
+
+    findings: List[Dict[str, str]] = []
+    passed = 0
+    warn_cnt = 0
+    err_cnt = 0
+    for inv in invs:
+        iid = inv.get("invoice_id", "")
+        sub = float(inv.get("subtotal") or 0.0)
+        gst = float(inv.get("gst_amount") or 0.0)
+        tot = float(inv.get("total_amount") or 0.0)
+        pat = str(inv.get("patient_name") or "").strip()
+        inv_ok = True
+
+        if tot <= 0 or sub < 0 or gst < 0:
+            err_cnt += 1
+            inv_ok = False
+            findings.append({
+                "severity": "ERROR",
+                "doc_id": iid,
+                "category": "Negative / Zero Tax Value",
+                "message": f"Invoice {iid} has invalid amounts (Subtotal ₹{sub:.2f}, GST ₹{gst:.2f}, Total ₹{tot:.2f}).",
+            })
+        if ret_by_inv.get(iid, 0.0) > tot + 0.01:
+            err_cnt += 1
+            inv_ok = False
+            findings.append({
+                "severity": "ERROR",
+                "doc_id": iid,
+                "category": "Excess Credit Note Refund",
+                "message": f"Refunds on {iid} (₹{ret_by_inv[iid]:.2f}) exceed invoice value (₹{tot:.2f}).",
+            })
+        if tot >= 2000.0 and (not pat or pat.lower().startswith("walk-in")):
+            warn_cnt += 1
+            inv_ok = False
+            findings.append({
+                "severity": "WARNING",
+                "doc_id": iid,
+                "category": "Missing High-Value Recipient Details",
+                "message": f"Invoice {iid} (₹{tot:.2f}) uses generic Walk-in label without named recipient.",
+            })
+        if inv_ok:
+            passed += 1
+
+    total_inv = len(invs)
+    score_pct = round((passed / total_inv) * 100.0, 1) if total_inv > 0 else 100.0
+    return {
+        "success": True,
+        "total_invoices_checked": total_inv,
+        "total_returns_checked": len(rets),
+        "passed_count": passed,
+        "warning_count": warn_cnt,
+        "error_count": err_cnt,
+        "filing_ready": err_cnt == 0,
+        "readiness_score_pct": score_pct,
+        "findings": findings,
+    }

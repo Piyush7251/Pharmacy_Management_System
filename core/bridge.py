@@ -43,6 +43,8 @@ from core.db import (
     get_supplier_returns, create_supplier_expiry_return,
     export_gstr1_report, get_bank_reconciliation, reconcile_bank_entry,
     send_whatsapp_refill_reminder,
+    find_medicine_substitutes, import_supplier_purchase_csv,
+    get_fsn_stock_analysis, get_schedule_h1_register, run_internal_gst_audit,
 )
 from config.settings import get_settings, save_settings, save_settings_validated, reset_to_defaults
 from core.validators import (
@@ -1417,3 +1419,40 @@ class PharmacyBridge:
             )
             return {"success": True, "refill": res}
         return {"success": False, "error": res.get("error", "Failed to send refill reminder.")}
+
+    # --- 18. REMAINING MARG ERP FEATURES: SUBSTITUTES, CSV PURCHASE IMPORT, FSN, SCHEDULE H1 & GST AUDIT ---
+
+    def find_medicine_substitutes(self, med_id: str) -> Dict[str, Any]:
+        """Find in-stock alternative medicines matching generic salt or therapeutic category."""
+        return find_medicine_substitutes(med_id)
+
+    def import_supplier_purchase_csv(self, rows: List[Dict[str, Any]], supplier_name: str = "MedLife Pharma Distributors") -> Dict[str, Any]:
+        """Import supplier CSV purchase bill rows into inventory (Inventory / Admin Only)."""
+        if self._current_user and self._current_user.get("role") not in ("Inventory Manager", "Admin", "Store Admin", "Super Admin"):
+            return {"success": False, "error": "Access Denied: Only Inventory Manager or Store Admin can import supplier purchase bills."}
+        actor = self._current_user.get("name", "Inventory Manager") if self._current_user else "Inventory Manager"
+        ok, res = import_supplier_purchase_csv(rows, supplier_name=supplier_name)
+        if ok:
+            log_activity(
+                action="Supplier CSV Purchase Imported",
+                details=f"{actor} imported {res['imported_count']} batches from {res['supplier_name']} (Cost ₹{res['total_cost']:,.2f}; Skipped {res['skipped_count']}).",
+                user_name=actor,
+                role=self._current_user.get("role", "Inventory Manager") if self._current_user else "Inventory Manager",
+                level="INFO",
+            )
+            return {"success": True, **res}
+        return {"success": False, "error": res.get("error", "Failed to import supplier CSV.")}
+
+    def get_fsn_stock_analysis(self) -> Dict[str, Any]:
+        """Return Fast-Moving, Slow-Moving, and Non-Moving stock classification."""
+        return get_fsn_stock_analysis()
+
+    def get_schedule_h1_register(self) -> Dict[str, Any]:
+        """Return statutory Schedule H / H1 dispensed medicine log."""
+        return get_schedule_h1_register()
+
+    def run_internal_gst_audit(self) -> Dict[str, Any]:
+        """Run pre-filing internal GST discrepancy checks across invoices and credit notes."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Store Admin", "Super Admin", "Cashier"):
+            return {"success": False, "error": "Access Denied: Internal GST Audit requires Cashier or Admin clearance."}
+        return run_internal_gst_audit()

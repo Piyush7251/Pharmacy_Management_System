@@ -2874,6 +2874,222 @@
             const db = getDb();
             appendAudit(db, action, details, getStoredUser(), level);
             writeRawDb(db);
+        },
+
+        // --- 18. REMAINING MARG ERP FEATURES ---
+
+        find_medicine_substitutes(medId) {
+            const db = getDb();
+            const cleanId = String(medId || "").trim();
+            const meds = db.medicines || [];
+            const target = meds.find((m) => m.id === cleanId);
+            if (!target) return { target: null, substitutes: [], error: `Medicine '${cleanId}' not found.` };
+            const tGen = String(target.generic || "").trim().toLowerCase();
+            const tCat = String(target.category || "").trim().toLowerCase();
+            const tMrp = Number(target.mrp || 0);
+            const tokens = tGen.split(/[\s+/,\-]+/).filter((t) => t.length >= 4);
+            const primarySalt = tokens[0] || tGen;
+
+            const subs = [];
+            meds.forEach((m) => {
+                if (m.id === cleanId || (Number(m.stock) || 0) <= 0 || (Number(m.days_to_expiry) || 0) <= 0) return;
+                const mGen = String(m.generic || "").trim().toLowerCase();
+                const mCat = String(m.category || "").trim().toLowerCase();
+                const isExact = Boolean(tGen && (mGen === tGen || (primarySalt.length >= 4 && mGen.includes(primarySalt))));
+                const isSameCat = Boolean(tCat && mCat === tCat);
+                if (!isExact && !isSameCat) return;
+                const subMrp = Number(m.mrp || 0);
+                const savings = Number((tMrp - subMrp).toFixed(2));
+                const savingsPct = tMrp > 0 ? Number(((savings / tMrp) * 100).toFixed(1)) : 0;
+                subs.push(Object.assign(deepClone(m), {
+                    match_type: isExact ? "Exact Salt Match" : "Same Therapeutic Class",
+                    savings_per_unit: savings,
+                    savings_pct: savingsPct
+                }));
+            });
+            subs.sort((a, b) => {
+                const ar = a.match_type === "Exact Salt Match" ? 0 : 1;
+                const br = b.match_type === "Exact Salt Match" ? 0 : 1;
+                return ar !== br ? ar - br : (Number(a.mrp || 0) - Number(b.mrp || 0));
+            });
+            return { target: deepClone(target), substitutes: subs };
+        },
+
+        import_supplier_purchase_csv(rows, supplierName = "MedLife Pharma Distributors") {
+            const check = requireRoles(["Inventory Manager", "Admin", "Store Admin", "Super Admin"], "Access Denied: Only Inventory Manager or Store Admin can import supplier purchase bills.");
+            if (!check.ok) return { success: false, error: check.err };
+            if (!Array.isArray(rows) || rows.length === 0) return { success: false, error: "Upload at least one valid CSV/table row to import." };
+
+            const db = getDb();
+            const todayMs = new Date(todayDate()).getTime();
+            let importedCount = 0;
+            const skippedReasons = [];
+            let totalCost = 0;
+            const supLabel = String(supplierName || "MedLife Pharma Distributors").slice(0, 80);
+
+            rows.forEach((raw, idx) => {
+                const rNo = idx + 1;
+                if (!raw || typeof raw !== "object") { skippedReasons.push(`Row ${rNo}: invalid row object.`); return; }
+                const name = String(raw.name || "").trim().slice(0, 120);
+                const batch = String(raw.batch || "").trim().slice(0, 40);
+                const expiryStr = String(raw.expiry || "").trim().slice(0, 20);
+                const generic = String(raw.generic || name).trim().slice(0, 120);
+                const category = String(raw.category || "General Medicine").trim().slice(0, 80);
+                const schedule = String(raw.schedule || "OTC").trim().slice(0, 20);
+                const rack = String(raw.rack || "R-01").trim().slice(0, 20);
+                const coldChain = ["1", "true", "yes"].includes(String(raw.cold_chain || "").trim().toLowerCase());
+                if (name.length < 2 || batch.length < 2) { skippedReasons.push(`Row ${rNo}: missing medicine name or batch.`); return; }
+                const qty = parseInt(Number(raw.qty || 0), 10);
+                const mrp = Number(Number(raw.mrp || 0).toFixed(2));
+                const cost = Number(Number(raw.cost_price || (mrp * 0.7)).toFixed(2));
+                if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(mrp) || mrp <= 0) {
+                    skippedReasons.push(`Row ${rNo} (${name}): qty and MRP must be positive.`);
+                    return;
+                }
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(expiryStr)) {
+                    skippedReasons.push(`Row ${rNo} (${name}): expiry '${expiryStr}' must be YYYY-MM-DD.`);
+                    return;
+                }
+                const daysLeft = Math.round((new Date(expiryStr).getTime() - todayMs) / 86400000);
+                if (!Number.isFinite(daysLeft) || daysLeft < 180) {
+                    skippedReasons.push(`Row ${rNo} (${name}, Batch ${batch}): rejected by 180-day shelf-life gate (${daysLeft} days left).`);
+                    return;
+                }
+                const existing = (db.medicines || []).find((m) => m.name.toLowerCase() === name.toLowerCase() && m.batch.toLowerCase() === batch.toLowerCase());
+                if (existing) {
+                    existing.stock = (parseInt(existing.stock, 10) || 0) + qty;
+                    existing.cost_price = cost;
+                    existing.mrp = mrp;
+                } else {
+                    db.medicines.push({
+                        id: `MED-IMP-${Date.now().toString().slice(-5)}-${rNo}`,
+                        name, generic, category, schedule, manufacturer: supLabel,
+                        batch, expiry: expiryStr, days_to_expiry: daysLeft,
+                        stock: qty, unit: "strip", mrp, cost_price: cost, gst_pct: 12.0,
+                        rack, cold_chain: coldChain, interactions: []
+                    });
+                }
+                importedCount += 1;
+                totalCost += qty * cost;
+            });
+            appendAudit(db, "Supplier CSV Purchase Imported", `${(check.user && check.user.name) || 'Inventory Manager'} imported ${importedCount} batches from ${supLabel}.`, check.user, "INFO");
+            writeRawDb(db);
+            return {
+                success: true,
+                imported_count: importedCount,
+                skipped_count: skippedReasons.length,
+                skipped_reasons: skippedReasons,
+                total_cost: Number(totalCost.toFixed(2)),
+                supplier_name: supLabel
+            };
+        },
+
+        get_fsn_stock_analysis() {
+            const db = getDb();
+            const soldById = {}, soldByName = {};
+            (db.invoices || []).forEach((inv) => {
+                (inv.items || []).forEach((it) => {
+                    const q = parseInt(it.qty || 0, 10) || 0;
+                    const mid = String(it.med_id || "").trim();
+                    const mn = String(it.name || "").trim().toLowerCase();
+                    if (mid) soldById[mid] = (soldById[mid] || 0) + q;
+                    if (mn) soldByName[mn] = (soldByName[mn] || 0) + q;
+                });
+            });
+            let fastCount = 0, slowCount = 0, nonCount = 0, deadVal = 0;
+            const items = (db.medicines || []).map((m) => {
+                const sold = Math.max(soldById[m.id] || 0, soldByName[(m.name || "").trim().toLowerCase()] || 0);
+                const stk = parseInt(m.stock || 0, 10) || 0;
+                const cost = Number(m.cost_price || (Number(m.mrp || 0) * 0.7).toFixed(2));
+                const val = Number((stk * cost).toFixed(2));
+                let mv = "Non-Moving", action = "Clearance Discount / Return";
+                if (sold >= 5) { mv = "Fast-Moving"; action = "Auto-Reorder Priority"; fastCount += 1; }
+                else if (sold >= 1) { mv = "Slow-Moving"; action = "Monitor Shelf Turnover"; slowCount += 1; }
+                else { nonCount += 1; deadVal += val; }
+                return {
+                    id: m.id, name: m.name, generic: m.generic, category: m.category, batch: m.batch,
+                    stock: stk, cost_price: Number(cost.toFixed(2)), mrp: Number(Number(m.mrp || 0).toFixed(2)),
+                    sold_qty: sold, stock_value: val, movement_class: mv, recommended_action: action
+                };
+            }).sort((a, b) => (b.sold_qty - a.sold_qty) || (b.stock_value - a.stock_value));
+            return { fast_count: fastCount, slow_count: slowCount, non_moving_count: nonCount, dead_stock_value: Number(deadVal.toFixed(2)), items };
+        },
+
+        get_schedule_h1_register() {
+            const db = getDb();
+            const byId = {}, byName = {};
+            (db.medicines || []).forEach((m) => {
+                byId[m.id] = m;
+                byName[String(m.name || "").trim().toLowerCase()] = m;
+            });
+            const entries = [];
+            (db.invoices || []).forEach((inv) => {
+                (inv.items || []).forEach((it) => {
+                    const med = byId[it.med_id] || byName[String(it.name || "").trim().toLowerCase()] || {};
+                    const sched = String(med.schedule || it.schedule || "").trim();
+                    const su = sched.toUpperCase();
+                    if (su === "H" || su === "H1" || su.includes("H1") || su.includes("SCHEDULE H")) {
+                        entries.push({
+                            invoice_id: inv.invoice_id || "",
+                            date: inv.timestamp || "",
+                            patient_name: inv.patient_name || "Counter Customer",
+                            medicine_name: it.name || med.name || "",
+                            generic: med.generic || "",
+                            schedule: sched,
+                            batch: it.batch || med.batch || "",
+                            qty: parseInt(it.qty || 1, 10) || 1,
+                            amount: Number(Number(it.amount !== undefined ? it.amount : (Number(it.rate || 0) * (parseInt(it.qty || 1, 10) || 1))).toFixed(2)),
+                            cashier_name: inv.cashier_name || "Staff"
+                        });
+                    }
+                });
+            });
+            return { total_entries: entries.length, entries };
+        },
+
+        run_internal_gst_audit() {
+            const check = requireRoles(["Admin", "Store Admin", "Super Admin", "Cashier"], "Access Denied: Internal GST Audit requires Cashier or Admin clearance.");
+            if (!check.ok) return { success: false, error: check.err };
+            const db = getDb();
+            const invs = db.invoices || [];
+            const rets = db.sales_returns || [];
+            const retByInv = {};
+            rets.forEach((r) => {
+                retByInv[r.invoice_id] = (retByInv[r.invoice_id] || 0) + (Number(r.refund_amount) || 0);
+            });
+            const findings = [];
+            let passed = 0, warnCnt = 0, errCnt = 0;
+            invs.forEach((inv) => {
+                const sub = Number(inv.subtotal || 0), gst = Number(inv.gst_amount || 0), tot = Number(inv.total_amount || 0);
+                const pat = String(inv.patient_name || "").trim();
+                let ok = true;
+                if (tot <= 0 || sub < 0 || gst < 0) {
+                    errCnt += 1; ok = false;
+                    findings.push({ severity: "ERROR", doc_id: inv.invoice_id, category: "Negative / Zero Tax Value", message: `Invoice ${inv.invoice_id} has invalid amounts.` });
+                }
+                if ((retByInv[inv.invoice_id] || 0) > tot + 0.01) {
+                    errCnt += 1; ok = false;
+                    findings.push({ severity: "ERROR", doc_id: inv.invoice_id, category: "Excess Credit Note Refund", message: `Refunds on ${inv.invoice_id} exceed invoice total.` });
+                }
+                if (tot >= 2000 && (!pat || pat.toLowerCase().startsWith("walk-in"))) {
+                    warnCnt += 1; ok = false;
+                    findings.push({ severity: "WARNING", doc_id: inv.invoice_id, category: "Missing High-Value Recipient Details", message: `High-value invoice ${inv.invoice_id} (₹${tot.toFixed(2)}) uses generic Walk-in label.` });
+                }
+                if (ok) passed += 1;
+            });
+            const totalInv = invs.length;
+            const scorePct = totalInv > 0 ? Number(((passed / totalInv) * 100).toFixed(1)) : 100.0;
+            return {
+                success: true,
+                total_invoices_checked: totalInv,
+                total_returns_checked: rets.length,
+                passed_count: passed,
+                warning_count: warnCnt,
+                error_count: errCnt,
+                filing_ready: errCnt === 0,
+                readiness_score_pct: scorePct,
+                findings
+            };
         }
     };
 

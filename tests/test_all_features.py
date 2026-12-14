@@ -1945,6 +1945,141 @@ class TestTQMPharmFeatures(unittest.TestCase):
         ):
             self.assertIn(tok, html, f"Missing Return Medicine UI hook {tok} in index.html")
 
+    # --- 26. REMAINING MARG ERP FEATURES: SUBSTITUTES, CSV IMPORT, FSN, SCHEDULE H1 & GST AUDIT ---
+    def test_33_remaining_marg_erp_features(self):
+        from core.bridge import PharmacyBridge
+
+        bridge = PharmacyBridge()
+        ts = int(time.time() * 1000) % 1000000
+
+        # 1. Salt / Generic Substitute Finder (Cashier)
+        self.assertTrue(bridge.login("cashier", "cash123")["success"])
+        s1_id = f"MED-SUBA-{ts}"
+        s2_id = f"MED-SUBB-{ts}"
+        self.assertTrue(bridge.add_medicine({
+            "id": s1_id,
+            "name": "BrandCostly PainTab",
+            "generic": "Paracetamol 650mg",
+            "category": "Analgesic",
+            "schedule": "OTC",
+            "batch": "SA-01",
+            "expiry": "2029-12-31",
+            "stock": 25,
+            "mrp": 40.0,
+            "cost_price": 24.0,
+        })["success"])
+        self.assertTrue(bridge.add_medicine({
+            "id": s2_id,
+            "name": "GenSave PainTab",
+            "generic": "Paracetamol 650mg",
+            "category": "Analgesic",
+            "schedule": "OTC",
+            "batch": "SB-01",
+            "expiry": "2029-12-31",
+            "stock": 40,
+            "mrp": 25.0,
+            "cost_price": 15.0,
+        })["success"])
+
+        sub_res = bridge.find_medicine_substitutes(s1_id)
+        self.assertIsNotNone(sub_res.get("target"))
+        alt = next((x for x in sub_res["substitutes"] if x["id"] == s2_id), None)
+        self.assertIsNotNone(alt, "Substitute matching same generic salt must be returned")
+        self.assertEqual(alt["match_type"], "Exact Salt Match")
+        self.assertEqual(alt["savings_per_unit"], 15.0)
+
+        # Cashier denied supplier CSV purchase import
+        csv_deny = bridge.import_supplier_purchase_csv([
+            {"name": "CashierDeniedMed", "batch": "B1", "expiry": "2029-12-31", "qty": 10, "mrp": 50.0}
+        ])
+        self.assertFalse(csv_deny["success"])
+        bridge.logout()
+
+        # 2. Inventory Manager Supplier CSV Purchase Import (with 180-day gate)
+        self.assertTrue(bridge.login("inventory", "inv123")["success"])
+        valid_exp = "2029-10-15"
+        short_exp = "2027-01-10"
+        imp_res = bridge.import_supplier_purchase_csv([
+            {
+                "name": f"CSV Imported Atorva {ts}",
+                "generic": "Atorvastatin 10mg",
+                "category": "Cardiac Care",
+                "schedule": "Schedule H1",
+                "batch": f"CSV-{ts}",
+                "expiry": valid_exp,
+                "qty": 30,
+                "cost_price": 45.0,
+                "mrp": 75.0,
+                "rack": "R-04",
+            },
+            {
+                "name": f"CSV Rejected ShortExp {ts}",
+                "generic": "Paracetamol",
+                "batch": "SHORT-1",
+                "expiry": short_exp,
+                "qty": 15,
+                "mrp": 20.0,
+            },
+        ], supplier_name="MedLife Pharma Distributors")
+        self.assertTrue(imp_res["success"], f"CSV import failed: {imp_res}")
+        self.assertEqual(imp_res["imported_count"], 1)
+        self.assertEqual(imp_res["skipped_count"], 1)
+
+        # 3. FSN (Fast / Slow / Non-Moving) Stock Analysis
+        fsn = bridge.get_fsn_stock_analysis()
+        for k in ("fast_count", "slow_count", "non_moving_count", "dead_stock_value", "items"):
+            self.assertIn(k, fsn)
+        self.assertGreater(len(fsn["items"]), 0)
+        bridge.logout()
+
+        # 4. Bill a Schedule H1 medicine & verify Schedule H1 Register + Internal GST Audit
+        self.assertTrue(bridge.login("admin", "admin123")["success"])
+        h1_med = next((m for m in bridge.get_all_medicines() if f"CSV Imported Atorva {ts}" in m["name"]), None)
+        self.assertIsNotNone(h1_med)
+        inv_res = bridge.create_invoice({
+            "invoice_id": f"INV-H1-{ts}",
+            "patient_name": "Meera Kulkarni",
+            "patient_phone": "9820998877",
+            "cashier_name": "Dr. Rajesh Kulkarni",
+            "payment_method": "Cash",
+            "subtotal": 133.93,
+            "gst_amount": 16.07,
+            "total_amount": 150.0,
+            "items": [{
+                "med_id": h1_med["id"],
+                "name": h1_med["name"],
+                "schedule": "Schedule H1",
+                "batch": h1_med["batch"],
+                "qty": 2,
+                "rate": 75.0,
+                "amount": 150.0,
+            }],
+        })
+        self.assertTrue(inv_res["success"])
+
+        h1_reg = bridge.get_schedule_h1_register()
+        self.assertGreaterEqual(h1_reg["total_entries"], 1)
+        self.assertTrue(any(e["invoice_id"] == f"INV-H1-{ts}" for e in h1_reg["entries"]))
+
+        gst_audit = bridge.run_internal_gst_audit()
+        self.assertTrue(gst_audit["success"])
+        for gk in ("total_invoices_checked", "passed_count", "warning_count", "error_count", "filing_ready", "readiness_score_pct", "findings"):
+            self.assertIn(gk, gst_audit)
+        bridge.logout()
+
+        # 5. Frontend UI markers in index.html
+        root_dir = os.path.dirname(os.path.dirname(__file__))
+        with open(os.path.join(root_dir, "ui", "web", "index.html"), "r", encoding="utf-8") as hf:
+            html = hf.read()
+        for tok in (
+            "openSubstituteFinderModal",
+            "openPurchaseCsvImportModal",
+            "exportScheduleH1Csv",
+            "runInternalGstAuditModal",
+            "switchInventoryTab('fsn')",
+        ):
+            self.assertIn(tok, html, f"Missing remaining Marg UI hook {tok} in index.html")
+
 
 if __name__ == "__main__":
     unittest.main()

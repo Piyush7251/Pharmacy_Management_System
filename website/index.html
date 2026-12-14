@@ -4695,6 +4695,68 @@
                         </div>
                     </div>
                 `;
+            } else if (tab === "fsn") {
+                const fsn = data.fsnAnalysis || State.fsnAnalysis || { fast_count: 0, slow_count: 0, non_moving_count: 0, dead_stock_value: 0, items: [] };
+                const fItems = fsn.items || [];
+                return `
+                    <div class="stats-grid" style="margin-bottom: 18px;">
+                        <div class="stat-card" style="border-top: 3px solid var(--success);">
+                            <div class="stat-label">⚡ Fast-Moving SKUs (&ge; 5 sold)</div>
+                            <div class="stat-value" style="color: var(--success);">${fsn.fast_count || 0}</div>
+                        </div>
+                        <div class="stat-card" style="border-top: 3px solid var(--info);">
+                            <div class="stat-label">⚖️ Slow-Moving SKUs (1–4 sold)</div>
+                            <div class="stat-value" style="color: var(--info);">${fsn.slow_count || 0}</div>
+                        </div>
+                        <div class="stat-card" style="border-top: 3px solid var(--warning);">
+                            <div class="stat-label">🧊 Non-Moving / Dead Stock (0 sold)</div>
+                            <div class="stat-value" style="color: var(--warning);">${fsn.non_moving_count || 0}</div>
+                        </div>
+                        <div class="stat-card" style="border-top: 3px solid var(--danger);">
+                            <div class="stat-label">💸 Non-Moving Capital Locked</div>
+                            <div class="stat-value" style="color: var(--danger);">₹ ${Number(fsn.dead_stock_value || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                            <div class="card-title">📈 FSN (Fast, Slow, Non-Moving) Inventory Velocity &amp; Dead Stock Control (${fItems.length} SKUs)</div>
+                            <button class="btn-secondary" style="font-size: 12px; padding: 5px 12px;" onclick="openAutoReorderModal()">⚡ Auto-Reorder Fast/Low Stock</button>
+                        </div>
+                        <div class="table-responsive">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Medicine &amp; Category</th>
+                                        <th>Batch</th>
+                                        <th>Sold Qty</th>
+                                        <th>Current Stock</th>
+                                        <th>Stock Value (Cost)</th>
+                                        <th>FSN Class</th>
+                                        <th>Recommended TQM Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${fItems.map(it => `
+                                        <tr>
+                                            <td><strong>${it.name}</strong><br><small style="color: var(--text-muted);">${it.category} • ${it.generic}</small></td>
+                                            <td><code>${it.batch}</code></td>
+                                            <td><strong>${it.sold_qty}</strong></td>
+                                            <td>${it.stock} units</td>
+                                            <td>₹ ${Number(it.stock_value || 0).toFixed(2)}</td>
+                                            <td>
+                                                <span class="badge ${it.movement_class === 'Fast-Moving' ? 'badge-success' : (it.movement_class === 'Slow-Moving' ? 'badge-info' : 'badge-warning')}">
+                                                    ${it.movement_class}
+                                                </span>
+                                            </td>
+                                            <td><small style="font-weight: 600; color: var(--text-main);">${it.recommended_action}</small></td>
+                                        </tr>
+                                    `).join("") || '<tr><td colspan="7">No stock items available for FSN velocity classification.</td></tr>'}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
             }
         }
 
@@ -5603,14 +5665,15 @@
             const main = document.getElementById("main-content");
             main.innerHTML = renderSkeleton();
 
-            const [rxList, patients, narcotics, refills, meds, adrReports, interventions] = await Promise.all([
+            const [rxList, patients, narcotics, refills, meds, adrReports, interventions, scheduleH1] = await Promise.all([
                 callBridge("get_all_prescriptions"),
                 callBridge("get_all_patients"),
                 callBridge("get_narcotic_records"),
                 callBridge("get_refill_schedules"),
                 callBridge("get_all_medicines"),
                 callBridge("get_adr_reports"),
-                callBridge("get_clinical_interventions")
+                callBridge("get_clinical_interventions"),
+                callBridge("get_schedule_h1_register")
             ]);
 
             State.prescriptions = rxList || [];
@@ -5620,6 +5683,7 @@
             State.medicines = meds || [];
             State.adrReports = adrReports || [];
             State.clinicalInterventions = interventions || [];
+            State.scheduleH1 = scheduleH1 || { total_entries: 0, entries: [] };
 
             let html = `
                 <div class="view-header">
@@ -5961,6 +6025,41 @@
                                             <td><small style="color: var(--text-muted);">${nr.timestamp || 'Recorded'}</small></td>
                                         </tr>
                                     `).join("") || '<tr><td colspan="8" style="text-align: center; color: var(--text-muted); padding: 16px;">No Schedule X dispensations recorded today.</td></tr>'}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="card" style="margin-top: 20px;">
+                        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                            <div class="card-title">📋 Schedule H / H1 Statutory Sale Register (${((State.scheduleH1 && State.scheduleH1.entries) || []).length})</div>
+                            <button class="btn-secondary" style="padding: 5px 12px; font-size: 12px;" onclick="exportScheduleH1Csv()">📥 Export Schedule H1 CSV</button>
+                        </div>
+                        <div class="table-responsive">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Invoice ID &amp; Date</th>
+                                        <th>Patient / Customer</th>
+                                        <th>Medicine &amp; Salt</th>
+                                        <th>Schedule</th>
+                                        <th>Batch</th>
+                                        <th>Qty &amp; Amount</th>
+                                        <th>Dispensed By</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${((State.scheduleH1 && State.scheduleH1.entries) || []).map(h => `
+                                        <tr>
+                                            <td><code>${h.invoice_id}</code><br><small style="color: var(--text-dim);">${h.date}</small></td>
+                                            <td><strong>${h.patient_name}</strong></td>
+                                            <td><strong>${h.medicine_name}</strong><br><small style="color: var(--text-muted);">${h.generic || ''}</small></td>
+                                            <td><span class="badge badge-warning">${h.schedule}</span></td>
+                                            <td><code>${h.batch || ''}</code></td>
+                                            <td>${h.qty} units • <strong>₹ ${Number(h.amount || 0).toFixed(2)}</strong></td>
+                                            <td>${h.cashier_name || 'Staff'}</td>
+                                        </tr>
+                                    `).join("") || '<tr><td colspan="7" style="text-align: center; color: var(--text-muted); padding: 16px;">No Schedule H / H1 sales logged yet.</td></tr>'}
                                 </tbody>
                             </table>
                         </div>
@@ -6316,6 +6415,68 @@
                                     </tr>
                                 </thead>
                                 <tbody id="adr-table-body">${adrRows || '<tr><td colspan="7" style="text-align:center; padding:16px; color:var(--text-muted);">No ADR reports recorded.</td></tr>'}</tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
+            } else if (tab === "fsn") {
+                const fsn = data.fsnAnalysis || State.fsnAnalysis || { fast_count: 0, slow_count: 0, non_moving_count: 0, dead_stock_value: 0, items: [] };
+                const fItems = fsn.items || [];
+                return `
+                    <div class="stats-grid" style="margin-bottom: 18px;">
+                        <div class="stat-card" style="border-top: 3px solid var(--success);">
+                            <div class="stat-label">⚡ Fast-Moving SKUs (&ge; 5 sold)</div>
+                            <div class="stat-value" style="color: var(--success);">${fsn.fast_count || 0}</div>
+                        </div>
+                        <div class="stat-card" style="border-top: 3px solid var(--info);">
+                            <div class="stat-label">⚖️ Slow-Moving SKUs (1–4 sold)</div>
+                            <div class="stat-value" style="color: var(--info);">${fsn.slow_count || 0}</div>
+                        </div>
+                        <div class="stat-card" style="border-top: 3px solid var(--warning);">
+                            <div class="stat-label">🧊 Non-Moving / Dead Stock (0 sold)</div>
+                            <div class="stat-value" style="color: var(--warning);">${fsn.non_moving_count || 0}</div>
+                        </div>
+                        <div class="stat-card" style="border-top: 3px solid var(--danger);">
+                            <div class="stat-label">💸 Non-Moving Capital Locked</div>
+                            <div class="stat-value" style="color: var(--danger);">₹ ${Number(fsn.dead_stock_value || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                            <div class="card-title">📈 FSN (Fast, Slow, Non-Moving) Inventory Velocity &amp; Dead Stock Control (${fItems.length} SKUs)</div>
+                            <button class="btn-secondary" style="font-size: 12px; padding: 5px 12px;" onclick="openAutoReorderModal()">⚡ Auto-Reorder Fast/Low Stock</button>
+                        </div>
+                        <div class="table-responsive">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Medicine &amp; Category</th>
+                                        <th>Batch</th>
+                                        <th>Sold Qty</th>
+                                        <th>Current Stock</th>
+                                        <th>Stock Value (Cost)</th>
+                                        <th>FSN Class</th>
+                                        <th>Recommended TQM Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${fItems.map(it => `
+                                        <tr>
+                                            <td><strong>${it.name}</strong><br><small style="color: var(--text-muted);">${it.category} • ${it.generic}</small></td>
+                                            <td><code>${it.batch}</code></td>
+                                            <td><strong>${it.sold_qty}</strong></td>
+                                            <td>${it.stock} units</td>
+                                            <td>₹ ${Number(it.stock_value || 0).toFixed(2)}</td>
+                                            <td>
+                                                <span class="badge ${it.movement_class === 'Fast-Moving' ? 'badge-success' : (it.movement_class === 'Slow-Moving' ? 'badge-info' : 'badge-warning')}">
+                                                    ${it.movement_class}
+                                                </span>
+                                            </td>
+                                            <td><small style="font-weight: 600; color: var(--text-main);">${it.recommended_action}</small></td>
+                                        </tr>
+                                    `).join("") || '<tr><td colspan="7">No stock items available for FSN velocity classification.</td></tr>'}
+                                </tbody>
                             </table>
                         </div>
                     </div>
@@ -7066,6 +7227,68 @@
                         ${alertItems}
                     </div>
                 `;
+            } else if (tab === "fsn") {
+                const fsn = data.fsnAnalysis || State.fsnAnalysis || { fast_count: 0, slow_count: 0, non_moving_count: 0, dead_stock_value: 0, items: [] };
+                const fItems = fsn.items || [];
+                return `
+                    <div class="stats-grid" style="margin-bottom: 18px;">
+                        <div class="stat-card" style="border-top: 3px solid var(--success);">
+                            <div class="stat-label">⚡ Fast-Moving SKUs (&ge; 5 sold)</div>
+                            <div class="stat-value" style="color: var(--success);">${fsn.fast_count || 0}</div>
+                        </div>
+                        <div class="stat-card" style="border-top: 3px solid var(--info);">
+                            <div class="stat-label">⚖️ Slow-Moving SKUs (1–4 sold)</div>
+                            <div class="stat-value" style="color: var(--info);">${fsn.slow_count || 0}</div>
+                        </div>
+                        <div class="stat-card" style="border-top: 3px solid var(--warning);">
+                            <div class="stat-label">🧊 Non-Moving / Dead Stock (0 sold)</div>
+                            <div class="stat-value" style="color: var(--warning);">${fsn.non_moving_count || 0}</div>
+                        </div>
+                        <div class="stat-card" style="border-top: 3px solid var(--danger);">
+                            <div class="stat-label">💸 Non-Moving Capital Locked</div>
+                            <div class="stat-value" style="color: var(--danger);">₹ ${Number(fsn.dead_stock_value || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                            <div class="card-title">📈 FSN (Fast, Slow, Non-Moving) Inventory Velocity &amp; Dead Stock Control (${fItems.length} SKUs)</div>
+                            <button class="btn-secondary" style="font-size: 12px; padding: 5px 12px;" onclick="openAutoReorderModal()">⚡ Auto-Reorder Fast/Low Stock</button>
+                        </div>
+                        <div class="table-responsive">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Medicine &amp; Category</th>
+                                        <th>Batch</th>
+                                        <th>Sold Qty</th>
+                                        <th>Current Stock</th>
+                                        <th>Stock Value (Cost)</th>
+                                        <th>FSN Class</th>
+                                        <th>Recommended TQM Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${fItems.map(it => `
+                                        <tr>
+                                            <td><strong>${it.name}</strong><br><small style="color: var(--text-muted);">${it.category} • ${it.generic}</small></td>
+                                            <td><code>${it.batch}</code></td>
+                                            <td><strong>${it.sold_qty}</strong></td>
+                                            <td>${it.stock} units</td>
+                                            <td>₹ ${Number(it.stock_value || 0).toFixed(2)}</td>
+                                            <td>
+                                                <span class="badge ${it.movement_class === 'Fast-Moving' ? 'badge-success' : (it.movement_class === 'Slow-Moving' ? 'badge-info' : 'badge-warning')}">
+                                                    ${it.movement_class}
+                                                </span>
+                                            </td>
+                                            <td><small style="font-weight: 600; color: var(--text-main);">${it.recommended_action}</small></td>
+                                        </tr>
+                                    `).join("") || '<tr><td colspan="7">No stock items available for FSN velocity classification.</td></tr>'}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
             }
         }
 
@@ -7750,7 +7973,10 @@
                         ${bestDisc ? `<div style="font-size: 11px; color: var(--text-dim); text-decoration: line-through;">₹ ${mrpVal.toFixed(2)}</div><strong style="color: var(--success);">₹ ${netVal.toFixed(2)}</strong>` : `<strong>₹ ${mrpVal.toFixed(2)}</strong>`}
                     </td>
                     <td>
-                        <button class="btn-primary" style="padding: 4px 8px; font-size: 11px;" onclick="addToCart('${m.id}')">+ Add</button>
+                        <div style="display: flex; gap: 4px; flex-wrap: nowrap;">
+                            <button class="btn-primary" style="padding: 4px 8px; font-size: 11px;" onclick="addToCart('${m.id}')">+ Add</button>
+                            <button class="btn-secondary" style="padding: 4px 7px; font-size: 11px;" onclick="openSubstituteFinderModal('${m.id}')" title="Find Salt / Generic Substitutes">🔁 Alt</button>
+                        </div>
                     </td>
                 </tr>
             `;}).join("");
@@ -8482,7 +8708,7 @@
             const main = document.getElementById("main-content");
             main.innerHTML = renderSkeleton();
 
-            const [meds, tempLogs, suppliers, pos, consignmentLedger, consignmentSummary, restockBudget, promiseOrders, supplierReturns] = await Promise.all([
+            const [meds, tempLogs, suppliers, pos, consignmentLedger, consignmentSummary, restockBudget, promiseOrders, supplierReturns, fsnAnalysis] = await Promise.all([
                 callBridge("get_all_medicines"),
                 callBridge("get_temperature_logs"),
                 callBridge("get_all_suppliers"),
@@ -8491,7 +8717,8 @@
                 callBridge("get_supplier_consignment_summary"),
                 callBridge("get_restock_budget"),
                 callBridge("get_all_promise_orders"),
-                callBridge("get_supplier_returns")
+                callBridge("get_supplier_returns"),
+                callBridge("get_fsn_stock_analysis")
             ]);
 
             State.medicines = meds || [];
@@ -8503,6 +8730,7 @@
             State.restockBudget = restockBudget || { allocated_limit: 150000, spent_amount: 0, remaining_amount: 150000, utilization_pct: 0, cycle_label: 'Current Month' };
             State.promiseOrders = promiseOrders || [];
             State.supplierReturns = supplierReturns || [];
+            State.fsnAnalysis = fsnAnalysis || { fast_count: 0, slow_count: 0, non_moving_count: 0, dead_stock_value: 0, items: [] };
 
             const currentTab = State.activeInvTab || "catalog";
             const rb = State.restockBudget;
@@ -8516,6 +8744,7 @@
                     </div>
                     <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                         <button class="btn-secondary" onclick="openAutoReorderModal()">⚡ Auto-Reorder Low Stock</button>
+                        <button class="btn-secondary" onclick="openPurchaseCsvImportModal()">📥 Import Purchase CSV</button>
                         <button class="btn-primary" onclick="openAddMedicineModal()">+ Add New Medicine</button>
                         <button class="btn-secondary" onclick="openInwardGRNModal()">📦 Inward GRN</button>
                     </div>
@@ -8555,10 +8784,13 @@
                     <button class="tab-btn ${currentTab === 'marg_ops' ? 'active' : ''}" onclick="switchInventoryTab('marg_ops')">
                         🤝 Promise Orders &amp; Expiry Returns (${(State.promiseOrders || []).length})
                     </button>
+                    <button class="tab-btn ${currentTab === 'fsn' ? 'active' : ''}" onclick="switchInventoryTab('fsn')">
+                        📈 FSN Stock Movement
+                    </button>
                 </div>
 
                 <div id="inventory-tab-content">
-                    ${renderInventoryTabBody(currentTab, { meds, tempLogs, suppliers, pos, promiseOrders: State.promiseOrders, supplierReturns: State.supplierReturns })}
+                    ${renderInventoryTabBody(currentTab, { meds, tempLogs, suppliers, pos, promiseOrders: State.promiseOrders, supplierReturns: State.supplierReturns, fsnAnalysis: State.fsnAnalysis })}
                 </div>
             `;
 
@@ -8916,6 +9148,68 @@
                                             <td><span class="badge badge-info">${r.reason || 'Debit Note Issued'}</span><br><small style="color: var(--text-dim);">${r.timestamp || ''}</small></td>
                                         </tr>
                                     `).join("") || '<tr><td colspan="6">No supplier expiry returns recorded.</td></tr>'}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
+            } else if (tab === "fsn") {
+                const fsn = data.fsnAnalysis || State.fsnAnalysis || { fast_count: 0, slow_count: 0, non_moving_count: 0, dead_stock_value: 0, items: [] };
+                const fItems = fsn.items || [];
+                return `
+                    <div class="stats-grid" style="margin-bottom: 18px;">
+                        <div class="stat-card" style="border-top: 3px solid var(--success);">
+                            <div class="stat-label">⚡ Fast-Moving SKUs (&ge; 5 sold)</div>
+                            <div class="stat-value" style="color: var(--success);">${fsn.fast_count || 0}</div>
+                        </div>
+                        <div class="stat-card" style="border-top: 3px solid var(--info);">
+                            <div class="stat-label">⚖️ Slow-Moving SKUs (1–4 sold)</div>
+                            <div class="stat-value" style="color: var(--info);">${fsn.slow_count || 0}</div>
+                        </div>
+                        <div class="stat-card" style="border-top: 3px solid var(--warning);">
+                            <div class="stat-label">🧊 Non-Moving / Dead Stock (0 sold)</div>
+                            <div class="stat-value" style="color: var(--warning);">${fsn.non_moving_count || 0}</div>
+                        </div>
+                        <div class="stat-card" style="border-top: 3px solid var(--danger);">
+                            <div class="stat-label">💸 Non-Moving Capital Locked</div>
+                            <div class="stat-value" style="color: var(--danger);">₹ ${Number(fsn.dead_stock_value || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</div>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                            <div class="card-title">📈 FSN (Fast, Slow, Non-Moving) Inventory Velocity &amp; Dead Stock Control (${fItems.length} SKUs)</div>
+                            <button class="btn-secondary" style="font-size: 12px; padding: 5px 12px;" onclick="openAutoReorderModal()">⚡ Auto-Reorder Fast/Low Stock</button>
+                        </div>
+                        <div class="table-responsive">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Medicine &amp; Category</th>
+                                        <th>Batch</th>
+                                        <th>Sold Qty</th>
+                                        <th>Current Stock</th>
+                                        <th>Stock Value (Cost)</th>
+                                        <th>FSN Class</th>
+                                        <th>Recommended TQM Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${fItems.map(it => `
+                                        <tr>
+                                            <td><strong>${it.name}</strong><br><small style="color: var(--text-muted);">${it.category} • ${it.generic}</small></td>
+                                            <td><code>${it.batch}</code></td>
+                                            <td><strong>${it.sold_qty}</strong></td>
+                                            <td>${it.stock} units</td>
+                                            <td>₹ ${Number(it.stock_value || 0).toFixed(2)}</td>
+                                            <td>
+                                                <span class="badge ${it.movement_class === 'Fast-Moving' ? 'badge-success' : (it.movement_class === 'Slow-Moving' ? 'badge-info' : 'badge-warning')}">
+                                                    ${it.movement_class}
+                                                </span>
+                                            </td>
+                                            <td><small style="font-weight: 600; color: var(--text-main);">${it.recommended_action}</small></td>
+                                        </tr>
+                                    `).join("") || '<tr><td colspan="7">No stock items available for FSN velocity classification.</td></tr>'}
                                 </tbody>
                             </table>
                         </div>
@@ -12001,6 +12295,7 @@
                     <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
                         <div class="card-title">📑 Unified Pharmacy Cash-Flow Ledger (${(mf.ledger || []).length} Entries)</div>
                         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <button class="btn-secondary" style="font-size: 12px; padding: 6px 12px;" onclick="runInternalGstAuditModal()">🔍 Internal GST Audit</button>
                             <button class="btn-secondary" style="font-size: 12px; padding: 6px 12px;" onclick="exportGstr1File('csv')">📥 Export GSTR-1 (CSV / Excel)</button>
                             <button class="btn-primary" style="font-size: 12px; padding: 6px 12px;" onclick="exportGstr1File('json')">📤 Export GSTR-1 (GSTN JSON)</button>
                         </div>
@@ -12315,6 +12610,221 @@
             } catch (e) {
                 showToast("Export Failed", e.message || String(e), "error");
             }
+        }
+
+        // --- SECTION 18: REMAINING MARG ERP FEATURES (SUBSTITUTES, CSV IMPORT, SCHEDULE H1 CSV, GST AUDIT) ---
+        async function openSubstituteFinderModal(medId) {
+            const res = await callBridge("find_medicine_substitutes", medId);
+            if (!res || !res.target) {
+                showToast("Not Found", (res && res.error) || "Medicine record unavailable.", "warning");
+                return;
+            }
+            const t = res.target;
+            const subs = res.substitutes || [];
+            const rows = subs.map(s => {
+                const sav = Number(s.savings_per_unit || 0);
+                const savBadge = sav > 0
+                    ? `<span class="badge badge-success">Save ₹ ${sav.toFixed(2)} (${s.savings_pct}%)</span>`
+                    : (sav < 0 ? `<small style="color: var(--text-dim);">+₹ ${Math.abs(sav).toFixed(2)}</small>` : `<span class="badge badge-info">Same Price</span>`);
+                return `
+                    <tr>
+                        <td><strong>${s.name}</strong><br><small style="color: var(--text-muted);">${s.generic || ''}</small></td>
+                        <td><span class="badge ${s.match_type === 'Exact Salt Match' ? 'badge-success' : 'badge-info'}">${s.match_type}</span></td>
+                        <td><code>${s.batch || ''}</code><br><small>Rack: ${s.rack || 'R-01'}</small></td>
+                        <td><strong>${s.stock}</strong> ${s.unit || 'units'}</td>
+                        <td><strong>₹ ${Number(s.mrp || 0).toFixed(2)}</strong><br>${savBadge}</td>
+                        <td><button class="btn-primary" style="padding: 4px 10px; font-size: 11px;" onclick="addSubstituteToCart('${s.id}')">+ Add Substitute</button></td>
+                    </tr>
+                `;
+            }).join("");
+
+            openModal(
+                `🔁 Salt & Therapeutic Substitute Finder — ${t.name}`,
+                `
+                <div style="padding: 10px 12px; border-radius: 8px; background: var(--bg-hover); margin-bottom: 12px; font-size: 13px;">
+                    Selected Item: <strong>${t.name}</strong> (${t.generic || 'Generic N/A'}) • Category: <strong>${t.category}</strong> • MRP: <strong>₹ ${Number(t.mrp || 0).toFixed(2)}</strong> • Current Stock: <strong>${t.stock}</strong>
+                </div>
+                <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                    <table>
+                        <thead><tr><th>Alternative Brand &amp; Salt</th><th>Match Type</th><th>Batch &amp; Rack</th><th>In Stock</th><th>MRP &amp; Savings</th><th>Action</th></tr></thead>
+                        <tbody>${rows || '<tr><td colspan="6" style="text-align: center; padding: 18px; color: var(--text-muted);">No in-stock generic salt or therapeutic substitutes found in catalog.</td></tr>'}</tbody>
+                    </table>
+                </div>
+                `,
+                `<button class="btn-secondary" onclick="closeModal()">Close</button>`,
+                "860px"
+            );
+        }
+
+        function addSubstituteToCart(subMedId) {
+            closeModal();
+            addToCart(subMedId);
+        }
+
+        function openPurchaseCsvImportModal() {
+            const sups = (State.suppliers || []).map(s => `<option value="${s.name}">${s.name}</option>`).join("") || `<option value="MedLife Pharma Distributors">MedLife Pharma Distributors</option>`;
+            openModal(
+                "📥 Bulk Supplier Purchase Bill Import (CSV / Excel)",
+                `
+                <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 10px;">
+                    Import vendor purchase invoices directly into FEFO inventory without manual entry. Every row is screened by the <strong>180-day minimum shelf-life gate</strong>.
+                </p>
+                <div class="form-row" style="margin-bottom: 10px;">
+                    <div>
+                        <label class="form-label">Supplier / Distributor</label>
+                        <select id="csv-imp-supplier" class="form-control">${sups}</select>
+                    </div>
+                    <div>
+                        <label class="form-label">Upload .CSV File (Optional)</label>
+                        <input type="file" id="csv-imp-file" class="form-control" accept=".csv,text/csv" onchange="handlePurchaseCsvFile(this)">
+                    </div>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                    <label class="form-label" style="margin-bottom: 0;">CSV Columns: <code>name,generic,category,schedule,batch,expiry,qty,cost_price,mrp,rack</code></label>
+                    <button type="button" class="btn-secondary" style="padding: 4px 10px; font-size: 11px;" onclick="loadSamplePurchaseCsv()">✨ Load Sample Vendor Bill</button>
+                </div>
+                <textarea id="csv-imp-text" class="form-control" rows="6" placeholder="name,generic,category,schedule,batch,expiry,qty,cost_price,mrp,rack&#10;Atorva 20mg Tablet,Atorvastatin 20mg,Cardiac Care,Schedule H,ATV-2029,2029-11-30,60,92.00,145.00,R-04"></textarea>
+                <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px;">
+                    <button type="button" class="btn-secondary" onclick="closeModal()">Cancel</button>
+                    <button type="button" class="btn-primary" onclick="submitPurchaseCsvImport()">📥 Validate &amp; Import Purchase Bill</button>
+                </div>
+                `,
+                "",
+                "760px"
+            );
+        }
+
+        function loadSamplePurchaseCsv() {
+            const futureExp = new Date(Date.now() + 720 * 86400000).toISOString().slice(0, 10);
+            const shortExp = new Date(Date.now() + 45 * 86400000).toISOString().slice(0, 10);
+            const el = document.getElementById("csv-imp-text");
+            if (el) {
+                el.value = [
+                    "name,generic,category,schedule,batch,expiry,qty,cost_price,mrp,rack",
+                    `Ecosprin 75mg Strip,Aspirin 75mg,Cardiac Care,Schedule H,ECO-882,${futureExp},120,4.10,6.50,R-02`,
+                    `Rosuvas 10mg Strip,Rosuvastatin 10mg,Lipid Lowering,Schedule H,RSV-419,${futureExp},80,98.00,152.00,R-04`,
+                    `NearExp Vendor Sample,Paracetamol 500mg,Analgesic,OTC,SHORT-45,${shortExp},30,14.00,22.00,R-01`
+                ].join("\n");
+            }
+        }
+
+        function handlePurchaseCsvFile(input) {
+            const file = input && input.files && input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const el = document.getElementById("csv-imp-text");
+                if (el && ev && ev.target) el.value = String(ev.target.result || "");
+            };
+            reader.readAsText(file);
+        }
+
+        async function submitPurchaseCsvImport() {
+            const raw = (document.getElementById("csv-imp-text")?.value || "").trim();
+            const supplier = document.getElementById("csv-imp-supplier")?.value || "MedLife Pharma Distributors";
+            if (!raw) {
+                showToast("Empty CSV", "Paste vendor invoice rows or load the sample CSV first.", "warning");
+                return;
+            }
+            const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            const rows = [];
+            lines.forEach((line, idx) => {
+                const cols = line.split(",").map(c => c.trim().replace(/^"|"$/g, ""));
+                if (idx === 0 && cols[0].toLowerCase() === "name") return;
+                rows.push({
+                    name: cols[0] || "",
+                    generic: cols[1] || cols[0] || "",
+                    category: cols[2] || "General Medicine",
+                    schedule: cols[3] || "OTC",
+                    batch: cols[4] || "",
+                    expiry: cols[5] || "",
+                    qty: cols[6] || 0,
+                    cost_price: cols[7] || 0,
+                    mrp: cols[8] || 0,
+                    rack: cols[9] || "R-01"
+                });
+            });
+            const res = await callBridge("import_supplier_purchase_csv", rows, supplier);
+            if (!res || !res.success) {
+                showToast("Import Failed", (res && res.error) || "Could not import CSV rows.", "error");
+                return;
+            }
+            closeModal();
+            const skipNote = res.skipped_count > 0 ? ` (${res.skipped_count} rejected by validation/180d expiry gate)` : "";
+            showToast("Purchase Bill Imported", `Imported ${res.imported_count} batch lines (₹ ${Number(res.total_cost || 0).toFixed(2)})${skipNote}.`, "success");
+            if (res.skipped_reasons && res.skipped_reasons.length > 0) {
+                openModal(
+                    "📥 CSV Import Compliance Summary",
+                    `
+                    <div style="margin-bottom: 10px;">
+                        <span class="badge badge-success">Imported: ${res.imported_count} Batches</span>
+                        <span class="badge badge-warning" style="margin-left: 6px;">Skipped / Rejected: ${res.skipped_count}</span>
+                    </div>
+                    <ul style="font-size: 13px; padding-left: 18px; line-height: 1.6;">
+                        ${res.skipped_reasons.map(r => `<li>${r}</li>`).join("")}
+                    </ul>
+                    `,
+                    `<button class="btn-primary" onclick="closeModal()">Done</button>`
+                );
+            }
+            renderInventoryDashboard();
+        }
+
+        function exportScheduleH1Csv() {
+            const entries = (State.scheduleH1 && State.scheduleH1.entries) || [];
+            if (entries.length === 0) {
+                showToast("No Schedule H1 Entries", "Dispense a Schedule H / H1 medicine first.", "warning");
+                return;
+            }
+            const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+            const hdr = "Invoice ID,Date,Patient Name,Medicine Name,Generic Salt,Schedule,Batch,Qty,Amount,Dispensed By";
+            const body = entries.map(e => [e.invoice_id, e.date, e.patient_name, e.medicine_name, e.generic, e.schedule, e.batch, e.qty, e.amount, e.cashier_name].map(esc).join(","));
+            const blob = new Blob([[hdr, ...body].join("\n")], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "TQM_Pharm_Schedule_H1_Register.csv";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast("Schedule H1 Exported", `Downloaded ${entries.length} Schedule H/H1 entries for Drug Inspector review.`, "success");
+        }
+
+        async function runInternalGstAuditModal() {
+            const res = await callBridge("run_internal_gst_audit");
+            if (!res || !res.success) {
+                showToast("Audit Failed", (res && res.error) || "Could not run internal GST audit.", "error");
+                return;
+            }
+            const findingRows = (res.findings || []).map(f => `
+                <tr>
+                    <td><span class="badge ${f.severity === 'ERROR' ? 'badge-danger' : 'badge-warning'}">${f.severity}</span></td>
+                    <td><code>${f.doc_id}</code></td>
+                    <td><strong>${f.category}</strong></td>
+                    <td>${f.message}</td>
+                </tr>
+            `).join("");
+            openModal(
+                "🔍 Automated Internal GST Audit & Filing Readiness Check",
+                `
+                <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px;">
+                    <span class="badge badge-info">Invoices Checked: ${res.total_invoices_checked}</span>
+                    <span class="badge badge-success">Clean Passed: ${res.passed_count}</span>
+                    <span class="badge badge-warning">Warnings: ${res.warning_count}</span>
+                    <span class="badge ${res.error_count > 0 ? 'badge-danger' : 'badge-success'}">Errors: ${res.error_count}</span>
+                    <span class="badge ${res.filing_ready ? 'badge-success' : 'badge-danger'}">${res.filing_ready ? '✓ GSTN Filing Ready' : '✕ Fix Errors Before Filing'} (${res.readiness_score_pct}%)</span>
+                </div>
+                <div class="table-responsive" style="max-height: 320px; overflow-y: auto;">
+                    <table>
+                        <thead><tr><th>Severity</th><th>Document ID</th><th>Check Category</th><th>Audit Finding</th></tr></thead>
+                        <tbody>${findingRows || '<tr><td colspan="4" style="text-align: center; padding: 18px; color: var(--success); font-weight: 700;">✅ Zero tax discrepancies or over-refund errors found across all GST invoices!</td></tr>'}</tbody>
+                    </table>
+                </div>
+                `,
+                `<button class="btn-secondary" onclick="exportGstr1File('csv')">📥 Export GSTR-1 CSV</button><button class="btn-primary" onclick="closeModal()">Close</button>`,
+                "820px"
+            );
         }
 
         // --- UX ENHANCEMENTS: SKELETONS, KEYBOARD SHORTCUTS & BUTTON RIPPLE ---
