@@ -740,7 +740,7 @@ def build_body_chapters(doc: Document):
     add_h3(doc, "3.7.1", "House of Quality (HOQ) — Quality Function Deployment (QFD)")
     add_p(
         doc,
-        "A six-room House of Quality matrix was constructed in TQM_Pharm_House_of_Quality_HOQ.xlsx linking ten weighted customer requirements (WHATs) against ten TQM process controls (HOWs), complete with a triangular correlation roof (++ strong synergy, + synergy, - speed-vs-safety trade-off) and direct competitive benchmarking against Marg ERP Pharmacy (average 3.3/5) and Paper Registers (average 1.4/5), where TQM Pharm Enterprise achieved 5.0/5 coverage (Figure 3.3). A dedicated 20-capability benchmark sheet in the workbook confirms full process parity across Marg ERP retail features—Goods and Services Tax GSTR-1 export, fast counter billing, Return Medicine Hub with partial-quantity restock, Salt Substitute Finder, vendor spreadsheet purchase bill import with 180-day shelf-life validation, Fast/Slow/Non-Moving velocity control, Schedule H1 sale register, automated internal tax audit, expired returnable vs non-returnable bulk supplier returns, connected bank auto-reconciliation, WhatsApp alerts, Promise Orders, and barcode-free billing—while leading in clinical allergy blocking, 2–8°C cold-chain monitoring, customer handover password proof, and multi-branch governance.",
+        "A six-room House of Quality matrix was constructed in TQM_Pharm_House_of_Quality_HOQ.xlsx linking ten weighted customer requirements (WHATs) against ten TQM process controls (HOWs), complete with a triangular correlation roof (++ strong synergy, + synergy, - speed-vs-safety trade-off) and direct multi-competitor benchmarking against eVitalRx Pharmacy (average 3.5/5), Marg ERP Pharmacy (average 3.3/5), RetailGraph (average 3.1/5), and Paper Registers (average 1.4/5), where TQM Pharm Enterprise achieved 5.0/5 coverage (Figure 3.3). A dedicated 20-capability benchmark sheet in the workbook confirms full process parity across commercial retail features—Goods and Services Tax GSTR-1 export, fast counter billing, Return Medicine Hub with partial-quantity restock, Salt Substitute Finder, vendor spreadsheet purchase bill import with 180-day shelf-life validation, Fast/Slow/Non-Moving velocity control, Schedule H1 sale register, automated internal tax audit, expired returnable vs non-returnable bulk supplier returns, connected bank auto-reconciliation, WhatsApp alerts, Promise Orders, and barcode-free billing—while leading in clinical allergy blocking, 2–8°C cold-chain monitoring, customer handover password proof, and multi-branch governance.",
     )
     add_figure(doc, r34.HOQ_CHART_PNG, "Figure 3.3: House of Quality (HOQ / QFD) Matrix Linking 10 Customer WHATs to 10 Process HOWs", width_in=5.9)
 
@@ -948,11 +948,11 @@ def build_body_chapters(doc: Document):
     ]
     add_styled_table(
         doc,
-        ["Process Evaluation Area", "Manual / Paper Register", "Marg ERP Pharmacy", "TQM Pharm Enterprise"],
+        ["Process Evaluation Area", "Manual / Paper Register", "Marg ERP / eVitalRx / RetailGraph", "TQM Pharm Enterprise"],
         t44_rows,
         [1.35, 1.35, 1.55, 1.75],
         font_pt=8.2,
-        caption="Table 4.4: Head-to-Head Competitive Evaluation — Paper Register vs Marg ERP Pharmacy vs TQM Pharm Enterprise",
+        caption="Table 4.4: Head-to-Head Multi-Competitor Evaluation — Paper Register vs Commercial Systems vs TQM Pharm Enterprise",
     )
 
     add_h2(doc, "4.11", "Discussion")
@@ -979,7 +979,7 @@ def build_body_chapters(doc: Document):
     add_h2(doc, "5.3", "Quality Improvement Achieved")
     add_p(
         doc,
-        f"Structured Stakeholder Analysis, six-room House of Quality (HOQ) alignment, and twenty-row Module-Process FMEA risk mitigation reduced mean operational Risk Priority Number by {mean_red:.1f}% ({avg_init:.1f} to {avg_rev:.1f}) and raised customer value coverage to 5.0/5 against 3.3/5 for Marg ERP Pharmacy and 1.4/5 for paper registers.",
+        f"Structured Stakeholder Analysis, six-room House of Quality (HOQ) alignment, and twenty-row Module-Process FMEA risk mitigation reduced mean operational Risk Priority Number by {mean_red:.1f}% ({avg_init:.1f} to {avg_rev:.1f}) and raised customer value coverage to 5.0/5 against 3.5/5 for eVitalRx Pharmacy, 3.3/5 for Marg ERP Pharmacy, 3.1/5 for RetailGraph, and 1.4/5 for paper registers.",
     )
 
     add_h2(doc, "5.4", "Limitations")
