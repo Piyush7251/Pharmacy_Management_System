@@ -45,6 +45,7 @@ from core.db import (
     send_whatsapp_refill_reminder,
     find_medicine_substitutes, import_supplier_purchase_csv,
     get_fsn_stock_analysis, get_schedule_h1_register, run_internal_gst_audit,
+    set_medicine_returnable, bulk_return_expired_returnable,
 )
 from config.settings import get_settings, save_settings, save_settings_validated, reset_to_defaults
 from core.validators import (
@@ -1456,3 +1457,38 @@ class PharmacyBridge:
         if self._current_user and self._current_user.get("role") not in ("Admin", "Store Admin", "Super Admin", "Cashier"):
             return {"success": False, "error": "Access Denied: Internal GST Audit requires Cashier or Admin clearance."}
         return run_internal_gst_audit()
+
+    def set_medicine_returnable(self, med_id: str, is_returnable: bool, policy_note: str = "") -> Dict[str, Any]:
+        """Toggle whether a medicine batch is returnable to supplier upon expiry (Inventory / Admin Only)."""
+        if self._current_user and self._current_user.get("role") not in ("Inventory Manager", "Admin", "Store Admin", "Super Admin"):
+            return {"success": False, "error": "Access Denied: Only Inventory Manager or Store Admin can change returnability policy."}
+        actor = self._current_user.get("name", "Inventory Manager") if self._current_user else "Inventory Manager"
+        ok, res = set_medicine_returnable(med_id, bool(is_returnable), policy_note=policy_note)
+        if ok:
+            label = "Returnable" if res["returnable_on_expiry"] else "Non-Returnable"
+            log_activity(
+                action="Medicine Return Policy Updated",
+                details=f"{actor} marked {res['name']} ({res['batch']}) as {label}: {res.get('return_policy_note', '')}.",
+                user_name=actor,
+                role=self._current_user.get("role", "Inventory Manager") if self._current_user else "Inventory Manager",
+                level="INFO",
+            )
+            return {"success": True, "medicine": res}
+        return {"success": False, "error": res.get("error", "Failed to update returnability policy.")}
+
+    def bulk_return_expired_returnable(self, reason: str = "Bulk Expired Returnable Batch Credit Note") -> Dict[str, Any]:
+        """Bulk-return all expired returnable batches to supplier for debit-note credit (Inventory / Admin Only)."""
+        if self._current_user and self._current_user.get("role") not in ("Inventory Manager", "Admin", "Store Admin", "Super Admin"):
+            return {"success": False, "error": "Access Denied: Only Inventory Manager or Store Admin can execute bulk supplier returns."}
+        actor = self._current_user.get("name", "Inventory Manager") if self._current_user else "Inventory Manager"
+        ok, res = bulk_return_expired_returnable(reason=reason, processed_by=actor)
+        if ok:
+            log_activity(
+                action="Bulk Expired Returnable Dispatch",
+                details=f"{actor} returned {res['returned_batches']} expired returnable batches ({res['total_units']} units, Credit ₹{res['total_credit_value']:,.2f}).",
+                user_name=actor,
+                role=self._current_user.get("role", "Inventory Manager") if self._current_user else "Inventory Manager",
+                level="WARN",
+            )
+            return {"success": True, **res}
+        return {"success": False, "error": res.get("error", "Failed to process bulk expired return.")}

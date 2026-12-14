@@ -8874,7 +8874,18 @@
             } else if (tab === "marg_ops") {
                 const prmList = data.promiseOrders || State.promiseOrders || [];
                 const retList = data.supplierReturns || State.supplierReturns || [];
-                const nearExpMeds = (meds || []).filter(m => Number(m.days_to_expiry) <= 90 && Number(m.stock) > 0);
+                const allExpOrNear = (meds || []).filter(m => Number(m.days_to_expiry) <= 90 && Number(m.stock) > 0);
+                const isMedRet = (m) => m.returnable_on_expiry !== false && Number(m.returnable_on_expiry) !== 0;
+                const retEligible = allExpOrNear.filter(isMedRet);
+                const nonRetMeds = allExpOrNear.filter(m => !isMedRet(m));
+                const expOnly = allExpOrNear.filter(m => Number(m.days_to_expiry) <= 0);
+                const expRetCount = retEligible.filter(m => Number(m.days_to_expiry) <= 0).length;
+                const retCreditPot = retEligible.reduce((acc, m) => acc + Number(m.stock || 0) * Number(m.cost_price || (Number(m.mrp || 0) * 0.7)), 0);
+                const nonRetLossPot = nonRetMeds.reduce((acc, m) => acc + Number(m.stock || 0) * Number(m.cost_price || (Number(m.mrp || 0) * 0.7)), 0);
+                const activeFlt = State.expiryReturnFilter || "ALL";
+                const filteredNearExp = activeFlt === "RETURNABLE" ? retEligible
+                    : (activeFlt === "NON_RETURNABLE" ? nonRetMeds
+                    : (activeFlt === "EXPIRED" ? expOnly : allExpOrNear));
                 const totalReturnVal = retList.reduce((acc, r) => acc + Number(r.credit_value || 0), 0);
 
                 return `
@@ -8919,25 +8930,69 @@
                         </div>
                     </div>
 
+                    <div class="stats-grid" style="margin-bottom: 18px;">
+                        <div class="stat-card" style="border-top: 3px solid var(--success);">
+                            <div class="stat-label">✅ Returnable Expired / Near-Expiry</div>
+                            <div class="stat-value" style="color: var(--success);">${retEligible.length} Batches</div>
+                            <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">Recoverable Credit: <strong>₹ ${retCreditPot.toFixed(2)}</strong></div>
+                        </div>
+                        <div class="stat-card" style="border-top: 3px solid var(--danger);">
+                            <div class="stat-label">🚫 Non-Returnable (Quarantine Only)</div>
+                            <div class="stat-value" style="color: var(--danger);">${nonRetMeds.length} Batches</div>
+                            <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">Write-Off Exposure: <strong>₹ ${nonRetLossPot.toFixed(2)}</strong></div>
+                        </div>
+                        <div class="stat-card" style="border-top: 3px solid var(--info);">
+                            <div class="stat-label">📄 Supplier Credit Recovered</div>
+                            <div class="stat-value" style="color: var(--info);">₹ ${totalReturnVal.toFixed(2)}</div>
+                            <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;"><strong>${retList.length}</strong> Supplier Debit Notes</div>
+                        </div>
+                    </div>
+
                     <div class="card" style="margin-bottom: 20px;">
                         <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-                            <div class="card-title">⏳ Near-Expiry Shelf Monitor (&le; 90 Days) — Return Before Expiry (${nearExpMeds.length})</div>
+                            <div class="card-title">⏳ Expired &amp; Near-Expiry Returnability Center (&le; 90 Days &amp; Expired — ${allExpOrNear.length})</div>
+                            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                <button class="btn-primary" style="font-size: 12px; padding: 6px 12px;" onclick="bulkReturnExpiredReturnableUI()">📦 Bulk Return All Expired Returnable (${expRetCount})</button>
+                                <button class="btn-secondary" style="font-size: 12px; padding: 6px 12px;" onclick="exportExpiryReturnabilityCsv()">📥 Export Returnability Report CSV</button>
+                            </div>
+                        </div>
+                        <div style="padding: 10px 18px; border-bottom: 1px solid var(--border); display: flex; gap: 8px; flex-wrap: wrap; background: var(--bg-hover);">
+                            <button type="button" class="${activeFlt === 'ALL' ? 'btn-primary' : 'btn-secondary'}" style="padding: 4px 12px; font-size: 12px;" onclick="setExpiryReturnFilter('ALL')">All (${allExpOrNear.length})</button>
+                            <button type="button" class="${activeFlt === 'RETURNABLE' ? 'btn-primary' : 'btn-secondary'}" style="padding: 4px 12px; font-size: 12px;" onclick="setExpiryReturnFilter('RETURNABLE')">✅ Returnable (${retEligible.length})</button>
+                            <button type="button" class="${activeFlt === 'NON_RETURNABLE' ? 'btn-primary' : 'btn-secondary'}" style="padding: 4px 12px; font-size: 12px;" onclick="setExpiryReturnFilter('NON_RETURNABLE')">🚫 Non-Returnable (${nonRetMeds.length})</button>
+                            <button type="button" class="${activeFlt === 'EXPIRED' ? 'btn-primary' : 'btn-secondary'}" style="padding: 4px 12px; font-size: 12px;" onclick="setExpiryReturnFilter('EXPIRED')">🔴 Expired Only (${expOnly.length})</button>
                         </div>
                         <div class="table-responsive">
                             <table>
-                                <thead><tr><th>Medicine</th><th>Batch</th><th>Expiry</th><th>Days Left</th><th>Stock</th><th>MRP Value</th><th>Supplier Action</th></tr></thead>
+                                <thead><tr><th>Medicine &amp; Batch</th><th>Expiry Status</th><th>Returnability Policy</th><th>Stock &amp; Credit Est.</th><th>1-Click Action</th></tr></thead>
                                 <tbody>
-                                    ${nearExpMeds.map(m => `
+                                    ${filteredNearExp.map(m => {
+                                        const isRet = isMedRet(m);
+                                        const isExpired = Number(m.days_to_expiry) <= 0;
+                                        const unitCost = Number(m.cost_price || (Number(m.mrp || 0) * 0.7));
+                                        const estCredit = (Number(m.stock || 0) * unitCost).toFixed(2);
+                                        return `
                                         <tr>
-                                            <td><strong>${m.name}</strong></td>
-                                            <td><code>${m.batch}</code></td>
-                                            <td>${m.expiry}</td>
-                                            <td><span class="badge ${Number(m.days_to_expiry) <= 30 ? 'badge-danger' : 'badge-warning'}">${m.days_to_expiry} days</span></td>
-                                            <td>${m.stock} ${m.unit || 'units'}</td>
-                                            <td>₹ ${(Number(m.stock || 0) * Number(m.mrp || 0)).toFixed(2)}</td>
-                                            <td><button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="openSupplierExpiryReturnModal('${m.id}')">↩️ Return to Supplier</button></td>
+                                            <td><strong>${m.name}</strong><br><small style="color: var(--text-muted);">Batch: <code>${m.batch}</code> • ${m.expiry}</small></td>
+                                            <td><span class="badge ${isExpired || Number(m.days_to_expiry) <= 30 ? 'badge-danger' : 'badge-warning'}">${isExpired ? 'EXPIRED (' + Math.abs(m.days_to_expiry) + 'd ago)' : m.days_to_expiry + ' days left'}</span></td>
+                                            <td>
+                                                <span class="badge ${isRet ? 'badge-success' : 'badge-danger'}">${isRet ? '✅ Returnable' : '🚫 Non-Returnable'}</span><br>
+                                                <small style="color: var(--text-dim);">${m.return_policy_note || ''}</small>
+                                            </td>
+                                            <td><strong>${m.stock}</strong> ${m.unit || 'units'}<br><small style="color: ${isRet ? 'var(--success)' : 'var(--danger)'};">₹ ${estCredit} ${isRet ? 'credit' : 'write-off'}</small></td>
+                                            <td>
+                                                <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+                                                    ${isRet ? `
+                                                        <button class="btn-primary" style="padding: 4px 8px; font-size: 11px;" onclick="quickReturnFullBatch('${m.id}', ${m.stock})">⚡ Return Full Batch</button>
+                                                        <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="openSupplierExpiryReturnModal('${m.id}')">↩️ Partial Return</button>
+                                                    ` : `
+                                                        <button class="btn-danger" style="padding: 4px 8px; font-size: 11px;" onclick="openQuarantineBatchModal('${m.id}')">🗑️ Quarantine / Write-Off</button>
+                                                    `}
+                                                    <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="openToggleReturnableModal('${m.id}')">🔄 Policy</button>
+                                                </div>
+                                            </td>
                                         </tr>
-                                    `).join("") || '<tr><td colspan="7">No batches within 90-day expiry window.</td></tr>'}
+                                    `;}).join("") || '<tr><td colspan="5" style="text-align: center; padding: 18px; color: var(--text-muted);">No batches match this expiry returnability filter.</td></tr>'}
                                 </tbody>
                             </table>
                         </div>
@@ -9239,19 +9294,24 @@
                     expText = `Soon (${m.days_to_expiry}d)`;
                 }
                 const showQuarantine = Number(m.days_to_expiry) <= 30 && Number(m.stock) > 0;
-                const showExpiryReturn = Number(m.days_to_expiry) <= 90 && Number(m.stock) > 0;
+                const isRet = m.returnable_on_expiry !== false && Number(m.returnable_on_expiry) !== 0;
+                const showExpiryReturn = Number(m.days_to_expiry) <= 90 && Number(m.stock) > 0 && isRet;
                 return `
                     <tr>
                         <td><strong>${m.name}</strong><br><small style="color: var(--text-muted);">${m.category} • Rack: ${m.rack}</small></td>
                         <td><code>${m.batch}</code></td>
                         <td>${m.expiry}</td>
-                        <td><span class="badge ${expBadge}">${expText}</span></td>
+                        <td>
+                            <span class="badge ${expBadge}">${expText}</span><br>
+                            <span class="badge ${isRet ? 'badge-success' : 'badge-warning'}" style="font-size: 10px; margin-top: 3px; display: inline-block;" title="${m.return_policy_note || ''}">${isRet ? '✅ Returnable' : '🚫 Non-Returnable'}</span>
+                        </td>
                         <td><span class="badge ${m.stock < 20 ? 'badge-danger' : 'badge-success'}">${m.stock} ${m.unit || 'units'}</span></td>
                         <td>₹ ${Number(m.mrp || 0).toFixed(2)}</td>
                         <td>${m.cold_chain ? '<span class="badge badge-info">❄️ 2-8°C</span>' : 'Ambient'}</td>
                         <td>
                             <div style="display: flex; gap: 4px; flex-wrap: wrap;">
                                 <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="adjustStockModal('${m.id}')">Adjust</button>
+                                <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="openToggleReturnableModal('${m.id}')">🔄 Policy</button>
                                 ${showExpiryReturn ? `<button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="openSupplierExpiryReturnModal('${m.id}')">↩️ Return Expiry</button>` : ''}
                                 ${showQuarantine ? `<button class="btn-danger" style="padding: 4px 8px; font-size: 11px; background: var(--warning); border-color: var(--warning);" onclick="openQuarantineBatchModal('${m.id}')">🚫 Quarantine</button>` : ''}
                                 <button class="btn-danger" style="padding: 4px 8px; font-size: 11px;" onclick="deleteMedicineModal('${m.id}', '${m.name.replace(/'/g, "\\'")}')">Delete</button>
@@ -9519,6 +9579,19 @@
                             <input type="text" id="new-med-rack" class="form-control" value="Rack A-01">
                         </div>
                     </div>
+                    <div class="form-row">
+                        <div>
+                            <label class="form-label">Expiry Return Policy</label>
+                            <select id="new-med-returnable" class="form-control">
+                                <option value="1">✅ Returnable to Supplier on Expiry</option>
+                                <option value="0">🚫 Non-Returnable (Write-Off / Quarantine)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="form-label">Return Policy Note</label>
+                            <input type="text" id="new-med-return-note" class="form-control" placeholder="e.g. Supplier Credit Note Eligible" value="Supplier Credit Note Eligible">
+                        </div>
+                    </div>
                 </form>
                 `,
                 `<button class="btn-primary" onclick="submitAddMedicine()">Add to Inventory</button>
@@ -9602,7 +9675,9 @@
                 schedule_type: "Schedule H",
                 manufacturer: "Pharma Labs Ltd.",
                 days_to_expiry: daysToExpiry,
-                gst_pct: 12.0
+                gst_pct: 12.0,
+                returnable_on_expiry: (document.getElementById("new-med-returnable")?.value || "1") === "1",
+                return_policy_note: (document.getElementById("new-med-return-note")?.value || "").trim()
             };
 
             const res = await callBridge("add_medicine", medData);
@@ -12327,26 +12402,28 @@
         function openSupplierExpiryReturnModal(medId) {
             const med = (State.medicines || []).find(m => m.id === medId);
             if (!med) return;
+            const unitCost = Number(med.cost_price || (Number(med.mrp || 0) * 0.7));
+            const defQty = Number(med.days_to_expiry) <= 0 ? Number(med.stock || 1) : Math.min(Number(med.stock || 1), 10);
             openModal(
-                `↩️ Near-Expiry Supplier Return — ${med.name}`,
+                `↩️ Expiry Supplier Return — ${med.name}`,
                 `
                 <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">
-                    Batch <code>${med.batch}</code> • Expires <strong>${med.expiry}</strong> (${med.days_to_expiry} days left) • Available Stock: <strong>${med.stock} units</strong>.
+                    Batch <code>${med.batch}</code> • Expiry <strong>${med.expiry}</strong> (${Number(med.days_to_expiry) <= 0 ? 'EXPIRED' : med.days_to_expiry + ' days left'}) • Stock: <strong>${med.stock} units</strong>.
                 </p>
                 <form onsubmit="event.preventDefault(); submitSupplierExpiryReturn('${med.id}');">
                     <div class="form-row">
                         <div>
                             <label class="form-label">Return Quantity *</label>
-                            <input type="number" id="ret-qty" class="form-control" min="1" max="${med.stock}" required value="${Math.min(Number(med.stock || 1), 10)}">
+                            <input type="number" id="ret-qty" class="form-control" min="1" max="${med.stock}" required value="${defQty}" oninput="updateExpiryReturnCreditPreview(${unitCost.toFixed(2)})" onchange="updateExpiryReturnCreditPreview(${unitCost.toFixed(2)})">
                         </div>
                         <div>
-                            <label class="form-label">Estimated Debit Note Credit (MRP)</label>
-                            <input type="text" class="form-control" readonly value="₹ ${(Number(med.mrp || 0) * Math.min(Number(med.stock || 1), 10)).toFixed(2)}">
+                            <label class="form-label">Estimated Supplier Debit Credit</label>
+                            <input type="text" id="ret-credit-preview" class="form-control" readonly value="₹ ${(unitCost * defQty).toFixed(2)}">
                         </div>
                     </div>
                     <div class="form-group" style="margin-bottom: 12px;">
                         <label class="form-label">Return Reason *</label>
-                        <input type="text" id="ret-reason" class="form-control" required value="Near-Expiry Shelf Return to Supplier">
+                        <input type="text" id="ret-reason" class="form-control" required value="${Number(med.days_to_expiry) <= 0 ? 'Expired Returnable Batch Credit Note to Supplier' : 'Near-Expiry Shelf Return to Supplier'}">
                     </div>
                     <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px;">
                         <button type="button" class="btn-secondary" onclick="closeModal()">Cancel</button>
@@ -12355,6 +12432,112 @@
                 </form>
                 `
             );
+        }
+
+        function updateExpiryReturnCreditPreview(unitCost) {
+            const qty = Math.max(1, parseInt(document.getElementById("ret-qty")?.value || "1", 10) || 1);
+            const el = document.getElementById("ret-credit-preview");
+            if (el) el.value = `₹ ${(Number(unitCost || 0) * qty).toFixed(2)}`;
+        }
+
+        function setExpiryReturnFilter(filterVal) {
+            State.expiryReturnFilter = filterVal || "ALL";
+            renderInventoryDashboard();
+        }
+
+        function openToggleReturnableModal(medId) {
+            const med = (State.medicines || []).find(m => m.id === medId);
+            if (!med) return;
+            const curRet = med.returnable_on_expiry !== false && Number(med.returnable_on_expiry) !== 0;
+            openModal(
+                `🔄 Expiry Returnability Policy — ${med.name}`,
+                `
+                <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">
+                    Batch <code>${med.batch}</code> • Configure whether this medicine is accepted by the supplier for Debit Note credit on expiry or must be Quarantined as Non-Returnable.
+                </p>
+                <form onsubmit="event.preventDefault(); submitToggleReturnablePolicy('${med.id}');">
+                    <div class="form-group" style="margin-bottom: 12px;">
+                        <label class="form-label">Returnability Classification *</label>
+                        <select id="pol-returnable" class="form-control">
+                            <option value="1" ${curRet ? 'selected' : ''}>✅ Returnable to Supplier on Expiry (Credit Note Eligible)</option>
+                            <option value="0" ${!curRet ? 'selected' : ''}>🚫 Non-Returnable (Quarantine / Write-Off Only)</option>
+                        </select>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 12px;">
+                        <label class="form-label">Supplier Policy Note</label>
+                        <input type="text" id="pol-note" class="form-control" value="${med.return_policy_note || ''}" placeholder="e.g. Returnable up to 60 days post-expiry">
+                    </div>
+                    <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px;">
+                        <button type="button" class="btn-secondary" onclick="closeModal()">Cancel</button>
+                        <button type="submit" class="btn-primary">💾 Save Returnability Policy</button>
+                    </div>
+                </form>
+                `
+            );
+        }
+
+        async function submitToggleReturnablePolicy(medId) {
+            const isRet = (document.getElementById("pol-returnable")?.value || "1") === "1";
+            const note = (document.getElementById("pol-note")?.value || "").trim();
+            const res = await callBridge("set_medicine_returnable", medId, isRet, note);
+            if (!res || !res.success) {
+                showToast("Update Failed", (res && res.error) || "Could not update policy.", "error");
+                return;
+            }
+            closeModal();
+            showToast("Returnability Policy Updated", `${res.medicine.name} is now marked ${res.medicine.returnable_on_expiry ? 'Returnable' : 'Non-Returnable'}.`, "success");
+            renderInventoryDashboard();
+        }
+
+        async function quickReturnFullBatch(medId, fullQty) {
+            const res = await callBridge("create_supplier_expiry_return", medId, fullQty, "1-Click Full Batch Expiry Return to Supplier");
+            if (!res || !res.success) {
+                showToast("Return Blocked", (res && res.error) || "Could not return full batch.", "error");
+                return;
+            }
+            const ret = res.supplier_return || {};
+            showToast("Full Batch Returned", `Debit Note ${ret.return_id || ''} created for ${ret.qty_returned || fullQty} units (₹ ${Number(ret.credit_value || 0).toFixed(2)}).`, "success");
+            State.activeInvTab = "marg_ops";
+            renderInventoryDashboard();
+        }
+
+        async function bulkReturnExpiredReturnableUI() {
+            const res = await callBridge("bulk_return_expired_returnable", "Bulk Expired Returnable Batch Credit Note");
+            if (!res || !res.success) {
+                showToast("Bulk Return Skipped", (res && res.error) || "No expired returnable batches with remaining stock found.", "warning");
+                return;
+            }
+            showToast("Bulk Expiry Return Complete", `Returned ${res.returned_batches} batches (${res.total_units} units) for ₹ ${Number(res.total_credit_value || 0).toFixed(2)} Supplier Credit!`, "success");
+            State.activeInvTab = "marg_ops";
+            renderInventoryDashboard();
+        }
+
+        function exportExpiryReturnabilityCsv() {
+            const meds = State.medicines || [];
+            if (meds.length === 0) {
+                showToast("No Inventory", "No medicines loaded to export.", "warning");
+                return;
+            }
+            const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+            const hdr = "SKU ID,Medicine Name,Batch,Expiry Date,Days To Expiry,Stock,Returnability Status,Policy Note,Est. Cost Value";
+            const rows = meds.map(m => {
+                const isRet = m.returnable_on_expiry !== false && Number(m.returnable_on_expiry) !== 0;
+                const costVal = (Number(m.stock || 0) * Number(m.cost_price || (Number(m.mrp || 0) * 0.7))).toFixed(2);
+                return [
+                    m.id, m.name, m.batch, m.expiry, m.days_to_expiry, m.stock,
+                    isRet ? "Returnable" : "Non-Returnable", m.return_policy_note || "", costVal
+                ].map(esc).join(",");
+            });
+            const blob = new Blob([[hdr, ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "TQM_Pharm_Expiry_Returnability_Register.csv";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast("Returnability Register Exported", `Exported ${meds.length} SKUs (Returnable vs Non-Returnable classification).`, "success");
         }
 
         async function submitSupplierExpiryReturn(medId) {

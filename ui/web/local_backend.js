@@ -186,7 +186,9 @@
                 { id: "MED-008", name: "Montair-LC Tablet", generic: "Montelukast (10mg) + Levocetirizine (5mg)", category: "Antiallergic / Respiratory", schedule: "Schedule H", manufacturer: "Cipla Ltd", batch: "MLC-6610", expiry: dateOffsetDays(240), days_to_expiry: 240, stock: 120, unit: "Strip (10 tabs)", mrp: 215.00, cost_price: 140.00, gst_pct: 12, rack: "B-15-C", cold_chain: false, interactions: ["Phenobarbital", "Rifampicin"] },
                 { id: "MED-009", name: "Electral WHO ORS Sachet", generic: "Oral Rehydration Salts IP", category: "Electrolyte / GI", schedule: "OTC", manufacturer: "FDC Ltd", batch: "ORS-2026-A", expiry: "2028-06-30", days_to_expiry: 600, stock: 580, unit: "Sachet (21.8g)", mrp: 22.00, cost_price: 14.50, gst_pct: 12, rack: "A-02-A", cold_chain: false, interactions: [] },
                 { id: "MED-010", name: "Okacet (Cetirizine 10mg) Tablet", generic: "Cetirizine Hydrochloride (10mg)", category: "Antiallergic / Antihistamine", schedule: "OTC", manufacturer: "Cipla Ltd", batch: "OKA-4410", expiry: "2028-03-15", days_to_expiry: 520, stock: 470, unit: "Strip (10 tabs)", mrp: 21.00, cost_price: 12.00, gst_pct: 12, rack: "A-03-B", cold_chain: false, interactions: ["Alcohol", "CNS Depressants"] },
-                { id: "MED-011", name: "Digene Acidity & Gas Relief Gel", generic: "Magnesium Hydroxide + Simethicone + Aluminium Hydroxide", category: "Antacid / GI", schedule: "OTC", manufacturer: "Abbott India", batch: "DIG-8820", expiry: "2027-11-30", days_to_expiry: 400, stock: 365, unit: "Bottle (200ml)", mrp: 148.00, cost_price: 102.00, gst_pct: 12, rack: "B-01-A", cold_chain: false, interactions: ["Tetracyclines", "Fluoroquinolones"] }
+                { id: "MED-011", name: "Digene Acidity & Gas Relief Gel", generic: "Magnesium Hydroxide + Simethicone + Aluminium Hydroxide", category: "Antacid / GI", schedule: "OTC", manufacturer: "Abbott India", batch: "DIG-8820", expiry: "2027-11-30", days_to_expiry: 400, stock: 365, unit: "Bottle (200ml)", mrp: 148.00, cost_price: 102.00, gst_pct: 12, rack: "B-01-A", cold_chain: false, interactions: ["Tetracyclines", "Fluoroquinolones"], returnable_on_expiry: true, return_policy_note: "Supplier Credit Note Eligible" },
+                { id: "MED-EXP-RET-01", name: "Pan-D Expired Returnable Lot", generic: "Pantoprazole (40mg) + Domperidone (30mg)", category: "Gastrointestinal", schedule: "Schedule H", manufacturer: "Alkem Laboratories", batch: "PD-EXP-24", expiry: dateOffsetDays(-15), days_to_expiry: -15, stock: 24, unit: "Strip (15 caps)", mrp: 195.00, cost_price: 135.00, gst_pct: 12, rack: "RET-BIN-01", cold_chain: false, interactions: [], returnable_on_expiry: true, return_policy_note: "Returnable to Supplier (Up to 60d post-expiry Credit Note)" },
+                { id: "MED-EXP-NRET-01", name: "Mixtard Insulin Expired Lot", generic: "Human Insulin (30/70)", category: "Endocrine / Insulin", schedule: "Schedule G", manufacturer: "Novo Nordisk", batch: "INS-EXP-24", expiry: dateOffsetDays(-10), days_to_expiry: -10, stock: 22, unit: "Vial (10ml)", mrp: 165.00, cost_price: 120.00, gst_pct: 5, rack: "QUARANTINE-FRIDGE", cold_chain: true, interactions: [], returnable_on_expiry: false, return_policy_note: "Non-Returnable (Cold-Chain / Opened Vial Policy)" }
             ],
             patients: [
                 { id: "PAT-1001", name: "Rajesh Sharma", age: 52, gender: "Male", phone: "+91 98765 43210", allergies: ["Penicillin", "Sulfa drugs"], chronic_conditions: ["Type 2 Diabetes", "Hypertension"], loyalty_points: 450, recent_doctor: "Dr. Vivek Mehra (MD Cardiology)" },
@@ -580,6 +582,12 @@
         if (!Array.isArray(db.promise_orders)) db.promise_orders = defaultPromiseOrders();
         if (!Array.isArray(db.supplier_returns)) db.supplier_returns = defaultSupplierReturns();
         if (!Array.isArray(db.reconciled_bank_refs)) db.reconciled_bank_refs = [];
+        db.medicines.forEach((m) => {
+            if (m.returnable_on_expiry === undefined) m.returnable_on_expiry = !m.cold_chain;
+            if (!m.return_policy_note) {
+                m.return_policy_note = m.returnable_on_expiry ? "Supplier Credit Note Eligible" : "Non-Returnable (Cold-Chain Biological)";
+            }
+        });
         return db;
     }
 
@@ -1117,7 +1125,9 @@
                 gst_pct: Number(medData.gst_pct) || 12,
                 rack: String(medData.rack || "A-01-A").trim(),
                 cold_chain: Boolean(medData.cold_chain),
-                interactions: Array.isArray(medData.interactions) ? medData.interactions : []
+                interactions: Array.isArray(medData.interactions) ? medData.interactions : [],
+                returnable_on_expiry: medData.returnable_on_expiry !== undefined ? Boolean(Number(medData.returnable_on_expiry)) : !Boolean(medData.cold_chain),
+                return_policy_note: String(medData.return_policy_note || "").trim() || ((medData.returnable_on_expiry !== undefined ? Boolean(Number(medData.returnable_on_expiry)) : !Boolean(medData.cold_chain)) ? "Supplier Credit Note Eligible" : "Non-Returnable (Write-Off on Expiry)")
             };
             db.medicines.push(newMed);
             appendAudit(db, "Medicine Added", `Added ${newMed.name} (Batch: ${newMed.batch}, Stock: ${newMed.stock})`, getStoredUser(), "INFO");
@@ -2697,6 +2707,12 @@
             const db = getDb();
             const med = (db.medicines || []).find((m) => m.id === String(medId || "").trim());
             if (!med) return { success: false, error: `Medicine batch '${medId}' not found.` };
+            if (med.returnable_on_expiry === false || Number(med.returnable_on_expiry) === 0) {
+                return {
+                    success: false,
+                    error: `'${med.name}' (Batch ${med.batch}) is marked Non-Returnable to Supplier (${med.return_policy_note || 'Non-Returnable Policy'}). Use Quarantine / Write-Off instead, or update its returnability policy.`
+                };
+            }
             const currStock = Number(med.stock) || 0;
             if (q > currStock) return { success: false, error: `Cannot return ${q} units; only ${currStock} available in batch ${med.batch}.` };
 
@@ -3089,6 +3105,44 @@
                 filing_ready: errCnt === 0,
                 readiness_score_pct: scorePct,
                 findings
+            };
+        },
+
+        set_medicine_returnable(medId, isReturnable, policyNote = "") {
+            const check = requireRoles(["Inventory Manager", "Admin", "Store Admin", "Super Admin"], "Access Denied: Only Inventory Manager or Store Admin can change returnability policy.");
+            if (!check.ok) return { success: false, error: check.err };
+            const db = getDb();
+            const med = (db.medicines || []).find((m) => m.id === String(medId || "").trim());
+            if (!med) return { success: false, error: `Medicine batch '${medId}' not found.` };
+            med.returnable_on_expiry = Boolean(isReturnable);
+            med.return_policy_note = String(policyNote || "").trim() || (med.returnable_on_expiry ? "Supplier Credit Note Eligible" : "Non-Returnable (Quarantine / Write-Off Only)");
+            appendAudit(db, "Medicine Return Policy Updated", `${(check.user && check.user.name) || "Inventory Manager"} marked ${med.name} (${med.batch}) as ${med.returnable_on_expiry ? "Returnable" : "Non-Returnable"}.`, check.user, "INFO");
+            writeRawDb(db);
+            return { success: true, medicine: deepClone(med) };
+        },
+
+        bulk_return_expired_returnable(reason = "Bulk Expired Returnable Batch Credit Note") {
+            const check = requireRoles(["Inventory Manager", "Admin", "Store Admin", "Super Admin"], "Access Denied: Only Inventory Manager or Store Admin can execute bulk supplier returns.");
+            if (!check.ok) return { success: false, error: check.err };
+            const db = getDb();
+            const targets = (db.medicines || []).filter((m) => Number(m.days_to_expiry) <= 0 && Number(m.stock) > 0 && m.returnable_on_expiry !== false && Number(m.returnable_on_expiry) !== 0);
+            if (targets.length === 0) return { success: false, error: "No expired returnable batches with remaining stock found." };
+            const returns = [];
+            let totalUnits = 0, totalCredit = 0;
+            targets.forEach((t) => {
+                const res = Handlers.create_supplier_expiry_return(t.id, Number(t.stock), reason);
+                if (res && res.success && res.supplier_return) {
+                    returns.push(res.supplier_return);
+                    totalUnits += Number(res.supplier_return.qty_returned || 0);
+                    totalCredit += Number(res.supplier_return.credit_value || 0);
+                }
+            });
+            return {
+                success: true,
+                returned_batches: returns.length,
+                total_units: totalUnits,
+                total_credit_value: Number(totalCredit.toFixed(2)),
+                returns
             };
         }
     };

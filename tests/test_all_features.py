@@ -2080,6 +2080,77 @@ class TestTQMPharmFeatures(unittest.TestCase):
         ):
             self.assertIn(tok, html, f"Missing remaining Marg UI hook {tok} in index.html")
 
+    # --- 27. EXPIRED MEDICINE RETURNABILITY TRACKING, POLICY TOGGLE & BULK SUPPLIER RETURN ---
+    def test_34_expired_returnable_policy_and_bulk_return(self):
+        from core.bridge import PharmacyBridge
+
+        bridge = PharmacyBridge()
+        ts = int(time.time() * 1000) % 1000000
+
+        # 1. Verify seeded returnable & non-returnable expired batches exist
+        all_meds = bridge.get_all_medicines()
+        ret_demo = next((m for m in all_meds if m["id"] == "MED-EXP-RET-01"), None)
+        nret_demo = next((m for m in all_meds if m["id"] == "MED-EXP-NRET-01"), None)
+        self.assertIsNotNone(ret_demo, "Seeded expired returnable batch MED-EXP-RET-01 must exist")
+        self.assertIsNotNone(nret_demo, "Seeded expired non-returnable batch MED-EXP-NRET-01 must exist")
+        self.assertTrue(bool(ret_demo["returnable_on_expiry"]))
+        self.assertFalse(bool(nret_demo["returnable_on_expiry"]))
+
+        # 2. Cashier is denied returnability policy toggle & bulk return (RBAC)
+        self.assertTrue(bridge.login("cashier", "cash123")["success"])
+        self.assertFalse(bridge.set_medicine_returnable("MED-EXP-NRET-01", True, "Unauthorized")["success"])
+        self.assertFalse(bridge.bulk_return_expired_returnable()["success"])
+        bridge.logout()
+
+        # 3. Inventory Manager tests Non-Returnable Poka-Yoke block, Bulk Return & Policy Toggle
+        self.assertTrue(bridge.login("inventory", "inv123")["success"])
+
+        # Returning Non-Returnable batch (MED-EXP-NRET-01) must be blocked
+        blk = bridge.create_supplier_expiry_return("MED-EXP-NRET-01", 2, "Attempted return")
+        self.assertFalse(blk["success"])
+        self.assertIn("Non-Returnable", blk.get("error", ""))
+
+        # Record initial stock of returnable & non-returnable expired batches
+        orig_ret_stk = int(ret_demo["stock"])
+        orig_nret_stk = int(nret_demo["stock"])
+        self.assertGreater(orig_ret_stk, 0)
+
+        # Bulk return returns all expired returnable batches (including MED-EXP-RET-01) and leaves MED-EXP-NRET-01 untouched
+        bulk_res = bridge.bulk_return_expired_returnable("Test Bulk Expired Credit Note")
+        self.assertTrue(bulk_res["success"], f"Bulk return failed: {bulk_res}")
+        self.assertGreaterEqual(bulk_res["returned_batches"], 1)
+        self.assertGreater(bulk_res["total_credit_value"], 0)
+        meds_after_bulk = bridge.get_all_medicines()
+        self.assertEqual(int(next(m for m in meds_after_bulk if m["id"] == "MED-EXP-RET-01")["stock"]), 0)
+        self.assertEqual(int(next(m for m in meds_after_bulk if m["id"] == "MED-EXP-NRET-01")["stock"]), orig_nret_stk)
+
+        # Toggle MED-EXP-NRET-01 to Returnable (vendor exception), return 2 units, then restore seeded state cleanly
+        tog = bridge.set_medicine_returnable("MED-EXP-NRET-01", True, "Supplier Approved Exception")
+        self.assertTrue(tog["success"])
+        self.assertTrue(tog["medicine"]["returnable_on_expiry"])
+        ok_ret = bridge.create_supplier_expiry_return("MED-EXP-NRET-01", 2, "Approved Exception Return")
+        self.assertTrue(ok_ret["success"])
+        self.assertEqual(ok_ret["supplier_return"]["remaining_stock"], orig_nret_stk - 2)
+
+        # Restore seeded demo batches so repeat test runs stay idempotent
+        self.assertTrue(bridge.update_medicine_stock("MED-EXP-RET-01", orig_ret_stk)["success"])
+        self.assertTrue(bridge.update_medicine_stock("MED-EXP-NRET-01", 2)["success"])
+        self.assertTrue(bridge.set_medicine_returnable("MED-EXP-NRET-01", False, "Non-Returnable (Cold-Chain / Opened Vial Policy)")["success"])
+        bridge.logout()
+
+        # 4. Frontend UI markers in index.html
+        root_dir = os.path.dirname(os.path.dirname(__file__))
+        with open(os.path.join(root_dir, "ui", "web", "index.html"), "r", encoding="utf-8") as hf:
+            html = hf.read()
+        for tok in (
+            "setExpiryReturnFilter",
+            "bulkReturnExpiredReturnableUI",
+            "quickReturnFullBatch",
+            "openToggleReturnableModal",
+            "exportExpiryReturnabilityCsv",
+        ):
+            self.assertIn(tok, html, f"Missing Returnability UI hook {tok} in index.html")
+
 
 if __name__ == "__main__":
     unittest.main()

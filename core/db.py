@@ -627,6 +627,18 @@ def init_db():
     );
     """)
 
+    # Migration: Returnability Policy tracking on Medicines catalog
+    cursor.execute("PRAGMA table_info(medicines)")
+    med_cols = {row[1] for row in cursor.fetchall()}
+    if "returnable_on_expiry" not in med_cols:
+        cursor.execute("ALTER TABLE medicines ADD COLUMN returnable_on_expiry INTEGER DEFAULT 1")
+    if "return_policy_note" not in med_cols:
+        cursor.execute("ALTER TABLE medicines ADD COLUMN return_policy_note TEXT DEFAULT 'Supplier Credit Note Eligible'")
+    cursor.execute(
+        "UPDATE medicines SET returnable_on_expiry = 0, return_policy_note = 'Non-Returnable (Cold-Chain Biological)' "
+        "WHERE cold_chain = 1 AND (return_policy_note IS NULL OR return_policy_note = 'Supplier Credit Note Eligible')"
+    )
+
     # Seed initial default data
     seed_initial_data(cursor)
     
@@ -670,14 +682,39 @@ def seed_initial_data(cursor):
     if cursor.fetchone()["count"] == 0:
         from data.mock_db import MEDICINES_CATALOG
         for m in MEDICINES_CATALOG:
+            is_cold = bool(m.get("cold_chain"))
+            ret_flag = 0 if is_cold else 1
+            ret_note = "Non-Returnable (Cold-Chain Biological)" if is_cold else "Supplier Credit Note Eligible"
             cursor.execute("""
-            INSERT INTO medicines VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO medicines (id, name, generic, category, schedule, manufacturer, batch, expiry, days_to_expiry, stock, unit, mrp, cost_price, gst_pct, rack, cold_chain, interactions, returnable_on_expiry, return_policy_note)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 m["id"], m["name"], m["generic"], m["category"], m["schedule"],
                 m["manufacturer"], m["batch"], m["expiry"], m["days_to_expiry"],
                 m["stock"], m["unit"], m["mrp"], m["cost_price"], m["gst_pct"],
-                m["rack"], 1 if m.get("cold_chain") else 0, json.dumps(m.get("interactions", []))
+                m["rack"], 1 if is_cold else 0, json.dumps(m.get("interactions", [])),
+                ret_flag, ret_note
             ))
+
+    # Ensure 2 realistic expired demonstration batches exist (1 Returnable + 1 Non-Returnable)
+    cursor.execute("""
+    INSERT OR IGNORE INTO medicines (id, name, generic, category, schedule, manufacturer, batch, expiry, days_to_expiry, stock, unit, mrp, cost_price, gst_pct, rack, cold_chain, interactions, returnable_on_expiry, return_policy_note)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        "MED-EXP-RET-01", "Pan-D Expired Returnable Lot", "Pantoprazole (40mg) + Domperidone (30mg)",
+        "Gastrointestinal", "Schedule H", "Alkem Laboratories", "PD-EXP-24", "2026-11-15", -15,
+        24, "Strip (15 caps)", 195.0, 135.0, 12.0, "RET-BIN-01", 0, "[]",
+        1, "Returnable to Supplier (Up to 60d post-expiry Credit Note)"
+    ))
+    cursor.execute("""
+    INSERT OR IGNORE INTO medicines (id, name, generic, category, schedule, manufacturer, batch, expiry, days_to_expiry, stock, unit, mrp, cost_price, gst_pct, rack, cold_chain, interactions, returnable_on_expiry, return_policy_note)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        "MED-EXP-NRET-01", "Mixtard Insulin Expired Lot", "Human Insulin (30/70)",
+        "Endocrine / Insulin", "Schedule G", "Novo Nordisk", "INS-EXP-24", "2026-11-20", -10,
+        22, "Vial (10ml)", 165.0, 120.0, 5.0, "QUARANTINE-FRIDGE", 1, "[]",
+        0, "Non-Returnable (Cold-Chain / Opened Vial Policy)"
+    ))
 
     # 3. Prescriptions Queue
     cursor.execute("SELECT COUNT(*) as count FROM prescriptions")
@@ -1049,7 +1086,7 @@ def delete_staff_user(staff_id):
 def get_all_medicines():
     conn = get_connection()
     cur = conn.cursor()
-    cur.execute("SELECT * FROM medicines ORDER BY name ASC")
+    cur.execute("SELECT * FROM medicines ORDER BY CASE WHEN days_to_expiry > 0 THEN 0 ELSE 1 END, name ASC")
     rows = cur.fetchall()
     conn.close()
     res = []
@@ -1057,6 +1094,11 @@ def get_all_medicines():
         d = dict(r)
         d["interactions"] = json.loads(d.get("interactions", "[]"))
         d["cold_chain"] = bool(d.get("cold_chain", 0))
+        raw_ret = d.get("returnable_on_expiry")
+        d["returnable_on_expiry"] = bool(int(raw_ret)) if raw_ret is not None else (not d["cold_chain"])
+        d["return_policy_note"] = d.get("return_policy_note") or (
+            "Non-Returnable (Cold-Chain Biological)" if d["cold_chain"] else "Supplier Credit Note Eligible"
+        )
         res.append(d)
     return res
 
@@ -1065,18 +1107,25 @@ def add_medicine(med_data):
     if not ok:
         return False, err
 
+    raw_ret = med_data.get("returnable_on_expiry") if isinstance(med_data, dict) else None
+    is_ret = (0 if clean["cold_chain"] else 1) if raw_ret is None else (1 if bool(int(raw_ret) if str(raw_ret).isdigit() else raw_ret) else 0)
+    ret_note = str((med_data.get("return_policy_note") if isinstance(med_data, dict) else "") or "").strip()[:160]
+    if not ret_note:
+        ret_note = "Supplier Credit Note Eligible" if is_ret else "Non-Returnable (Write-Off on Expiry)"
+
     conn = get_connection()
     cur = conn.cursor()
     try:
         med_id = clean["id"] or f"MED-{int(datetime.now().timestamp())}"
         cur.execute("""
-        INSERT INTO medicines (id, name, generic, category, schedule, manufacturer, batch, expiry, days_to_expiry, stock, unit, mrp, cost_price, gst_pct, rack, cold_chain, interactions)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO medicines (id, name, generic, category, schedule, manufacturer, batch, expiry, days_to_expiry, stock, unit, mrp, cost_price, gst_pct, rack, cold_chain, interactions, returnable_on_expiry, return_policy_note)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             med_id, clean["name"], clean["generic"], clean["category"], clean["schedule"],
             clean["manufacturer"], clean["batch"], clean["expiry"], clean["days_to_expiry"],
             clean["stock"], clean["unit"], clean["mrp"], clean["cost_price"], clean["gst_pct"],
-            clean["rack"], 1 if clean["cold_chain"] else 0, json.dumps(clean["interactions"])
+            clean["rack"], 1 if clean["cold_chain"] else 0, json.dumps(clean["interactions"]),
+            is_ret, ret_note
         ))
         conn.commit()
         success, err = True, None
@@ -3541,6 +3590,11 @@ def create_supplier_expiry_return(
         if not med:
             return False, {"error": f"Medicine batch '{clean_id}' not found."}
         med_d = dict(med)
+        if int(med_d.get("returnable_on_expiry") if med_d.get("returnable_on_expiry") is not None else 1) == 0:
+            policy_msg = med_d.get("return_policy_note") or "Non-Returnable Policy"
+            return False, {
+                "error": f"'{med_d['name']}' (Batch {med_d.get('batch')}) is marked Non-Returnable to Supplier ({policy_msg}). Use Quarantine / Write-Off instead, or update its returnability policy."
+            }
         curr_stock = int(med_d.get("stock") or 0)
         if clean_qty > curr_stock:
             return False, {"error": f"Cannot return {clean_qty} units; only {curr_stock} units available in batch {med_d.get('batch')}."}
@@ -4046,4 +4100,70 @@ def run_internal_gst_audit() -> Dict[str, Any]:
         "filing_ready": err_cnt == 0,
         "readiness_score_pct": score_pct,
         "findings": findings,
+    }
+
+
+def set_medicine_returnable(med_id: str, is_returnable: bool, policy_note: str = "") -> Tuple[bool, Dict[str, Any]]:
+    """Update whether a medicine batch is returnable to supplier on/near expiry."""
+    ok_id, clean_id, err_id = validate_identifier(med_id, "Medicine ID", 2, 40)
+    if not ok_id:
+        return False, {"error": err_id}
+    flag = 1 if bool(is_returnable) else 0
+    note = str(policy_note or "").strip()[:160]
+    if not note:
+        note = "Supplier Credit Note Eligible" if flag else "Non-Returnable (Quarantine / Write-Off Only)"
+
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT id FROM medicines WHERE id = ?", (clean_id,))
+        if not cur.fetchone():
+            return False, {"error": f"Medicine batch '{clean_id}' not found."}
+        cur.execute(
+            "UPDATE medicines SET returnable_on_expiry = ?, return_policy_note = ? WHERE id = ?",
+            (flag, note, clean_id),
+        )
+        conn.commit()
+        cur.execute("SELECT * FROM medicines WHERE id = ?", (clean_id,))
+        d = dict(cur.fetchone())
+        d["returnable_on_expiry"] = bool(int(d.get("returnable_on_expiry", 1)))
+        d["cold_chain"] = bool(d.get("cold_chain", 0))
+        return True, d
+    finally:
+        conn.close()
+
+
+def bulk_return_expired_returnable(
+    reason: str = "Bulk Expired Returnable Batch Credit Note",
+    processed_by: str = "Inventory Manager",
+) -> Tuple[bool, Dict[str, Any]]:
+    """Return all expired, in-stock, returnable batches to supplier in one click and issue debit notes."""
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT id, stock FROM medicines WHERE days_to_expiry <= 0 AND stock > 0 AND COALESCE(returnable_on_expiry, 1) = 1"
+    )
+    targets = [dict(r) for r in cur.fetchall()]
+    conn.close()
+
+    if not targets:
+        return False, {"error": "No expired returnable batches with remaining stock found."}
+
+    created_returns: List[Dict[str, Any]] = []
+    total_units = 0
+    total_credit = 0.0
+    for t in targets:
+        ok, res = create_supplier_expiry_return(t["id"], int(t["stock"]), reason=reason, processed_by=processed_by)
+        if ok:
+            created_returns.append(res)
+            total_units += int(res.get("qty_returned") or 0)
+            total_credit += float(res.get("credit_value") or 0.0)
+
+    if not created_returns:
+        return False, {"error": "Could not process bulk expired supplier return."}
+    return True, {
+        "returned_batches": len(created_returns),
+        "total_units": total_units,
+        "total_credit_value": round(total_credit, 2),
+        "returns": created_returns,
     }
