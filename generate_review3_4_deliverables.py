@@ -201,6 +201,8 @@ TRACEABILITY_ROWS = [
     ("TR-14", "Store Admin / Tax Auditor", "Compare total sales inflows against payroll & restock outflows", "PR-TRES-04", "Money Flow Profit & Loss Analysis", "Invoices, Refunds, Payroll & Payout Ledgers", "Unified inflow vs outflow summary & chronological cash ledger", "Verified net cash flow reconciliation"),
     ("TR-15", "Central Network Head", "License and oversee multiple client pharmacy branches", "PR-NET-01", "Multi-Branch Governance Console", "Client Branch Directory & Policy Matrix", "Central onboarding, monthly licensing fee & suspend/activate switch", "Verified multi-branch governance pass"),
     ("TR-16", "Store Admin / Auditor", "Ensure balanced daily till & tamper-evident history", "PR-ADM-01", "Daily Z-Report & Permanent Audit", "Z-Report Closure & Audit History Registers", "Mathematical shift cash check + append-only activity log", "Verified daily Z-Report cash balance"),
+    ("TR-17", "Cashier / Pharmacist", "Process partial customer medicine returns & find generic salt substitutes", "PR-RET-01", "Return Medicine Hub & Salt Substitute Finder", "Sales Returns, Credit Notes & Medicine Catalog", "Invoice-linked partial-quantity return hub, seal/damage check & salt substitute matcher", "Verified partial return & substitute match pass"),
+    ("TR-18", "Inventory Manager / Store Admin", "Separate returnable vs non-returnable expired batches, bulk vendor imports & pre-filing tax audit", "PR-INV-06", "Expiry Returnability Center, Fast/Slow/Non-Moving Control & Internal Tax Audit", "Batch Returnability Policy, Supplier Debit Notes & Tax Audit Log", "Non-returnable supplier block, 1-click/bulk returnable dispatch, 180-day vendor import gate & pre-filing tax check", "Verified returnability policy, bulk return & tax audit"),
 ]
 
 # 19 Module-Process Failure Modes (Process-Oriented, Full Forms, Exact RPN Calculations)
@@ -308,7 +310,12 @@ FMEA_ROWS = [
      "Unverified customer return or restocking opened/tampered medicine strips",
      "Fraudulent cash refund payout and unsafe stock re-entering active shelves",
      "Accepting returns without matching original invoice number and batch seal check",
-     7, 5, 4, "Invoice-linked Credit Note validation + mandatory restock/damage check + audit log", 7, 1, 1, "Return Control Verified"),
+     7, 5, 4, "Searchable Return Medicine Hub, partial-quantity restock/damage seal check & Credit Note audit log", 7, 1, 1, "Return Control Verified"),
+    ("FM-20", "Inventory & Expiry Management", "Expired Returnable vs Non-Returnable Disposition",
+     "Returning non-returnable expired batch to supplier or failing to claim credit on returnable expired stock",
+     "Supplier return rejection, lost debit-note recovery, or expired biologicals left on shelves",
+     "Absence of batch-level returnability policy record separating returnable from non-returnable stock",
+     7, 5, 4, "Batch Returnable/Non-Returnable policy tag, non-returnable supplier block, 1-click/bulk returnable dispatch & quarantine write-off", 7, 1, 1, "Expiry Return Policy Verified"),
 ]
 
 # House of Quality (QFD) Canonical Process Data (10 WHATs x 10 TQM Process HOWs)
@@ -336,7 +343,7 @@ TECH_HOWS = [
     ("Payroll, Bonuses & Cash Profit/Loss", "↑ Maximize", "Daily inflows vs outflows sync"),
     ("Schedule X Dual Sign-Off & Audit", "↑ Maximize", "Append-only inspection trail"),
     ("6-Role Access & Multi-Branch Rules", "↑ Maximize", "Strict role separation & flags"),
-    ("Unified Quality Checks (32 Scenarios)", "↑ Maximize", "All 32 workflow checks pass"),
+    ("Unified Quality Checks (35 Scenarios)", "↑ Maximize", "All 35 workflow checks pass"),
 ]
 
 HOQ_REL = [
@@ -912,7 +919,7 @@ def build_hoq_workbook():
         ws3,
         7,
         "COMPETITIVE HOUSE OF QUALITY BENCHMARK — TQM PHARM ENTERPRISE VS MARG ERP PHARMACY",
-        "15-Capability Process Comparison covering all 9 Marg ERP retail features matched in TQM Pharm plus 6 TQM clinical, cold-chain, and governance differentiators.",
+        "20-Capability Process Comparison covering Marg ERP retail features matched in TQM Pharm plus TQM clinical, cold-chain, returnability, and governance differentiators.",
     )
     style_header_row(
         ws3,
@@ -943,7 +950,12 @@ def build_hoq_workbook():
         ("BM-12", "2–8°C Cold-Chain Refrigerator Monitoring & Alerts", "Biological Potency Safety", 5, 2, 1, "TQM Lead (+3): Live thermal logging, spike alerts & pre-dispatch cold-bag check"),
         ("BM-13", "4-Digit Customer One-Time Password Delivery Proof", "Last-Mile Accountability", 5, 1, 1, "TQM Lead (+4): Verifiable customer handover password prevents wrong-doorstep disputes"),
         ("BM-14", "Store Admin Restock Budget Cap & Staff Payroll Paid Tracking", "Owner Financial Governance", 5, 3, 1, "TQM Lead (+2): Hard purchase allowance cap + Paid/Unpaid salary & bonus register"),
-        ("BM-15", "Central Multi-Branch Licensing & 32 Automated Process Checks", "Quality Standardization", 5, 3, 1, "TQM Lead (+2): Flagship-protected branch governance verified across 32 checks"),
+        ("BM-15", "Central Multi-Branch Licensing & 35 Automated Process Checks", "Quality Standardization", 5, 3, 1, "TQM Lead (+2): Flagship-protected branch governance verified across 35 checks"),
+        ("BM-16", "Searchable Return Medicine Hub & Partial-Quantity Restock", "Customer Refund Control", 5, 4, 1, "TQM Lead (+1): Partial qty auto-recalc, sealed/damaged check & WhatsApp Credit Note"),
+        ("BM-17", "Salt & Therapeutic Substitute Medicine Finder", "Continuity of Care", 5, 5, 1, "Matched: Exact generic salt & class matcher with unit savings calculation"),
+        ("BM-18", "Vendor Spreadsheet Purchase Bill Import with 180-Day Shelf-Life Gate", "Receiving Poka-Yoke", 5, 4, 1, "Matched + Safer: Bulk purchase import rejects <180-day batches automatically"),
+        ("BM-19", "Fast, Slow & Non-Moving Stock Velocity & Schedule H1 Sale Register", "Capital & Statutory Control", 5, 5, 1, "Matched: Fast/Slow/Non-Moving capital analytics & exportable Schedule H1 register"),
+        ("BM-20", "Expired Returnable vs Non-Returnable Policy Record, Bulk Return & Internal Tax Audit", "Loss Prevention & Tax Accuracy", 5, 4, 1, "TQM Lead (+1): Enforces Non-Returnable supplier block, 1-click/bulk return & pre-filing tax audit"),
     ]
     for bi, (bid, cap, dim, s_tqm, s_marg, s_pap, note) in enumerate(bench_rows):
         rr = 5 + bi
@@ -966,7 +978,7 @@ def build_hoq_workbook():
     sum_r = 5 + len(bench_rows)
     ws3.row_dimensions[sum_r].height = 26
     ws3.merge_cells(start_row=sum_r, start_column=1, end_row=sum_r, end_column=3)
-    c_lbl = ws3.cell(row=sum_r, column=1, value="Overall 15-Capability Benchmark Mean Score (1–5 Scale)")
+    c_lbl = ws3.cell(row=sum_r, column=1, value="Overall 20-Capability Benchmark Mean Score (1–5 Scale)")
     c_lbl.font = Font(name="Segoe UI", size=9.5, bold=True, color="FFFFFF")
     c_lbl.fill = PatternFill("solid", fgColor=NAVY_HEX)
     c_lbl.alignment = Alignment(horizontal="right", vertical="center")
@@ -980,7 +992,7 @@ def build_hoq_workbook():
         c_avg.number_format = "0.00"
         c_avg.alignment = Alignment(horizontal="center", vertical="center")
         c_avg.border = CELL_BORDER
-    c_gap = ws3.cell(row=sum_r, column=7, value=f'=COUNTIF(D5:D{sum_r - 1},5)&"/15 Top Scores (TQM Pharm) vs "&COUNTIF(E5:E{sum_r - 1},5)&"/15 Top Scores (Marg ERP)"')
+    c_gap = ws3.cell(row=sum_r, column=7, value=f'=COUNTIF(D5:D{sum_r - 1},5)&"/20 Top Scores (TQM Pharm) vs "&COUNTIF(E5:E{sum_r - 1},5)&"/20 Top Scores (Marg ERP)"')
     c_gap.font = Font(name="Segoe UI", size=9.2, bold=True, color=NAVY_HEX)
     c_gap.fill = PatternFill("solid", fgColor=TEAL_LIGHT_HEX)
     c_gap.alignment = Alignment(horizontal="left", vertical="center")
@@ -1130,7 +1142,7 @@ def build_hoq_diagram():
 
     short_hows = [
         "Allergy &\nInteraction\nGate", "FEFO &\n180-Day\nCheck", "2–8°C\nTemp\nMonitor", "Draft &\n1-Page\nReceipt", "Exact QR\n& Bank\nMatch",
-        "Restock\nBudget\nLimit", "Payroll &\nCash\nProfit/Loss", "Sched. X\n& Audit\nHistory", "6-Role &\nBranch\nPolicy", "32 Quality\nProcess\nChecks",
+        "Restock\nBudget\nLimit", "Payroll &\nCash\nProfit/Loss", "Sched. X\n& Audit\nHistory", "6-Role &\nBranch\nPolicy", "35 Quality\nProcess\nChecks",
     ]
     for j in range(10):
         hx = x0_grid + j * cell_w
@@ -1948,7 +1960,7 @@ def add_review3_4_slides(prs: Presentation):
         ("• Multi-Platform Consistency: Verified identical behavior across all terminals", 9.8, False, TEXT_WHITE),
         ("• Review 3 & 4 Academic Deliverables Included:", 10.0, True, RGBColor(253, 224, 71)),
         ("  1. Stakeholder Analysis Excel Sheet (Power-Interest Matrix)", 9.6, False, TEXT_WHITE),
-        ("  2. Module-Process FMEA Excel Sheet (19 Risks, Initial vs Revised RPN)", 9.6, False, TEXT_WHITE),
+        ("  2. Module-Process FMEA Excel Sheet (20 Risks, Initial vs Revised RPN)", 9.6, False, TEXT_WHITE),
         ("  3. House of Quality (HOQ / QFD) Excel Matrix & Diagrams", 9.6, False, TEXT_WHITE),
     ])
 
@@ -1967,7 +1979,7 @@ def add_review3_4_slides(prs: Presentation):
         ("• Keep Satisfied (2 Authorities): State Drug Inspector, Goods & Services Tax Auditor.", 9.0, False, TEXT_MAIN),
         ("• Keep Informed (3 Frontline): Patient / Customer, Counter Cashier, Delivery Agent.", 9.0, False, TEXT_MAIN),
         ("• Monitor (1 Partner): Pharmaceutical Wholesaler (Pay-on-Sale weekly settlement).", 9.0, False, TEXT_MAIN),
-        ("• Excel Features: Automatic Quadrant formula classification, Priority Scoring (Power × Interest) & 16-row Process Traceability.", 8.8, True, BLUE_INFO),
+        ("• Excel Features: Automatic Quadrant formula classification, Priority Scoring (Power × Interest) & 18-row Process Traceability.", 8.8, True, BLUE_INFO),
     ])
 
     # 4 & 5. Module-Process FMEA Tables (Part 1 & Part 2)
@@ -1977,7 +1989,7 @@ def add_review3_4_slides(prs: Presentation):
         "Module-Process Failure Mode & Effects Analysis (Part 1: Clinical, Counter & Inventory)",
         "REVIEW 3 & 4 DELIVERABLE 3: TQM_PHARM_FMEA_ANALYSIS.XLSX (RPN = SEVERITY × OCCURRENCE × DETECTION)",
         FMEA_ROWS[:10],
-        "Excel Workbook (TQM_Pharm_FMEA_Analysis.xlsx) maps all 19 process failure modes across 9 modules using live RPN & % Reduction formulas.",
+        "Excel Workbook (TQM_Pharm_FMEA_Analysis.xlsx) maps all 20 process failure modes across 9 modules using live RPN & % Reduction formulas.",
     )
 
     sl = prs.slides.add_slide(blank)
@@ -1986,7 +1998,7 @@ def add_review3_4_slides(prs: Presentation):
         "Module-Process Failure Mode & Effects Analysis (Part 2: Cold-Chain, Delivery, Returns & Admin)",
         "REVIEW 3 & 4 DELIVERABLE 3: TQM_PHARM_FMEA_ANALYSIS.XLSX (RPN = SEVERITY × OCCURRENCE × DETECTION)",
         FMEA_ROWS[10:],
-        "Covers Purchase, Receiving, Inventory, Clinical Check, Dispensing, Billing, Delivery, Store Treasury, Branch Governance & Returns (FM-19).",
+        "Covers Purchase, Receiving, Inventory, Clinical Check, Dispensing, Billing, Delivery, Store Treasury, Branch Governance & Returns (FM-19–20).",
     )
 
     # 6. FMEA Risk Reduction Analytics Chart
@@ -1999,6 +2011,8 @@ def add_review3_4_slides(prs: Presentation):
     rev_rpns = [r[10] * r[11] * r[12] for r in FMEA_ROWS]
     avg_init, avg_rev = sum(init_rpns) / len(init_rpns), sum(rev_rpns) / len(rev_rpns)
     overall_red = (avg_init - avg_rev) / avg_init * 100.0
+    high_init_cnt = sum(1 for x in init_rpns if x > 100)
+    total_fm = len(FMEA_ROWS)
 
     add_rounded_card(sl, Inches(9.55), Inches(1.32), Inches(3.23), Inches(5.75), bg=NAVY_DARK, border=TEAL_ACCENT)
     tb_fm = sl.shapes.add_textbox(Inches(9.75), Inches(1.52), Inches(2.85), Inches(5.35))
@@ -2008,7 +2022,7 @@ def add_review3_4_slides(prs: Presentation):
         (f"• Revised Mean RPN: {avg_rev:.1f}", 11.8, True, RGBColor(134, 239, 172)),
         (f"• Mean Risk Reduction: {overall_red:.1f}%", 11.8, True, TEXT_WHITE),
         ("• Peak Initial RPN: 250 (Penicillin allergy release — FM-01) reduced to 10 (-96%).", 9.3, False, TEAL_LIGHT),
-        ("• High-Risk Items (>100): Reduced from 16/19 down to 0/19 across all 9 modules.", 9.3, False, TEXT_WHITE),
+        (f"• High-Risk Items (>100): Reduced from {high_init_cnt}/{total_fm} down to 0/{total_fm} across all 9 modules.", 9.3, False, TEXT_WHITE),
         ("• Full Excel Sheets: Failure Modes Matrix, Module Risk Summary Chart & 1–10 Rating Scales.", 9.3, False, RGBColor(253, 224, 71)),
     ])
 
@@ -2023,10 +2037,10 @@ def add_review3_4_slides(prs: Presentation):
     add_header_and_bg(prs, sl, "Complete Review 1–4 Readiness & Deliverable Checklist", "FINAL QUALITY EVALUATION ALIGNMENT (AMRAPALI INSTITUTE OF TECHNOLOGY & SCIENCES)")
     rows_chk = [
         ("Review 1 & 2 Corrections", "Measurable targets, Process Data Map, Role Flows, Ledger/Audit Demo, Returns FMEA & Full Forms", "✅ Verified & Complete", "TQM_Pharm_Presentation_Piyush_Bhatt.pptx"),
-        ("Working GitHub Repository", "Clean project repository, live web portal, connected registers & 32 passing workflow checks", "✅ Live & Verified", GITHUB_REPO_URL),
-        ("Stakeholder Excel Sheet", "10 stakeholders, automatic Power-Interest matrix, 16-row traceability & live formula counts", "✅ Ready for Review", "TQM_Pharm_Stakeholder_Analysis.xlsx"),
-        ("Module-Process FMEA Excel", "19 failure modes across 9 modules (including Returns), initial vs revised RPN formulas & chart", "✅ 92.8% Mean Drop", "TQM_Pharm_FMEA_Analysis.xlsx"),
-        ("House of Quality (HOQ)", "6-room Quality Function Deployment matrix, roof synergies & 15-item benchmark vs Marg ERP Pharmacy", "✅ Score 5.0 vs 3.3 (Marg) / 1.4", "TQM_Pharm_House_of_Quality_HOQ.xlsx"),
+        ("Working GitHub Repository", "Clean project repository, live web portal, connected registers & 35 passing workflow checks", "✅ Live & Verified", GITHUB_REPO_URL),
+        ("Stakeholder Excel Sheet", "10 stakeholders, automatic Power-Interest matrix, 18-row traceability & live formula counts", "✅ Ready for Review", "TQM_Pharm_Stakeholder_Analysis.xlsx"),
+        ("Module-Process FMEA Excel", f"{total_fm} failure modes across 9 modules (including Returns & Returnability), initial vs revised RPN formulas & chart", f"✅ {overall_red:.1f}% Mean Drop", "TQM_Pharm_FMEA_Analysis.xlsx"),
+        ("House of Quality (HOQ)", "6-room Quality Function Deployment matrix, roof synergies & 20-item benchmark vs Marg ERP Pharmacy", "✅ Score 5.0 vs 3.3 (Marg) / 1.4", "TQM_Pharm_House_of_Quality_HOQ.xlsx"),
         ("Academic TQM Project Report", "Amrapali BBAT104 format (Cover, Roman Front Matter, Chapters 1–5, References & Appendices)", "✅ Ready to Print", "TQM_Pharm_Project_Report_Piyush_Bhatt.docx"),
     ]
     t_chk = sl.shapes.add_table(len(rows_chk) + 1, 4, Inches(0.65), Inches(1.42), Inches(12.03), Inches(5.55)).table
