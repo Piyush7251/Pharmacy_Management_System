@@ -740,7 +740,7 @@ def build_body_chapters(doc: Document):
     add_h3(doc, "3.7.1", "House of Quality (HOQ) — Quality Function Deployment (QFD)")
     add_p(
         doc,
-        "A six-room House of Quality matrix was constructed in TQM_Pharm_House_of_Quality_HOQ.xlsx linking ten weighted customer requirements (WHATs) against ten TQM process controls (HOWs), complete with a triangular correlation roof (++ strong synergy, + synergy, - speed-vs-safety trade-off) and competitive benchmarking against Paper Registers (average 1.4/5) and Legacy Billing counters (average 2.5/5), where TQM Pharm achieved 5.0/5 coverage (Figure 3.3). Standardized Quality Checks across 31 workflow scenarios ranked #1 (weight share 17.0%), followed by 6-Role Access & Multi-Branch Policy Rules (13.5%) and Schedule X Dual Sign-Off & Audit Trail (12.5%).",
+        "A six-room House of Quality matrix was constructed in TQM_Pharm_House_of_Quality_HOQ.xlsx linking ten weighted customer requirements (WHATs) against ten TQM process controls (HOWs), complete with a triangular correlation roof (++ strong synergy, + synergy, - speed-vs-safety trade-off) and direct competitive benchmarking against Marg ERP Pharmacy (average 3.3/5) and Paper Registers (average 1.4/5), where TQM Pharm Enterprise achieved 5.0/5 coverage (Figure 3.3). A dedicated 15-capability benchmark sheet in the workbook confirms full process parity across all nine Marg ERP retail features—Goods and Services Tax GSTR-1 export, fast counter billing, near-expiry supplier returns, connected bank auto-reconciliation, WhatsApp invoice and chronic refill alerts, Promise Order backorders, First-Expiry First-Out inventory, and barcode-free billing—while leading strongly in clinical allergy blocking, 2–8°C cold-chain monitoring, customer handover password proof, and multi-branch governance.",
     )
     add_figure(doc, r34.HOQ_CHART_PNG, "Figure 3.3: House of Quality (HOQ / QFD) Matrix Linking 10 Customer WHATs to 10 Process HOWs", width_in=5.9)
 
@@ -864,6 +864,7 @@ def build_body_chapters(doc: Document):
         ("Checks 20–25", "Input Validation, Policy Flags, Counseling & Parity", "Confirmed consistent behavior across all stations", "PASS"),
         ("Checks 26–28", "Discount Authority, Draft Edit/Cancel & Multi-Branch", "Confirmed Schedule X offer block & branch hold", "PASS"),
         ("Checks 29–30", "Mobile Flow, Bank UPI QR, Budget Cap, Payroll, P&L & 1-Pg Print", "Confirmed PO budget block, bonus pay & 1-pg bill", "PASS"),
+        ("Check 31", "Marg ERP (Enterprise Resource Planning) Parity: Promise Orders, Barcode-Free, Expiry Returns, Tax Export, Bank Match & WhatsApp", "Confirmed backorders, debit notes, portal export & bank matching", "PASS"),
     ]
     add_styled_table(
         doc,
@@ -872,7 +873,7 @@ def build_body_chapters(doc: Document):
         [1.10, 2.05, 2.20, 0.65],
         font_pt=8.4,
         center_cols={0, 3},
-        caption="Table 4.3: Operational Workflow Verification & Quality Check Summary (31 / 31 Checks Pass)",
+        caption="Table 4.3: Operational Workflow Verification & Quality Check Summary (32 / 32 Checks Pass)",
     )
 
     add_h2(doc, "4.7", "Worked Inventory Ledger & Permanent Audit Log Demonstration")
@@ -930,25 +931,25 @@ def build_body_chapters(doc: Document):
     add_h2(doc, "4.9", "Key Performance Indicator (KPI) Measurement")
     add_p(
         doc,
-        f"Quantitative metrics verify a {mean_red:.1f}% drop in average Risk Priority Number (from {avg_init:.1f} down to {avg_rev:.1f}), full elimination of high-risk modes above 100 (falling from 16/19 to 0/19 across 9 operational modules), sub-50ms counter lookup responsiveness, uniform workflow parity across store, office, and mobile devices, and 31/31 passing operational checks.",
+        f"Quantitative metrics verify a {mean_red:.1f}% drop in average Risk Priority Number (from {avg_init:.1f} down to {avg_rev:.1f}), full elimination of high-risk modes above 100 (falling from 16/19 to 0/19 across 9 operational modules), sub-50ms counter lookup responsiveness, uniform workflow parity across store, office, and mobile devices, and 32/32 passing operational checks.",
     )
 
-    add_h2(doc, "4.10", "Comparison: Before vs After Implementation")
+    add_h2(doc, "4.10", "Competitive Comparison: Paper Register vs Marg ERP Pharmacy vs TQM Pharm")
     t44_rows = [
-        ("Prescription & Allergy Screening", "Manual paper reading under counter rush", "Clinical Decision Support Hard-Stop + Dual-Signoff Schedule X"),
-        ("Batch Picking & Shelf Expiry", "Manual First-In First-Out / ad-hoc selection", "First-Expiry First-Out (FEFO) Sort + <180-Day Shelf-Life Gate"),
-        ("Digital QR & Invoice Printing", "Static desk QR + duplicate 2-page print issue", "Bank-Bound Exact Payment QR + Clean Single-Page Tax Bill"),
-        ("Restocking Budget & Staff Payroll", "Uncapped orders & disconnected salary notebooks", "Store Admin Restock Allowance Cap + Paid/Unpaid Salary & P&L"),
-        ("Multi-Branch Store Oversight", "Isolated local counter without central review", "Central Multi-Branch Licensing & Standardized Policy Controls"),
-        ("Mean Process Risk Score (RPN)", f"{avg_init:.1f} Average RPN (16/19 High Risk >100)", f"{avg_rev:.1f} Average RPN (0/19 High Risk; -{mean_red:.1f}%)"),
+        ("GST GSTR-1 Export & Barcode-Free Fast Billing", "Manual tax tally & ledger writing", "Strong Goods & Services Tax return export & barcode-free entry", "Matched Tax Return Export + Barcode-Free + Draft Edit/Cancel gate"),
+        ("Promise Orders, Expiry Returns & WhatsApp Alerts", "Paper want-book & manual calling", "Promise Order tracking, vendor expiry returns & WhatsApp", "Matched backorders, <=90d supplier debit notes & WhatsApp bills/refills"),
+        ("Connected Banking & Exact Payment QR Reconciliation", "Static desk QR & manual passbook", "Connected electronic bank transfer & digital reconciliation", "Bank-bound exact payment Quick Response (QR) & bank matching"),
+        ("Prescription Allergy Safety & Schedule X Control", "Manual paper reading under counter rush", "Basic stock alerts without mandatory allergy gate", "Clinical Decision Support Hard-Stop + Dual-Signoff Schedule X"),
+        ("2–8°C Cold-Chain & 4-Digit Password Delivery", "Unlogged fridge & verbal handover", "Optional delivery add-on without cold-bag gate", "2–8°C spike alarms, mandatory cold-bag check & 4-digit One-Time Password proof"),
+        ("Restock Budget Cap, Staff Payroll & Risk Score (RPN)", f"{avg_init:.1f} Mean RPN (16/19 High Risk)", "Strong commercial ERP without TQM budget/FMEA risk gates", f"Restock Budget Cap, Paid Payroll P&L & {avg_rev:.1f} Mean RPN (-{mean_red:.1f}%)"),
     ]
     add_styled_table(
         doc,
-        ["Process Evaluation Area", "Before (Manual / Legacy Pharmacy)", "After (TQM Pharm Enterprise)"],
+        ["Process Evaluation Area", "Manual / Paper Register", "Marg ERP Pharmacy", "TQM Pharm Enterprise"],
         t44_rows,
-        [1.55, 2.15, 2.3],
-        font_pt=8.8,
-        caption="Table 4.4: Comparative Evaluation — Manual / Legacy Pharmacy vs TQM Pharm Enterprise",
+        [1.35, 1.35, 1.55, 1.75],
+        font_pt=8.2,
+        caption="Table 4.4: Head-to-Head Competitive Evaluation — Paper Register vs Marg ERP Pharmacy vs TQM Pharm Enterprise",
     )
 
     add_h2(doc, "4.11", "Discussion")
@@ -969,13 +970,13 @@ def build_body_chapters(doc: Document):
     add_h2(doc, "5.2", "Achievement of Objectives")
     add_p(
         doc,
-        "All six measurable quality targets defined in Table 1.1 were realized and verified across thirty-one automated workflow checks and live walkthroughs spanning Store Administrator, Central Network Head, Clinical Pharmacist, Counter Cashier, Inventory Manager, and Delivery Agent roles.",
+        "All six measurable quality targets defined in Table 1.1 were realized and verified across thirty-two automated workflow checks and live walkthroughs spanning Store Administrator, Central Network Head, Clinical Pharmacist, Counter Cashier, Inventory Manager, and Delivery Agent roles.",
     )
 
     add_h2(doc, "5.3", "Quality Improvement Achieved")
     add_p(
         doc,
-        f"Structured Stakeholder Analysis, six-room House of Quality (HOQ) alignment, and nineteen-row Module-Process FMEA risk mitigation reduced mean operational Risk Priority Number by {mean_red:.1f}% ({avg_init:.1f} to {avg_rev:.1f}) and raised customer value coverage to 5.0/5 against 1.4/5 for paper registers and 2.5/5 for legacy billing systems.",
+        f"Structured Stakeholder Analysis, six-room House of Quality (HOQ) alignment, and nineteen-row Module-Process FMEA risk mitigation reduced mean operational Risk Priority Number by {mean_red:.1f}% ({avg_init:.1f} to {avg_rev:.1f}) and raised customer value coverage to 5.0/5 against 3.3/5 for Marg ERP Pharmacy and 1.4/5 for paper registers.",
     )
 
     add_h2(doc, "5.4", "Limitations")

@@ -1736,6 +1736,101 @@ class TestTQMPharmFeatures(unittest.TestCase):
         self.assertIsInstance(flow["ledger"], list)
         bridge.logout()
 
+    # --- 24. MARG ERP FEATURE PARITY: PROMISE ORDERS, EXPIRY RETURNS, GSTR-1, CONNECTED BANKING & WHATSAPP ---
+    def test_31_marg_erp_feature_parity_and_upgrades(self):
+        from core.bridge import PharmacyBridge
+
+        bridge = PharmacyBridge()
+
+        # 1. Cashier Promise Orders + Near-Expiry Supplier Return RBAC denial + GSTR-1 Export
+        self.assertTrue(bridge.login("cashier", "cash123")["success"])
+        prm_res = bridge.create_promise_order({
+            "customer_name": "Rohan Kulkarni",
+            "customer_phone": "9820112233",
+            "medicine_name": "Telmisartan 40mg H Strip",
+            "qty": 2,
+            "expected_date": "2026-12-18",
+            "notes": "Urgent repeat script",
+        })
+        self.assertTrue(prm_res["success"], f"Promise order failed: {prm_res}")
+        pid = prm_res["promise"]["promise_id"]
+        self.assertTrue(pid.startswith("PRM-"))
+        self.assertTrue(any(p["promise_id"] == pid for p in bridge.get_all_promise_orders()))
+
+        upd_arr = bridge.update_promise_order_status(pid, "Arrived", whatsapp_notified=True)
+        self.assertTrue(upd_arr["success"])
+        self.assertEqual(upd_arr["promise"]["status"], "Arrived")
+        self.assertEqual(int(upd_arr["promise"]["whatsapp_notified"]), 1)
+
+        upd_ful = bridge.update_promise_order_status(pid, "Fulfilled")
+        self.assertTrue(upd_ful["success"])
+        self.assertEqual(upd_ful["promise"]["status"], "Fulfilled")
+
+        # Cashier denied supplier expiry return & connected banking reconciliation
+        meds = bridge.get_all_medicines()
+        target_med = next((m for m in meds if int(m.get("stock") or 0) >= 5), meds[0])
+        self.assertFalse(bridge.create_supplier_expiry_return(target_med["id"], 1)["success"])
+        self.assertIn("error", bridge.get_bank_reconciliation())
+
+        # GSTN GSTR-1 export allowed for Cashier / Admin
+        gstr1 = bridge.export_gstr1_report()
+        self.assertTrue(gstr1["success"])
+        for gkey in ("gstin", "return_period", "total_invoices", "taxable_value", "cgst_total", "sgst_total", "gross_total", "rows"):
+            self.assertIn(gkey, gstr1)
+        self.assertIsInstance(gstr1["rows"], list)
+        bridge.logout()
+
+        # 2. Inventory Manager Near-Expiry Supplier Return & Stock Deduction (restored afterwards)
+        self.assertTrue(bridge.login("inventory", "inv123")["success"])
+        orig_stock = int(target_med["stock"])
+        ret_res = bridge.create_supplier_expiry_return(target_med["id"], 2, "Near-Expiry Marg ERP Shelf Return")
+        self.assertTrue(ret_res["success"], f"Supplier return failed: {ret_res}")
+        self.assertEqual(ret_res["supplier_return"]["remaining_stock"], orig_stock - 2)
+        self.assertGreater(ret_res["supplier_return"]["credit_value"], 0)
+        self.assertTrue(any(r["return_id"] == ret_res["supplier_return"]["return_id"] for r in bridge.get_supplier_returns()))
+        # Restore medicine stock so catalog quantities remain clean
+        self.assertTrue(bridge.update_medicine_stock(target_med["id"], 2)["success"])
+        bridge.logout()
+
+        # 3. Store Admin Connected Banking Auto-Reconciliation
+        self.assertTrue(bridge.login("admin", "admin123")["success"])
+        recon_before = bridge.get_bank_reconciliation()
+        self.assertIn("entries", recon_before)
+        self.assertGreater(len(recon_before["entries"]), 0)
+        target_ref = next((e["ref_id"] for e in recon_before["entries"] if not e["reconciled"]), recon_before["entries"][0]["ref_id"])
+        rec_res = bridge.reconcile_bank_entry(target_ref)
+        self.assertTrue(rec_res["success"])
+        self.assertTrue(rec_res["entry"]["reconciled"])
+        recon_after = bridge.get_bank_reconciliation()
+        matched_entry = next((e for e in recon_after["entries"] if e["ref_id"] == target_ref), None)
+        self.assertIsNotNone(matched_entry)
+        self.assertTrue(matched_entry["reconciled"])
+        bridge.logout()
+
+        # 4. Pharmacist WhatsApp Chronic Refill Reminder
+        self.assertTrue(bridge.login("pharmacist", "pharma123")["success"])
+        refills = bridge.get_refill_schedules()
+        self.assertGreater(len(refills), 0)
+        rem_res = bridge.send_whatsapp_refill_reminder(refills[0]["id"])
+        self.assertTrue(rem_res["success"])
+        self.assertEqual(rem_res["refill"]["status"], "Reminded via WhatsApp")
+        bridge.logout()
+
+        # 5. Frontend UI markers across Desktop, Web, and Website HTML
+        root_dir = os.path.dirname(os.path.dirname(__file__))
+        with open(os.path.join(root_dir, "ui", "web", "index.html"), "r", encoding="utf-8") as hf:
+            html = hf.read()
+        for marker in (
+            "openQuickBarcodeFreeModal",
+            "openPromiseOrderModal",
+            "shareInvoiceOnWhatsApp",
+            "openSupplierExpiryReturnModal",
+            "reconcileBankEntryUI",
+            "exportGstr1File",
+        ):
+            self.assertIn(marker, html, f"Missing Marg ERP UI hook {marker} in index.html")
+
+
 if __name__ == "__main__":
     unittest.main()
 

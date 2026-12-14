@@ -318,6 +318,9 @@
             bank_config: defaultBankConfig(),
             restock_budget: defaultRestockBudget(),
             staff_payroll: defaultStaffPayroll(),
+            promise_orders: defaultPromiseOrders(),
+            supplier_returns: defaultSupplierReturns(),
+            reconciled_bank_refs: [],
             system_features: defaultSystemFeatures(),
             settings: defaultSettings(),
             audit_logs: [
@@ -536,6 +539,21 @@
         ];
     }
 
+    function defaultPromiseOrders() {
+        const nowStr = nowDateTime();
+        const todayIso = todayDate();
+        return [
+            { promise_id: "PRM-101", created_at: nowStr, customer_name: "Suresh Patil", customer_phone: "9820112233", medicine_name: "Rosuvastatin 20mg (Crestor)", qty: 2, expected_date: todayIso, notes: "Patient needs evening refill; notify via WhatsApp on arrival.", status: "Ordered", created_by: "Amit Deshmukh", whatsapp_notified: 0 },
+            { promise_id: "PRM-102", created_at: nowStr, customer_name: "Anjali Verma", customer_phone: "9819445566", medicine_name: "Sitagliptin 50mg + Metformin", qty: 1, expected_date: todayIso, notes: "Out of stock at front counter during billing.", status: "Arrived", created_by: "Amit Deshmukh", whatsapp_notified: 0 }
+        ];
+    }
+
+    function defaultSupplierReturns() {
+        return [
+            { return_id: "SRET-101", timestamp: nowDateTime(), med_id: "MED-004", medicine_name: "Atorvastatin 20mg Tablet", batch_no: "ATV-8802", supplier_name: "MedLife Pharma Distributors", qty_returned: 10, credit_value: 1450.0, reason: "Proactive 60-day near-expiry supplier exchange credit", processed_by: "Vikram Rathore" }
+        ];
+    }
+
     function hydrateTenant(t) {
         const copy = deepClone(t);
         if (!Array.isArray(copy.modules)) copy.modules = ["pos", "inventory", "admin"];
@@ -559,6 +577,9 @@
         if (!db.bank_config || typeof db.bank_config !== "object") db.bank_config = defaultBankConfig();
         if (!db.restock_budget || typeof db.restock_budget !== "object") db.restock_budget = defaultRestockBudget();
         if (!Array.isArray(db.staff_payroll)) db.staff_payroll = defaultStaffPayroll();
+        if (!Array.isArray(db.promise_orders)) db.promise_orders = defaultPromiseOrders();
+        if (!Array.isArray(db.supplier_returns)) db.supplier_returns = defaultSupplierReturns();
+        if (!Array.isArray(db.reconciled_bank_refs)) db.reconciled_bank_refs = [];
         return db;
     }
 
@@ -980,7 +1001,9 @@
                     sales_returns: (db.sales_returns || []).length,
                     discount_campaigns: (db.discount_campaigns || []).length,
                     pharmacy_tenants: (db.pharmacy_tenants || []).length,
-                    staff_payroll: (db.staff_payroll || []).length
+                    staff_payroll: (db.staff_payroll || []).length,
+                    promise_orders: (db.promise_orders || []).length,
+                    supplier_returns: (db.supplier_returns || []).length
                 },
                 server_time: nowDateTime()
             };
@@ -2610,6 +2633,224 @@
                 restock_remaining: budget.remaining_amount || 0,
                 ledger: ledger.slice(0, 40)
             };
+        },
+
+        get_all_promise_orders() {
+            const db = getDb();
+            return deepClone(db.promise_orders || []);
+        },
+
+        create_promise_order(data) {
+            const d = data || {};
+            const cust = String(d.customer_name || "").trim();
+            const phone = String(d.customer_phone || "").replace(/\D/g, "").slice(-10);
+            const med = String(d.medicine_name || "").trim();
+            if (cust.length < 2) return { success: false, error: "Customer name is required." };
+            if (phone.length !== 10) return { success: false, error: "Valid 10-digit customer mobile number is required." };
+            if (med.length < 2) return { success: false, error: "Unavailable medicine name is required." };
+            const qty = Math.max(1, parseInt(d.qty, 10) || 1);
+            const db = getDb();
+            const user = getStoredUser();
+            const rec = {
+                promise_id: `PRM-${Date.now().toString().slice(-6)}`,
+                created_at: nowDateTime(),
+                customer_name: cust,
+                customer_phone: phone,
+                medicine_name: med,
+                qty,
+                expected_date: String(d.expected_date || todayDate()).slice(0, 20),
+                notes: String(d.notes || "").trim().slice(0, 300),
+                status: "Pending",
+                created_by: (user && user.name) || "Cashier",
+                whatsapp_notified: 0
+            };
+            db.promise_orders.unshift(rec);
+            appendAudit(db, "Promise Order Logged", `${rec.created_by} saved Promise Order ${rec.promise_id} for ${rec.customer_name} (${rec.medicine_name} x${qty}).`, user, "INFO");
+            writeRawDb(db);
+            return { success: true, promise: deepClone(rec) };
+        },
+
+        update_promise_order_status(promiseId, status, whatsappNotified) {
+            const allowed = ["Pending", "Ordered", "Arrived", "Fulfilled", "Cancelled"];
+            const cleanSt = String(status || "").trim();
+            if (!allowed.includes(cleanSt)) return { success: false, error: `Status must be one of: ${allowed.join(", ")}.` };
+            const db = getDb();
+            const rec = (db.promise_orders || []).find((p) => p.promise_id === String(promiseId || "").trim());
+            if (!rec) return { success: false, error: `Promise Order '${promiseId}' not found.` };
+            rec.status = cleanSt;
+            if (whatsappNotified !== undefined && whatsappNotified !== null) rec.whatsapp_notified = whatsappNotified ? 1 : 0;
+            appendAudit(db, "Promise Order Updated", `Marked Promise Order ${rec.promise_id} as ${cleanSt}.`, getStoredUser(), "INFO");
+            writeRawDb(db);
+            return { success: true, promise: deepClone(rec) };
+        },
+
+        get_supplier_returns() {
+            const db = getDb();
+            return deepClone(db.supplier_returns || []);
+        },
+
+        create_supplier_expiry_return(medId, qty, reason = "Near-Expiry Return to Supplier") {
+            const check = requireRoles(["Inventory Manager", "Admin", "Store Admin", "Super Admin"], "Access Denied: Only Inventory Manager or Store Admin can process supplier expiry returns.");
+            if (!check.ok) return { success: false, error: check.err };
+            const q = parseInt(qty, 10) || 0;
+            if (q < 1) return { success: false, error: "Return quantity must be at least 1 unit." };
+            const db = getDb();
+            const med = (db.medicines || []).find((m) => m.id === String(medId || "").trim());
+            if (!med) return { success: false, error: `Medicine batch '${medId}' not found.` };
+            const currStock = Number(med.stock) || 0;
+            if (q > currStock) return { success: false, error: `Cannot return ${q} units; only ${currStock} available in batch ${med.batch}.` };
+
+            const unitCost = Number(med.cost_price || (Number(med.mrp || 0) * 0.7).toFixed(2));
+            const creditVal = Number((q * unitCost).toFixed(2));
+            med.stock = currStock - q;
+            const supName = (db.suppliers && db.suppliers[0] && db.suppliers[0].name) || med.manufacturer || "MedLife Pharma Distributors";
+            const actor = (check.user && check.user.name) || "Inventory Manager";
+            const retRec = {
+                return_id: `SRET-${Date.now().toString().slice(-6)}`,
+                timestamp: nowDateTime(),
+                med_id: med.id,
+                medicine_name: med.name,
+                batch_no: med.batch || "",
+                supplier_name: supName,
+                qty_returned: q,
+                credit_value: creditVal,
+                reason: String(reason || "Near-Expiry Return to Supplier").slice(0, 250),
+                processed_by: actor,
+                remaining_stock: med.stock
+            };
+            db.supplier_returns.unshift(retRec);
+            appendAudit(db, "Near-Expiry Supplier Return", `${actor} returned ${q} units of ${med.name} (${med.batch}) to ${supName} (Credit ₹${creditVal.toFixed(2)}).`, check.user, "WARN");
+            writeRawDb(db);
+            return { success: true, supplier_return: deepClone(retRec) };
+        },
+
+        export_gstr1_report() {
+            const check = requireRoles(["Admin", "Store Admin", "Super Admin", "Cashier"], "Access Denied: GST report export requires Cashier or Admin clearance.");
+            if (!check.ok) return { success: false, error: check.err };
+            const db = getDb();
+            const invs = db.invoices || [];
+            let taxableTotal = 0, cgstTotal = 0, sgstTotal = 0, grossTotal = 0;
+            const rows = invs.map((i) => {
+                const sub = Number(Number(i.subtotal || 0).toFixed(2));
+                const gst = Number(Number(i.gst_amount || 0).toFixed(2));
+                const cgst = Number((gst / 2).toFixed(2));
+                const sgst = Number((gst - cgst).toFixed(2));
+                const tot = Number(Number(i.total_amount || 0).toFixed(2));
+                taxableTotal += sub; cgstTotal += cgst; sgstTotal += sgst; grossTotal += tot;
+                return {
+                    invoice_no: i.invoice_id || "",
+                    invoice_date: String(i.timestamp || "").slice(0, 10),
+                    recipient: i.patient_name || "Walk-in",
+                    supply_type: "B2C Retail",
+                    gst_rate_pct: 12.0,
+                    taxable_value: sub,
+                    cgst_amount: cgst,
+                    sgst_amount: sgst,
+                    igst_amount: 0.0,
+                    invoice_value: tot,
+                    payment_mode: i.payment_method || "Cash"
+                };
+            });
+            const d = new Date();
+            return {
+                success: true,
+                gstin: "27AABCS1429B1Z2",
+                return_period: `${String(d.getMonth() + 1).padStart(2, "0")}${d.getFullYear()}`,
+                total_invoices: rows.length,
+                taxable_value: Number(taxableTotal.toFixed(2)),
+                cgst_total: Number(cgstTotal.toFixed(2)),
+                sgst_total: Number(sgstTotal.toFixed(2)),
+                igst_total: 0.0,
+                gross_total: Number(grossTotal.toFixed(2)),
+                rows
+            };
+        },
+
+        get_bank_reconciliation() {
+            const check = requireRoles(["Admin", "Store Admin", "Super Admin"], "Access Denied: Connected Banking requires Store Admin or Super Admin clearance.");
+            if (!check.ok) return { error: check.err };
+            const db = getDb();
+            const bank = Handlers.get_bank_config();
+            const payroll = Handlers.get_all_payroll();
+            const recSet = new Set(db.reconciled_bank_refs || []);
+            const entries = [];
+            (db.invoices || []).forEach((inv) => {
+                const pm = String(inv.payment_method || "");
+                if (/upi|qr|card/i.test(pm)) {
+                    entries.push({
+                        ref_id: inv.invoice_id,
+                        timestamp: inv.timestamp || "",
+                        channel: /upi|qr/i.test(pm) ? "UPI / QR Settlement" : "POS Card Settlement",
+                        party: inv.patient_name || "Customer",
+                        direction: "CREDIT",
+                        amount: Number(Number(inv.total_amount || 0).toFixed(2)),
+                        reconciled: recSet.has(inv.invoice_id)
+                    });
+                }
+            });
+            (db.supplier_payouts || []).forEach((sp) => {
+                entries.push({
+                    ref_id: sp.payout_id,
+                    timestamp: sp.timestamp || "",
+                    channel: sp.payment_mode || "NEFT / RTGS Transfer",
+                    party: sp.supplier_name || "Supplier",
+                    direction: "DEBIT",
+                    amount: Number(Number(sp.amount_paid || 0).toFixed(2)),
+                    reconciled: recSet.has(sp.payout_id)
+                });
+            });
+            payroll.filter((p) => p.payment_status === "Paid" && String(p.payment_mode || "").toLowerCase() !== "cash").forEach((p) => {
+                const ref = `PAY-${p.staff_id}`;
+                entries.push({
+                    ref_id: ref,
+                    timestamp: `${p.paid_date || todayDate()} 18:00:00`,
+                    channel: `Salary (${p.payment_mode || "Bank Transfer"})`,
+                    party: p.staff_name || "",
+                    direction: "DEBIT",
+                    amount: Number(Number(p.total_payable || 0).toFixed(2)),
+                    reconciled: recSet.has(ref)
+                });
+            });
+            entries.sort((a, b) => String(b.timestamp || "").localeCompare(String(a.timestamp || "")));
+            const inflows = Number(entries.filter((e) => e.direction === "CREDIT").reduce((a, b) => a + b.amount, 0).toFixed(2));
+            const outflows = Number(entries.filter((e) => e.direction === "DEBIT").reduce((a, b) => a + b.amount, 0).toFixed(2));
+            const recCnt = entries.filter((e) => e.reconciled).length;
+            return {
+                bank_name: bank.bank_name || "HDFC Bank",
+                masked_account: bank.masked_account || "••••2011",
+                upi_id: bank.upi_id || "",
+                bank_inflows: inflows,
+                bank_outflows: outflows,
+                net_bank_balance: Number((inflows - outflows).toFixed(2)),
+                reconciled_count: recCnt,
+                pending_count: entries.length - recCnt,
+                entries: entries.slice(0, 35)
+            };
+        },
+
+        reconcile_bank_entry(refId) {
+            const check = requireRoles(["Admin", "Store Admin", "Super Admin"], "Access Denied: Bank reconciliation requires Store Admin or Super Admin clearance.");
+            if (!check.ok) return { success: false, error: check.err };
+            const cleanRef = String(refId || "").trim();
+            if (cleanRef.length < 2) return { success: false, error: "Reference ID is required." };
+            const db = getDb();
+            if (!Array.isArray(db.reconciled_bank_refs)) db.reconciled_bank_refs = [];
+            if (!db.reconciled_bank_refs.includes(cleanRef)) db.reconciled_bank_refs.push(cleanRef);
+            appendAudit(db, "Bank Entry Reconciled", `${(check.user && check.user.name) || "Store Admin"} reconciled bank reference ${cleanRef}.`, check.user, "INFO");
+            writeRawDb(db);
+            return { success: true, entry: { ref_id: cleanRef, reconciled: true, reconciled_at: nowDateTime() } };
+        },
+
+        send_whatsapp_refill_reminder(refillId) {
+            const check = requireRoles(["Pharmacist", "Admin", "Store Admin", "Super Admin", "Cashier"], "Access Denied: Unauthorized to send refill reminders.");
+            if (!check.ok) return { success: false, error: check.err };
+            const db = getDb();
+            const rec = (db.refill_schedules || []).find((r) => r.id === String(refillId || "").trim());
+            if (!rec) return { success: false, error: `Refill schedule '${refillId}' not found.` };
+            rec.status = "Reminded via WhatsApp";
+            appendAudit(db, "WhatsApp Refill Reminder", `Sent chronic refill reminder to ${rec.patient_name} for ${rec.medicine_name}.`, check.user, "INFO");
+            writeRawDb(db);
+            return { success: true, refill: deepClone(rec) };
         },
 
         get_activity_logs(limit = 50, level = "ALL", search = "") {

@@ -584,6 +584,48 @@ def init_db():
     );
     """)
 
+    # 26. Promise Orders (Unavailable Medicines Requested at Billing)
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS promise_orders (
+        promise_id TEXT PRIMARY KEY,
+        created_at TEXT NOT NULL,
+        customer_name TEXT NOT NULL,
+        customer_phone TEXT NOT NULL,
+        medicine_name TEXT NOT NULL,
+        qty INTEGER NOT NULL DEFAULT 1,
+        expected_date TEXT DEFAULT '',
+        notes TEXT DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'Pending',
+        created_by TEXT DEFAULT 'Cashier',
+        whatsapp_notified INTEGER DEFAULT 0
+    );
+    """)
+
+    # 27. Near-Expiry Supplier Returns & Debit Notes
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS supplier_returns (
+        return_id TEXT PRIMARY KEY,
+        timestamp TEXT NOT NULL,
+        med_id TEXT NOT NULL,
+        medicine_name TEXT NOT NULL,
+        batch_no TEXT NOT NULL,
+        supplier_name TEXT NOT NULL,
+        qty_returned INTEGER NOT NULL,
+        credit_value REAL NOT NULL,
+        reason TEXT DEFAULT 'Near-Expiry Return to Supplier',
+        processed_by TEXT NOT NULL
+    );
+    """)
+
+    # 28. Connected Banking Auto-Reconciliation Marks
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS bank_reconciliation (
+        ref_id TEXT PRIMARY KEY,
+        reconciled_at TEXT NOT NULL,
+        reconciled_by TEXT NOT NULL
+    );
+    """)
+
     # Seed initial default data
     seed_initial_data(cursor)
     
@@ -878,6 +920,27 @@ def seed_initial_data(cursor):
         INSERT INTO staff_payroll (staff_id, staff_name, role, joining_date, base_salary, bonus_amount, bonus_note, pay_month, payment_status, paid_date, payment_mode)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, sample_payroll)
+
+    # 21. Sample Promise Orders (Backordered Unavailable Medicines)
+    cursor.execute("SELECT COUNT(*) as count FROM promise_orders")
+    if cursor.fetchone()["count"] == 0:
+        p_now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        cursor.executemany("""
+        INSERT INTO promise_orders (promise_id, created_at, customer_name, customer_phone, medicine_name, qty, expected_date, notes, status, created_by, whatsapp_notified)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, [
+            ("PRM-101", p_now, "Suresh Patil", "9820112233", "Rosuvastatin 20mg (Crestor)", 2, datetime.now().strftime("%Y-%m-%d"), "Patient needs evening refill; notify via WhatsApp on arrival.", "Ordered", "Amit Deshmukh", 0),
+            ("PRM-102", p_now, "Anjali Verma", "9819445566", "Sitagliptin 50mg + Metformin", 1, datetime.now().strftime("%Y-%m-%d"), "Out of stock at front counter during billing.", "Arrived", "Amit Deshmukh", 0),
+        ])
+
+    # 22. Sample Near-Expiry Return to Supplier Debit Note
+    cursor.execute("SELECT COUNT(*) as count FROM supplier_returns")
+    if cursor.fetchone()["count"] == 0:
+        sr_now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        cursor.execute("""
+        INSERT INTO supplier_returns (return_id, timestamp, med_id, medicine_name, batch_no, supplier_name, qty_returned, credit_value, reason, processed_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, ("SRET-101", sr_now, "MED-004", "Atorvastatin 20mg Tablet", "ATV-8802", "MedLife Pharma Distributors", 10, 1450.0, "Proactive 60-day near-expiry supplier exchange credit", "Vikram Rathore"))
 
 
 
@@ -2239,7 +2302,8 @@ def get_system_overview_stats():
         "temperature_logs", "refill_schedules", "z_reports",
         "consignment_batches", "supplier_payouts", "audit_logs", "system_features",
         "adr_reports", "clinical_interventions", "sales_returns", "discount_campaigns",
-        "pharmacy_tenants", "pharmacy_bank_config", "restock_budget", "staff_payroll"
+        "pharmacy_tenants", "pharmacy_bank_config", "restock_budget", "staff_payroll",
+        "promise_orders", "supplier_returns"
     ]
     counts = {}
     for t in tables:
@@ -3371,3 +3435,295 @@ def get_money_flow_analysis() -> Dict[str, Any]:
         "restock_remaining": budget.get("remaining_amount", 0.0),
         "ledger": ledger[:40],
     }
+
+
+# --- 17. MARG ERP PARITY: PROMISE ORDERS, SUPPLIER EXPIRY RETURNS, GSTR-1, CONNECTED BANKING & WHATSAPP REFILLS ---
+
+
+def get_all_promise_orders() -> List[Dict[str, Any]]:
+    """Return customer Promise Orders (unavailable medicines captured during billing)."""
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM promise_orders ORDER BY created_at DESC, promise_id DESC")
+    rows = [dict(r) for r in cur.fetchall()]
+    conn.close()
+    return rows
+
+
+def create_promise_order(data: Dict[str, Any], created_by: str = "Cashier") -> Tuple[bool, Dict[str, Any]]:
+    """Save an unavailable/out-of-stock medicine Promise Order linked to a customer."""
+    if not isinstance(data, dict):
+        return False, {"error": "Promise order payload must be an object."}
+    cust = str(data.get("customer_name") or "").strip()
+    phone = "".join(ch for ch in str(data.get("customer_phone") or "") if ch.isdigit())[-10:]
+    med = str(data.get("medicine_name") or "").strip()
+    if len(cust) < 2:
+        return False, {"error": "Customer name is required."}
+    if len(phone) != 10:
+        return False, {"error": "Valid 10-digit customer mobile number is required."}
+    if len(med) < 2:
+        return False, {"error": "Unavailable medicine name is required."}
+    ok_q, qty, err_q = parse_bounded_int(data.get("qty", 1), "Requested Qty", 1, 500)
+    if not ok_q:
+        return False, {"error": err_q}
+
+    pid = f"PRM-{datetime.now().strftime('%H%M%S')}-{secrets.token_hex(2).upper()}"
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    exp_date = str(data.get("expected_date") or datetime.now().strftime("%Y-%m-%d")).strip()[:20]
+    notes = str(data.get("notes") or "").strip()[:300]
+
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("""
+        INSERT INTO promise_orders (promise_id, created_at, customer_name, customer_phone, medicine_name, qty, expected_date, notes, status, created_by, whatsapp_notified)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, 0)
+        """, (pid, now_str, cust, phone, med, qty, exp_date, notes, created_by or "Cashier"))
+        conn.commit()
+        cur.execute("SELECT * FROM promise_orders WHERE promise_id = ?", (pid,))
+        return True, dict(cur.fetchone())
+    finally:
+        conn.close()
+
+
+def update_promise_order_status(promise_id: str, status: str, whatsapp_notified: Optional[bool] = None) -> Tuple[bool, Dict[str, Any]]:
+    """Advance Promise Order lifecycle ('Pending', 'Ordered', 'Arrived', 'Fulfilled', 'Cancelled')."""
+    allowed = {"Pending", "Ordered", "Arrived", "Fulfilled", "Cancelled"}
+    clean_status = str(status or "").strip()
+    if clean_status not in allowed:
+        return False, {"error": f"Status must be one of: {', '.join(sorted(allowed))}."}
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT * FROM promise_orders WHERE promise_id = ?", (str(promise_id or "").strip(),))
+        row = cur.fetchone()
+        if not row:
+            return False, {"error": f"Promise Order '{promise_id}' not found."}
+        notif_val = int(bool(whatsapp_notified)) if whatsapp_notified is not None else int(dict(row).get("whatsapp_notified", 0))
+        cur.execute("UPDATE promise_orders SET status = ?, whatsapp_notified = ? WHERE promise_id = ?", (clean_status, notif_val, dict(row)["promise_id"]))
+        conn.commit()
+        cur.execute("SELECT * FROM promise_orders WHERE promise_id = ?", (dict(row)["promise_id"],))
+        return True, dict(cur.fetchone())
+    finally:
+        conn.close()
+
+
+def get_supplier_returns() -> List[Dict[str, Any]]:
+    """Return history of near-expiry/expired supplier returns & debit notes."""
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM supplier_returns ORDER BY timestamp DESC")
+    rows = [dict(r) for r in cur.fetchall()]
+    conn.close()
+    return rows
+
+
+def create_supplier_expiry_return(
+    med_id: str,
+    qty: Any,
+    reason: str = "Near-Expiry Return to Supplier",
+    processed_by: str = "Inventory Manager",
+) -> Tuple[bool, Dict[str, Any]]:
+    """Return near-expiry/expired batch stock to supplier before expiry to prevent write-off loss."""
+    ok_id, clean_id, err_id = validate_identifier(med_id, "Medicine ID", 2, 40)
+    if not ok_id:
+        return False, {"error": err_id}
+    ok_q, clean_qty, err_q = parse_bounded_int(qty, "Return Qty", 1, 10000)
+    if not ok_q:
+        return False, {"error": err_q}
+
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT * FROM medicines WHERE id = ?", (clean_id,))
+        med = cur.fetchone()
+        if not med:
+            return False, {"error": f"Medicine batch '{clean_id}' not found."}
+        med_d = dict(med)
+        curr_stock = int(med_d.get("stock") or 0)
+        if clean_qty > curr_stock:
+            return False, {"error": f"Cannot return {clean_qty} units; only {curr_stock} units available in batch {med_d.get('batch')}."}
+
+        unit_cost = float(med_d.get("cost_price") or round(float(med_d.get("mrp") or 0.0) * 0.7, 2))
+        credit_val = round(clean_qty * unit_cost, 2)
+        new_stock = curr_stock - clean_qty
+        cur.execute("SELECT name FROM suppliers ORDER BY id ASC LIMIT 1")
+        sup_row = cur.fetchone()
+        supplier_name = dict(sup_row)["name"] if sup_row else str(med_d.get("manufacturer") or "MedLife Pharma Distributors")
+
+        ret_id = f"SRET-{datetime.now().strftime('%H%M%S')}-{secrets.token_hex(2).upper()}"
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        cur.execute("UPDATE medicines SET stock = ? WHERE id = ?", (new_stock, clean_id))
+        cur.execute("""
+        INSERT INTO supplier_returns (return_id, timestamp, med_id, medicine_name, batch_no, supplier_name, qty_returned, credit_value, reason, processed_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (ret_id, now_str, clean_id, med_d["name"], med_d.get("batch", ""), supplier_name, clean_qty, credit_val, str(reason or "Near-Expiry Return").strip()[:250], processed_by or "Inventory Manager"))
+        conn.commit()
+        cur.execute("SELECT * FROM supplier_returns WHERE return_id = ?", (ret_id,))
+        res = dict(cur.fetchone())
+        res["remaining_stock"] = new_stock
+        return True, res
+    finally:
+        conn.close()
+
+
+def export_gstr1_report() -> Dict[str, Any]:
+    """Generate GSTN-ready GSTR-1 tax summary across all pharmacy invoices."""
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT invoice_id, timestamp, patient_name, payment_method, subtotal, gst_amount, total_amount FROM invoices ORDER BY timestamp DESC")
+    invs = [dict(r) for r in cur.fetchall()]
+    conn.close()
+
+    rows = []
+    taxable_total = 0.0
+    cgst_total = 0.0
+    sgst_total = 0.0
+    gross_total = 0.0
+    for i in invs:
+        sub = round(float(i.get("subtotal") or 0.0), 2)
+        gst = round(float(i.get("gst_amount") or 0.0), 2)
+        cgst = round(gst / 2.0, 2)
+        sgst = round(gst - cgst, 2)
+        tot = round(float(i.get("total_amount") or 0.0), 2)
+        taxable_total += sub
+        cgst_total += cgst
+        sgst_total += sgst
+        gross_total += tot
+        rows.append({
+            "invoice_no": i.get("invoice_id", ""),
+            "invoice_date": str(i.get("timestamp", ""))[:10],
+            "recipient": i.get("patient_name", "Walk-in"),
+            "supply_type": "B2C Retail",
+            "gst_rate_pct": 12.0,
+            "taxable_value": sub,
+            "cgst_amount": cgst,
+            "sgst_amount": sgst,
+            "igst_amount": 0.0,
+            "invoice_value": tot,
+            "payment_mode": i.get("payment_method", "Cash"),
+        })
+
+    return {
+        "gstin": "27AABCS1429B1Z2",
+        "return_period": datetime.now().strftime("%m%Y"),
+        "total_invoices": len(rows),
+        "taxable_value": round(taxable_total, 2),
+        "cgst_total": round(cgst_total, 2),
+        "sgst_total": round(sgst_total, 2),
+        "igst_total": 0.0,
+        "gross_total": round(gross_total, 2),
+        "rows": rows,
+    }
+
+
+def get_bank_reconciliation() -> Dict[str, Any]:
+    """Build Connected Banking feed across digital collections (UPI/Card) and bank disbursements (NEFT/RTGS/Payroll)."""
+    bank = get_bank_config()
+    payroll = get_all_payroll()
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("SELECT invoice_id, timestamp, patient_name, payment_method, total_amount FROM invoices ORDER BY timestamp DESC")
+    invs = [dict(r) for r in cur.fetchall()]
+    cur.execute("SELECT payout_id, timestamp, supplier_name, amount_paid, payment_mode, reference_no FROM supplier_payouts ORDER BY timestamp DESC")
+    payouts = [dict(r) for r in cur.fetchall()]
+    cur.execute("SELECT ref_id FROM bank_reconciliation")
+    reconciled_ids = {r["ref_id"] for r in cur.fetchall()}
+    conn.close()
+
+    entries: List[Dict[str, Any]] = []
+    for inv in invs:
+        pm = str(inv.get("payment_method") or "")
+        if "upi" in pm.lower() or "qr" in pm.lower() or "card" in pm.lower():
+            ref = inv["invoice_id"]
+            entries.append({
+                "ref_id": ref,
+                "timestamp": inv.get("timestamp", ""),
+                "channel": "UPI / QR Settlement" if "upi" in pm.lower() or "qr" in pm.lower() else "POS Card Settlement",
+                "party": inv.get("patient_name", "Customer"),
+                "direction": "CREDIT",
+                "amount": round(float(inv.get("total_amount") or 0.0), 2),
+                "reconciled": ref in reconciled_ids,
+            })
+
+    for sp in payouts:
+        ref = sp["payout_id"]
+        entries.append({
+            "ref_id": ref,
+            "timestamp": sp.get("timestamp", ""),
+            "channel": sp.get("payment_mode") or "NEFT / RTGS Transfer",
+            "party": sp.get("supplier_name", "Supplier"),
+            "direction": "DEBIT",
+            "amount": round(float(sp.get("amount_paid") or 0.0), 2),
+            "reconciled": ref in reconciled_ids,
+        })
+
+    for p in payroll:
+        if p.get("payment_status") == "Paid" and str(p.get("payment_mode") or "").lower() != "cash":
+            ref = f"PAY-{p['staff_id']}"
+            entries.append({
+                "ref_id": ref,
+                "timestamp": f"{p.get('paid_date') or datetime.now().strftime('%Y-%m-%d')} 18:00:00",
+                "channel": f"Salary ({p.get('payment_mode', 'Bank Transfer')})",
+                "party": p.get("staff_name", ""),
+                "direction": "DEBIT",
+                "amount": round(float(p.get("total_payable") or 0.0), 2),
+                "reconciled": ref in reconciled_ids,
+            })
+
+    entries.sort(key=lambda x: str(x.get("timestamp", "")), reverse=True)
+    inflows = round(sum(e["amount"] for e in entries if e["direction"] == "CREDIT"), 2)
+    outflows = round(sum(e["amount"] for e in entries if e["direction"] == "DEBIT"), 2)
+    rec_cnt = sum(1 for e in entries if e["reconciled"])
+    pend_cnt = len(entries) - rec_cnt
+
+    return {
+        "bank_name": bank.get("bank_name", "HDFC Bank"),
+        "masked_account": bank.get("masked_account", "••••2011"),
+        "upi_id": bank.get("upi_id", ""),
+        "bank_inflows": inflows,
+        "bank_outflows": outflows,
+        "net_bank_balance": round(inflows - outflows, 2),
+        "reconciled_count": rec_cnt,
+        "pending_count": pend_cnt,
+        "entries": entries[:35],
+    }
+
+
+def reconcile_bank_entry(ref_id: str, actor: str = "Store Admin") -> Tuple[bool, Dict[str, Any]]:
+    """Mark a Connected Banking settlement/transfer entry as matched against bank statement."""
+    clean_ref = str(ref_id or "").strip()
+    if len(clean_ref) < 2:
+        return False, {"error": "Reference ID is required for bank reconciliation."}
+    conn = get_connection()
+    cur = conn.cursor()
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        cur.execute(
+            "INSERT OR REPLACE INTO bank_reconciliation (ref_id, reconciled_at, reconciled_by) VALUES (?, ?, ?)",
+            (clean_ref, now_str, actor or "Store Admin"),
+        )
+        conn.commit()
+        return True, {"ref_id": clean_ref, "reconciled": True, "reconciled_at": now_str}
+    finally:
+        conn.close()
+
+
+def send_whatsapp_refill_reminder(refill_id: str) -> Tuple[bool, Dict[str, Any]]:
+    """Mark a chronic patient prescription refill schedule as Reminded via WhatsApp."""
+    clean_id = str(refill_id or "").strip()
+    if len(clean_id) < 2:
+        return False, {"error": "Refill ID is required."}
+    conn = get_connection()
+    cur = conn.cursor()
+    try:
+        cur.execute("SELECT * FROM refill_schedules WHERE id = ?", (clean_id,))
+        row = cur.fetchone()
+        if not row:
+            return False, {"error": f"Refill schedule '{clean_id}' not found."}
+        cur.execute("UPDATE refill_schedules SET status = 'Reminded via WhatsApp' WHERE id = ?", (clean_id,))
+        conn.commit()
+        cur.execute("SELECT * FROM refill_schedules WHERE id = ?", (clean_id,))
+        return True, dict(cur.fetchone())
+    finally:
+        conn.close()

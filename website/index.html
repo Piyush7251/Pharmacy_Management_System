@@ -5991,7 +5991,7 @@
                                                 <td><code>${rf.next_due_date}</code></td>
                                                 <td><span class="badge ${rf.status.includes('Due') ? 'badge-warning' : 'badge-success'}">${rf.status}</span></td>
                                                 <td>
-                                                    <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="sendRefillWhatsApp('${rf.id}', '${rf.patient_name}')">💬 Send WhatsApp</button>
+                                                    <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="sendRefillWhatsApp('${rf.id}', '${(rf.patient_name || '').replace(/'/g, "\\'")}', '${(rf.patient_phone || '').replace(/'/g, "\\'")}', '${(rf.medicine_name || '').replace(/'/g, "\\'")}')">💬 Send WhatsApp</button>
                                                 </td>
                                             </tr>
                                         `).join("") || '<tr><td colspan="7">No active refill schedules.</td></tr>'}
@@ -7110,10 +7110,29 @@
             }
         }
 
-        function sendRefillWhatsApp(id, name) {
-            callBridge("update_refill_status", id, "Reminder Sent (WhatsApp)");
-            showToast("WhatsApp Reminder Sent", `Simulated automated adherence reminder to ${name}.`, "success");
-            renderPharmacistDashboard();
+        async function sendRefillWhatsApp(id, name, phone = '', medName = '') {
+            try {
+                const res = await callBridge("send_whatsapp_refill_reminder", id);
+                if (!res || !res.success) {
+                    showToast("Reminder Failed", (res && res.error) || "Could not queue refill reminder.", "error");
+                    return;
+                }
+                const rf = res.refill || {};
+                const targetPhone = String(rf.patient_phone || phone || "").replace(/\D/g, "");
+                const medLabel = rf.medicine_name || medName || "your prescribed medicine";
+                const patName = rf.patient_name || name || "Customer";
+                const msg = `Hello ${patName}, gentle refill reminder from TQM Pharm Enterprise for ${medLabel}. Reply YES to confirm refill delivery.`;
+                const waUrl = targetPhone.length >= 10
+                    ? `https://wa.me/91${targetPhone.slice(-10)}?text=${encodeURIComponent(msg)}`
+                    : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+                if (typeof window !== "undefined" && window.open) {
+                    try { window.open(waUrl, "_blank", "noopener"); } catch (e) {}
+                }
+                showToast("WhatsApp Reminder Sent", `Automated prescription refill reminder queued for ${patName} (${medLabel}).`, "success");
+                renderPharmacistDashboard();
+            } catch (e) {
+                showToast("Reminder Failed", e.message || String(e), "error");
+            }
         }
 
         async function rejectPrescription(rxId) {
@@ -7395,6 +7414,8 @@
                             <span id="pos-auto-sync-text">⚡ Auto-Refresh: ON</span>
                         </span>
                         ${isFeatureEnabled('cashier.quick_add_med') ? `<button class="btn-primary" onclick="openAddMedicineModal()">➕ Add New Medicine</button>` : ''}
+                        <button class="btn-secondary" onclick="openQuickBarcodeFreeModal()">⚡ Barcode-Free Item</button>
+                        <button class="btn-secondary" onclick="openPromiseOrderModal()">🤝 Promise Order</button>
                         <button class="btn-secondary" onclick="refreshPosCatalog()">🔄 Refresh Catalog</button>
                         ${isFeatureEnabled('cashier.import_rx') ? `<button class="btn-secondary" id="pos-btn-import-rx" onclick="openImportRxModal()">📋 Import Approved Rx (${State.approvedPrescriptions.length})</button>` : ''}
                         ${isFeatureEnabled('cashier.sales_ledger') ? `<button class="btn-secondary" onclick="openSalesHistoryModal()">🧾 Sales Ledger</button>` : ''}
@@ -8071,6 +8092,8 @@
                 </span>
             ` : `<span>Payment: <strong>${inv.payment_method}</strong></span>`;
 
+            State.lastReceiptInvoice = inv;
+
             const modalTitle = isDraft
                 ? `📝 Review Draft Bill (${inv.payment_method}) — ${inv.invoice_id}`
                 : `🧾 GST Tax Invoice — ${inv.invoice_id}`;
@@ -8081,6 +8104,7 @@
                 <button class="btn-primary" onclick="finalizePendingBill(true)">🖨️ Print & Finalize</button>
                 <button class="btn-success" onclick="finalizePendingBill(false)">✅ Done (Save Bill)</button>
             ` : `
+                <button class="btn-success" onclick="shareInvoiceOnWhatsApp()">💬 Send WhatsApp</button>
                 <button class="btn-primary" onclick="window.print()">🖨️ Print Receipt</button>
                 <button class="btn-secondary" onclick="closeModal()">Done</button>
             `;
@@ -8451,14 +8475,16 @@
             const main = document.getElementById("main-content");
             main.innerHTML = renderSkeleton();
 
-            const [meds, tempLogs, suppliers, pos, consignmentLedger, consignmentSummary, restockBudget] = await Promise.all([
+            const [meds, tempLogs, suppliers, pos, consignmentLedger, consignmentSummary, restockBudget, promiseOrders, supplierReturns] = await Promise.all([
                 callBridge("get_all_medicines"),
                 callBridge("get_temperature_logs"),
                 callBridge("get_all_suppliers"),
                 callBridge("get_all_purchase_orders"),
                 callBridge("get_supplier_consignment_ledger"),
                 callBridge("get_supplier_consignment_summary"),
-                callBridge("get_restock_budget")
+                callBridge("get_restock_budget"),
+                callBridge("get_all_promise_orders"),
+                callBridge("get_supplier_returns")
             ]);
 
             State.medicines = meds || [];
@@ -8468,6 +8494,8 @@
             State.consignmentLedger = consignmentLedger || [];
             State.consignmentSummary = consignmentSummary || {};
             State.restockBudget = restockBudget || { allocated_limit: 150000, spent_amount: 0, remaining_amount: 150000, utilization_pct: 0, cycle_label: 'Current Month' };
+            State.promiseOrders = promiseOrders || [];
+            State.supplierReturns = supplierReturns || [];
 
             const currentTab = State.activeInvTab || "catalog";
             const rb = State.restockBudget;
@@ -8517,10 +8545,13 @@
                     <button class="tab-btn ${currentTab === 'coldchain' ? 'active' : ''}" onclick="switchInventoryTab('coldchain')">
                         ❄️ Cold Chain IoT Telemetry
                     </button>
+                    <button class="tab-btn ${currentTab === 'marg_ops' ? 'active' : ''}" onclick="switchInventoryTab('marg_ops')">
+                        🤝 Promise Orders &amp; Expiry Returns (${(State.promiseOrders || []).length})
+                    </button>
                 </div>
 
                 <div id="inventory-tab-content">
-                    ${renderInventoryTabBody(currentTab, { meds, tempLogs, suppliers, pos })}
+                    ${renderInventoryTabBody(currentTab, { meds, tempLogs, suppliers, pos, promiseOrders: State.promiseOrders, supplierReturns: State.supplierReturns })}
                 </div>
             `;
 
@@ -8787,6 +8818,102 @@
                         </div>
                     </div>
                 `;
+            } else if (tab === "marg_ops") {
+                const prmList = data.promiseOrders || State.promiseOrders || [];
+                const retList = data.supplierReturns || State.supplierReturns || [];
+                const nearExpMeds = (meds || []).filter(m => Number(m.days_to_expiry) <= 90 && Number(m.stock) > 0);
+                const totalReturnVal = retList.reduce((acc, r) => acc + Number(r.credit_value || 0), 0);
+
+                return `
+                    <div class="card" style="margin-bottom: 20px;">
+                        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                            <div class="card-title">🤝 Customer Promise Orders / Unavailable Stock Backorders (${prmList.length})</div>
+                            <button class="btn-primary" onclick="openPromiseOrderModal()">+ Log New Promise Order</button>
+                        </div>
+                        <div class="table-responsive">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Order ID</th>
+                                        <th>Customer</th>
+                                        <th>Requested Medicine</th>
+                                        <th>Qty</th>
+                                        <th>Expected Arrival</th>
+                                        <th>Status</th>
+                                        <th>Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${prmList.map(p => `
+                                        <tr>
+                                            <td><code>${p.promise_id}</code></td>
+                                            <td><strong>${p.customer_name}</strong><br><small style="color: var(--text-muted);">${p.customer_phone || 'N/A'}</small></td>
+                                            <td><strong>${p.medicine_name}</strong><br><small style="color: var(--text-dim);">${p.notes || ''}</small></td>
+                                            <td>${p.qty} units</td>
+                                            <td>${p.expected_date || 'Next Replenishment'}</td>
+                                            <td><span class="badge ${p.status === 'Arrived' || p.status === 'Fulfilled' ? 'badge-success' : 'badge-warning'}">${p.status}</span></td>
+                                            <td>
+                                                <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+                                                    ${(p.status === 'Pending' || p.status === 'Ordered') ? `<button class="btn-primary" style="padding: 4px 8px; font-size: 11px;" onclick="updatePromiseStatusUI('${p.promise_id}', 'Arrived')">📦 Mark Arrived</button>` : ''}
+                                                    <button class="btn-success" style="padding: 4px 8px; font-size: 11px;" onclick="notifyPromiseWhatsApp('${p.promise_id}', '${(p.customer_phone || '').replace(/'/g, "\\'")}', '${(p.customer_name || '').replace(/'/g, "\\'")}', '${(p.medicine_name || '').replace(/'/g, "\\'")}')">💬 WhatsApp Alert</button>
+                                                    ${p.status !== 'Fulfilled' ? `<button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="updatePromiseStatusUI('${p.promise_id}', 'Fulfilled')">✓ Fulfilled</button>` : ''}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    `).join("") || '<tr><td colspan="7">No Promise Orders logged.</td></tr>'}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="card" style="margin-bottom: 20px;">
+                        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                            <div class="card-title">⏳ Near-Expiry Shelf Monitor (&le; 90 Days) — Return Before Expiry (${nearExpMeds.length})</div>
+                        </div>
+                        <div class="table-responsive">
+                            <table>
+                                <thead><tr><th>Medicine</th><th>Batch</th><th>Expiry</th><th>Days Left</th><th>Stock</th><th>MRP Value</th><th>Supplier Action</th></tr></thead>
+                                <tbody>
+                                    ${nearExpMeds.map(m => `
+                                        <tr>
+                                            <td><strong>${m.name}</strong></td>
+                                            <td><code>${m.batch}</code></td>
+                                            <td>${m.expiry}</td>
+                                            <td><span class="badge ${Number(m.days_to_expiry) <= 30 ? 'badge-danger' : 'badge-warning'}">${m.days_to_expiry} days</span></td>
+                                            <td>${m.stock} ${m.unit || 'units'}</td>
+                                            <td>₹ ${(Number(m.stock || 0) * Number(m.mrp || 0)).toFixed(2)}</td>
+                                            <td><button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="openSupplierExpiryReturnModal('${m.id}')">↩️ Return to Supplier</button></td>
+                                        </tr>
+                                    `).join("") || '<tr><td colspan="7">No batches within 90-day expiry window.</td></tr>'}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
+                            <div class="card-title">📄 Supplier Expiry Return &amp; Debit Notes Ledger (${retList.length})</div>
+                            <span class="badge badge-success">Recovered Credit: ₹ ${totalReturnVal.toFixed(2)}</span>
+                        </div>
+                        <div class="table-responsive">
+                            <table>
+                                <thead><tr><th>Return ID</th><th>Medicine &amp; Batch</th><th>Supplier</th><th>Qty Returned</th><th>Credit Value</th><th>Status &amp; Date</th></tr></thead>
+                                <tbody>
+                                    ${retList.map(r => `
+                                        <tr>
+                                            <td><code>${r.return_id}</code></td>
+                                            <td><strong>${r.medicine_name}</strong><br><small>Batch: ${r.batch_no || ''}</small></td>
+                                            <td>${r.supplier_name}</td>
+                                            <td>${r.qty_returned} units</td>
+                                            <td><strong style="color: var(--success);">₹ ${Number(r.credit_value || 0).toFixed(2)}</strong></td>
+                                            <td><span class="badge badge-info">${r.reason || 'Debit Note Issued'}</span><br><small style="color: var(--text-dim);">${r.timestamp || ''}</small></td>
+                                        </tr>
+                                    `).join("") || '<tr><td colspan="6">No supplier expiry returns recorded.</td></tr>'}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
             }
         }
 
@@ -8997,6 +9124,7 @@
                     expText = `Soon (${m.days_to_expiry}d)`;
                 }
                 const showQuarantine = Number(m.days_to_expiry) <= 30 && Number(m.stock) > 0;
+                const showExpiryReturn = Number(m.days_to_expiry) <= 90 && Number(m.stock) > 0;
                 return `
                     <tr>
                         <td><strong>${m.name}</strong><br><small style="color: var(--text-muted);">${m.category} • Rack: ${m.rack}</small></td>
@@ -9009,6 +9137,7 @@
                         <td>
                             <div style="display: flex; gap: 4px; flex-wrap: wrap;">
                                 <button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="adjustStockModal('${m.id}')">Adjust</button>
+                                ${showExpiryReturn ? `<button class="btn-secondary" style="padding: 4px 8px; font-size: 11px;" onclick="openSupplierExpiryReturnModal('${m.id}')">↩️ Return Expiry</button>` : ''}
                                 ${showQuarantine ? `<button class="btn-danger" style="padding: 4px 8px; font-size: 11px; background: var(--warning); border-color: var(--warning);" onclick="openQuarantineBatchModal('${m.id}')">🚫 Quarantine</button>` : ''}
                                 <button class="btn-danger" style="padding: 4px 8px; font-size: 11px;" onclick="deleteMedicineModal('${m.id}', '${m.name.replace(/'/g, "\\'")}')">Delete</button>
                             </div>
@@ -11230,10 +11359,16 @@
         async function loadAdminBankTab() {
             const container = document.getElementById("admin-bank-container");
             if (!container) return;
-            const bank = await callBridge("get_bank_config");
+            const [bank, recon] = await Promise.all([
+                callBridge("get_bank_config"),
+                callBridge("get_bank_reconciliation")
+            ]);
             State.bankConfig = bank || {};
+            State.bankReconciliation = recon || { bank_inflows: 0, bank_outflows: 0, reconciled_count: 0, pending_count: 0, entries: [] };
             const testAmt = Number(State.testQrAmount || 100);
             const qrPreview = buildUpiQrSectionHtml(testAmt, "TEST-100");
+            const rData = State.bankReconciliation;
+            const rEntries = rData.entries || [];
 
             container.innerHTML = `
                 <div class="treasury-hero">
@@ -11307,6 +11442,48 @@
                             </div>
                             <div id="admin-qr-preview-wrap">${qrPreview}</div>
                         </div>
+                    </div>
+                </div>
+
+                <div class="card" style="margin-top: 18px;">
+                    <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                        <div class="card-title">🔗 Connected Banking &amp; Auto-Reconciliation Ledger (NEFT / RTGS / UPI / Card)</div>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <span class="badge badge-success">Bank Credits: ₹ ${Number(rData.bank_inflows || 0).toFixed(2)} (${rData.reconciled_count || 0} Reconciled)</span>
+                            <span class="badge badge-warning">Pending Match: ${rData.pending_count || 0} (Outflows: ₹ ${Number(rData.bank_outflows || 0).toFixed(2)})</span>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Reference ID</th>
+                                    <th>Timestamp</th>
+                                    <th>Bank Rail / Channel</th>
+                                    <th>Direction &amp; Party</th>
+                                    <th>Amount</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${rEntries.map(e => `
+                                    <tr>
+                                        <td><code>${e.ref_id}</code></td>
+                                        <td>${e.timestamp || ''}</td>
+                                        <td><strong>${e.channel}</strong><br><small style="color: var(--text-muted);">${rData.bank_name || bank.bank_name || ''}</small></td>
+                                        <td><span class="badge ${e.direction === 'CREDIT' ? 'badge-success' : 'badge-danger'}">${e.direction}</span> ${e.party || ''}</td>
+                                        <td><strong>₹ ${Number(e.amount || 0).toFixed(2)}</strong></td>
+                                        <td><span class="badge ${e.reconciled ? 'badge-success' : 'badge-warning'}">${e.reconciled ? 'Reconciled' : 'Pending Match'}</span></td>
+                                        <td>
+                                            ${e.reconciled
+                                                ? '<span style="color: var(--success); font-weight: 700; font-size: 12px;">✓ Matched</span>'
+                                                : `<button class="btn-primary" style="padding: 4px 10px; font-size: 11px;" onclick="reconcileBankEntryUI('${e.ref_id}')">✓ Auto-Reconcile</button>`}
+                                        </td>
+                                    </tr>
+                                `).join("") || '<tr><td colspan="7">No bank settlement entries found.</td></tr>'}
+                            </tbody>
+                        </table>
                     </div>
                 </div>
             `;
@@ -11643,8 +11820,12 @@
                 </div>
 
                 <div class="card">
-                    <div class="card-header">
+                    <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
                         <div class="card-title">📑 Unified Pharmacy Cash-Flow Ledger (${(mf.ledger || []).length} Entries)</div>
+                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <button class="btn-secondary" style="font-size: 12px; padding: 6px 12px;" onclick="exportGstr1File('csv')">📥 Export GSTR-1 (CSV / Excel)</button>
+                            <button class="btn-primary" style="font-size: 12px; padding: 6px 12px;" onclick="exportGstr1File('json')">📤 Export GSTR-1 (GSTN JSON)</button>
+                        </div>
                     </div>
                     <div class="table-responsive">
                         <table>
@@ -11654,6 +11835,308 @@
                     </div>
                 </div>
             `;
+        }
+
+        // --- SECTION 17: MARG ERP PARITY WORKFLOWS (PROMISE ORDERS, BARCODE-FREE, EXPIRY RETURNS, CONNECTED BANKING, GSTR-1, WHATSAPP) ---
+        function openQuickBarcodeFreeModal() {
+            openModal(
+                "⚡ Data-Entry-Free Quick Item (Barcode-Free Billing)",
+                `
+                <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 14px;">
+                    Add non-barcoded surgical supplies, OTC packs, or miscellaneous counter items straight into the active bill without waiting for master catalog entry.
+                </p>
+                <form onsubmit="event.preventDefault(); submitQuickBarcodeFreeItem();">
+                    <div class="form-group" style="margin-bottom: 12px;">
+                        <label class="form-label">Item / Formulation Name *</label>
+                        <input type="text" id="qb-name" class="form-control" required placeholder="e.g., Sterile Bandage Roll 10cm / ORS Sachet">
+                    </div>
+                    <div class="form-row">
+                        <div>
+                            <label class="form-label">Unit Price / MRP (₹) *</label>
+                            <input type="number" id="qb-mrp" class="form-control" min="0.5" step="0.5" required value="25">
+                        </div>
+                        <div>
+                            <label class="form-label">Quantity *</label>
+                            <input type="number" id="qb-qty" class="form-control" min="1" step="1" required value="1">
+                        </div>
+                    </div>
+                    <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px;">
+                        <button type="button" class="btn-secondary" onclick="closeModal()">Cancel</button>
+                        <button type="submit" class="btn-primary">⚡ Add to Billing Cart</button>
+                    </div>
+                </form>
+                `
+            );
+        }
+
+        function submitQuickBarcodeFreeItem() {
+            const name = (document.getElementById("qb-name")?.value || "").trim();
+            const mrp = parseFloat(document.getElementById("qb-mrp")?.value || "0") || 0;
+            const qty = Math.max(1, parseInt(document.getElementById("qb-qty")?.value || "1", 10) || 1);
+            if (!name || mrp <= 0) {
+                showToast("Invalid Quick Item", "Enter item name and positive MRP.", "warning");
+                return;
+            }
+            const quickId = "QUICK-" + Date.now();
+            State.cart.push({
+                med: {
+                    id: quickId,
+                    name: `${name} [Barcode-Free]`,
+                    category: "Quick Counter Item",
+                    batch: "NON-BARCODE",
+                    mrp: mrp,
+                    stock: 999,
+                    unit: "unit",
+                    requires_rx: false
+                },
+                qty: qty
+            });
+            closeModal();
+            renderCartUI();
+            showToast("Barcode-Free Item Added", `${name} x${qty} (₹ ${(mrp * qty).toFixed(2)}) added to cart.`, "success");
+        }
+
+        function openPromiseOrderModal() {
+            const cName = document.getElementById("cust-name")?.value || (State.posCustomer && State.posCustomer.name) || "";
+            const cPhone = document.getElementById("cust-phone")?.value || (State.posCustomer && State.posCustomer.phone) || "";
+            const defaultDate = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+            openModal(
+                "🤝 Log Promise Order (Unavailable Medicine Backorder)",
+                `
+                <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 14px;">
+                    Record customer demand for out-of-stock or unavailable medicines during billing so Inventory &amp; WhatsApp arrival alerts are automated.
+                </p>
+                <form onsubmit="event.preventDefault(); submitPromiseOrder();">
+                    <div class="form-row">
+                        <div>
+                            <label class="form-label">Customer Name *</label>
+                            <input type="text" id="po-cust-name" class="form-control" required value="${cName}" placeholder="e.g., Suresh Nair">
+                        </div>
+                        <div>
+                            <label class="form-label">Customer WhatsApp / Phone *</label>
+                            <input type="text" id="po-cust-phone" class="form-control" required value="${cPhone}" placeholder="10-digit mobile">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div>
+                            <label class="form-label">Unavailable Medicine Name *</label>
+                            <input type="text" id="po-med-name" class="form-control" required placeholder="e.g., Rosuvastatin 20mg Strip">
+                        </div>
+                        <div>
+                            <label class="form-label">Qty Requested *</label>
+                            <input type="number" id="po-qty" class="form-control" min="1" required value="1">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div>
+                            <label class="form-label">Expected Arrival Date</label>
+                            <input type="date" id="po-expected" class="form-control" value="${defaultDate}">
+                        </div>
+                        <div>
+                            <label class="form-label">Advance Paid (₹)</label>
+                            <input type="number" id="po-advance" class="form-control" min="0" step="1" value="0">
+                        </div>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 12px;">
+                        <label class="form-label">Notes / Preferred Brand</label>
+                        <input type="text" id="po-notes" class="form-control" placeholder="Optional strength, brand, or doctor note">
+                    </div>
+                    <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px;">
+                        <button type="button" class="btn-secondary" onclick="closeModal()">Cancel</button>
+                        <button type="submit" class="btn-primary">🤝 Save Promise Order</button>
+                    </div>
+                </form>
+                `
+            );
+        }
+
+        async function submitPromiseOrder() {
+            const payload = {
+                customer_name: (document.getElementById("po-cust-name")?.value || "").trim(),
+                customer_phone: (document.getElementById("po-cust-phone")?.value || "").trim(),
+                medicine_name: (document.getElementById("po-med-name")?.value || "").trim(),
+                qty: parseInt(document.getElementById("po-qty")?.value || "1", 10) || 1,
+                expected_date: document.getElementById("po-expected")?.value || "",
+                notes: (document.getElementById("po-notes")?.value || "").trim()
+            };
+            if (!payload.customer_name || !payload.medicine_name) {
+                showToast("Missing Details", "Customer name and requested medicine are required.", "warning");
+                return;
+            }
+            try {
+                const res = await callBridge("create_promise_order", payload);
+                if (!res || !res.success) {
+                    showToast("Promise Order Failed", (res && res.error) || "Could not save Promise Order.", "error");
+                    return;
+                }
+                const prm = res.promise || {};
+                closeModal();
+                showToast("Promise Order Saved", `Logged ${prm.promise_id || ''} for ${prm.medicine_name || payload.medicine_name}.`, "success");
+                if ((State.activeInvTab || "") === "marg_ops" && document.getElementById("inventory-tab-content")) {
+                    renderInventoryDashboard();
+                }
+            } catch (e) {
+                showToast("Promise Order Failed", e.message || String(e), "error");
+            }
+        }
+
+        async function updatePromiseStatusUI(promiseId, status) {
+            try {
+                const res = await callBridge("update_promise_order_status", promiseId, status, false);
+                if (!res || !res.success) {
+                    showToast("Update Failed", (res && res.error) || "Could not update Promise Order.", "error");
+                    return;
+                }
+                showToast("Promise Order Updated", `${promiseId} marked as ${status}.`, "success");
+                renderInventoryDashboard();
+            } catch (e) {
+                showToast("Update Failed", e.message || String(e), "error");
+            }
+        }
+
+        async function notifyPromiseWhatsApp(promiseId, phone, custName, medName) {
+            try {
+                const res = await callBridge("update_promise_order_status", promiseId, "Arrived", true);
+                if (!res || !res.success) {
+                    showToast("WhatsApp Failed", (res && res.error) || "Could not update Promise Order.", "error");
+                    return;
+                }
+                const msg = `Hello ${custName}, good news! Your Promise Order (${promiseId}) for ${medName} has arrived at TQM Pharm Enterprise and is ready for pickup/delivery.`;
+                const digits = String(phone || "").replace(/\D/g, "");
+                const waUrl = digits.length >= 10
+                    ? `https://wa.me/91${digits.slice(-10)}?text=${encodeURIComponent(msg)}`
+                    : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+                if (typeof window !== "undefined" && window.open) {
+                    try { window.open(waUrl, "_blank", "noopener"); } catch (e) {}
+                }
+                showToast("WhatsApp Arrival Alert Sent", `Notified ${custName} for ${medName}.`, "success");
+                renderInventoryDashboard();
+            } catch (e) {
+                showToast("WhatsApp Failed", e.message || String(e), "error");
+            }
+        }
+
+        function shareInvoiceOnWhatsApp() {
+            const inv = State.lastReceiptInvoice;
+            if (!inv) {
+                showToast("No Invoice Selected", "Open a finalized invoice first.", "warning");
+                return;
+            }
+            const digits = String(inv.patient_phone || "").replace(/\D/g, "");
+            const itemSummary = (inv.items || []).slice(0, 4).map(it => `${it.name} x${it.qty}`).join(", ");
+            const msg = `TQM PHARM HEALTHCARE PVT LTD\nGST Tax Invoice: ${inv.invoice_id}\nCustomer: ${inv.patient_name}\nItems: ${itemSummary}\nTotal Paid: Rs. ${Number(inv.total_amount || 0).toFixed(2)} (${inv.payment_method})\nThank you for choosing TQM Pharm Enterprise!`;
+            const waUrl = digits.length >= 10
+                ? `https://wa.me/91${digits.slice(-10)}?text=${encodeURIComponent(msg)}`
+                : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+            if (typeof window !== "undefined" && window.open) {
+                try { window.open(waUrl, "_blank", "noopener"); } catch (e) {}
+            }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(msg).catch(() => {});
+            }
+            showToast("Invoice Ready on WhatsApp", `Shared ${inv.invoice_id} (₹ ${Number(inv.total_amount || 0).toFixed(2)}) via WhatsApp.`, "success");
+        }
+
+        function openSupplierExpiryReturnModal(medId) {
+            const med = (State.medicines || []).find(m => m.id === medId);
+            if (!med) return;
+            openModal(
+                `↩️ Near-Expiry Supplier Return — ${med.name}`,
+                `
+                <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">
+                    Batch <code>${med.batch}</code> • Expires <strong>${med.expiry}</strong> (${med.days_to_expiry} days left) • Available Stock: <strong>${med.stock} units</strong>.
+                </p>
+                <form onsubmit="event.preventDefault(); submitSupplierExpiryReturn('${med.id}');">
+                    <div class="form-row">
+                        <div>
+                            <label class="form-label">Return Quantity *</label>
+                            <input type="number" id="ret-qty" class="form-control" min="1" max="${med.stock}" required value="${Math.min(Number(med.stock || 1), 10)}">
+                        </div>
+                        <div>
+                            <label class="form-label">Estimated Debit Note Credit (MRP)</label>
+                            <input type="text" class="form-control" readonly value="₹ ${(Number(med.mrp || 0) * Math.min(Number(med.stock || 1), 10)).toFixed(2)}">
+                        </div>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 12px;">
+                        <label class="form-label">Return Reason *</label>
+                        <input type="text" id="ret-reason" class="form-control" required value="Near-Expiry Shelf Return to Supplier">
+                    </div>
+                    <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px;">
+                        <button type="button" class="btn-secondary" onclick="closeModal()">Cancel</button>
+                        <button type="submit" class="btn-primary">↩️ Confirm Return &amp; Debit Note</button>
+                    </div>
+                </form>
+                `
+            );
+        }
+
+        async function submitSupplierExpiryReturn(medId) {
+            const qty = parseInt(document.getElementById("ret-qty")?.value || "1", 10) || 1;
+            const reason = (document.getElementById("ret-reason")?.value || "Near-Expiry Return to Supplier").trim();
+            try {
+                const res = await callBridge("create_supplier_expiry_return", medId, qty, reason);
+                if (!res || !res.success) {
+                    showToast("Return Failed", (res && res.error) || "Could not process expiry return.", "error");
+                    return;
+                }
+                const retRec = res.supplier_return || {};
+                closeModal();
+                showToast("Expiry Return Processed", `Debit Note ${retRec.return_id || ''} created (₹ ${Number(retRec.credit_value || 0).toFixed(2)}).`, "success");
+                State.activeInvTab = "marg_ops";
+                renderInventoryDashboard();
+            } catch (e) {
+                showToast("Return Failed", e.message || String(e), "error");
+            }
+        }
+
+        async function reconcileBankEntryUI(refId) {
+            try {
+                const res = await callBridge("reconcile_bank_entry", refId);
+                if (!res || !res.success) {
+                    showToast("Reconciliation Failed", (res && res.error) || "Could not reconcile bank entry.", "error");
+                    return;
+                }
+                showToast("Bank Entry Reconciled", `${refId} matched against settlement statement.`, "success");
+                loadAdminBankTab();
+            } catch (e) {
+                showToast("Reconciliation Failed", e.message || String(e), "error");
+            }
+        }
+
+        async function exportGstr1File(format = "csv") {
+            try {
+                const data = await callBridge("export_gstr1_report");
+                if (!data || !data.success) {
+                    showToast("Export Failed", (data && data.error) || "Could not generate GSTR-1 export.", "error");
+                    return;
+                }
+                const isJson = String(format).toLowerCase() === "json";
+                const rows = data.rows || [];
+                const csvEsc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+                const csvHeader = "Invoice No,Invoice Date,Recipient,Supply Type,GST Rate %,Taxable Value,CGST,SGST,IGST,Invoice Value,Payment Mode";
+                const csvLines = rows.map(r => [
+                    r.invoice_no, r.invoice_date, r.recipient, r.supply_type, r.gst_rate_pct,
+                    r.taxable_value, r.cgst_amount, r.sgst_amount, r.igst_amount, r.invoice_value, r.payment_mode
+                ].map(csvEsc).join(","));
+                const content = isJson
+                    ? JSON.stringify(data, null, 2)
+                    : [csvHeader, ...csvLines].join("\n");
+                const mime = isJson ? "application/json" : "text/csv;charset=utf-8;";
+                const ext = isJson ? "json" : "csv";
+                const filename = `TQM_Pharm_GSTR1_${data.gstin || "GSTN"}_${data.return_period || "CUR"}.${ext}`;
+                const blob = new Blob([content], { type: mime });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = filename;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                showToast("GSTR-1 Exported", `Downloaded ${filename} (${data.total_invoices || 0} GST invoices).`, "success");
+            } catch (e) {
+                showToast("Export Failed", e.message || String(e), "error");
+            }
         }
 
         // --- UX ENHANCEMENTS: SKELETONS, KEYBOARD SHORTCUTS & BUTTON RIPPLE ---

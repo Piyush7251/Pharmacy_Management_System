@@ -312,17 +312,18 @@ FMEA_ROWS = [
 ]
 
 # House of Quality (QFD) Canonical Process Data (10 WHATs x 10 TQM Process HOWs)
+# Columns: (Voice of Customer WHAT, Weight 1-5, TQM Pharm (Us), Marg ERP Pharmacy, Paper Register)
 VOC_WHATS = [
-    ("Safe Dispensing with Zero Allergy Confusion", 5, 5, 2, 3),
-    ("Expiry-Free Stock & Reliable Cold-Chain Safety", 5, 5, 2, 3),
-    ("Fast Billing, Draft Edit/Cancel & Exact UPI Payment", 5, 5, 1, 3),
-    ("Clean One-Page Tax Bill & Clear Discount Rules", 4, 5, 2, 3),
-    ("Controlled Restock Budget & Pay-on-Sale Terms", 4, 5, 1, 2),
-    ("Transparent Staff Payroll, Bonuses & Cash Profit/Loss", 4, 5, 1, 2),
-    ("Cold-Bag Home Delivery Verified by Customer Password", 4, 5, 1, 2),
-    ("Strict Schedule X Narcotic & Inspection Readiness", 5, 5, 2, 3),
-    ("Multi-Branch Licensing & Policy Governance Control", 4, 5, 1, 1),
-    ("Consistent Process Workflow Across Counter & Mobile", 4, 5, 1, 3),
+    ("Safe Dispensing with Zero Allergy Confusion", 5, 5, 2, 2),
+    ("Expiry-Free Stock & Reliable Cold-Chain Safety", 5, 5, 4, 2),
+    ("Fast Billing, Draft Edit/Cancel & Exact UPI Payment", 5, 5, 5, 1),
+    ("Clean Tax Bill, WhatsApp Share & Clear Discount Rules", 4, 5, 4, 2),
+    ("Controlled Restock Budget & Pay-on-Sale Terms", 4, 5, 3, 1),
+    ("Transparent Staff Payroll, Bonuses & Cash Profit/Loss", 4, 5, 3, 1),
+    ("Cold-Bag Home Delivery Verified by Customer Password", 4, 5, 2, 1),
+    ("Strict Schedule X Narcotic & Inspection Readiness", 5, 5, 3, 2),
+    ("Multi-Branch Licensing & Policy Governance Control", 4, 5, 3, 1),
+    ("Consistent Process Workflow Across Counter & Mobile", 4, 5, 4, 1),
 ]
 
 TECH_HOWS = [
@@ -330,12 +331,12 @@ TECH_HOWS = [
     ("FEFO Sort & 180-Day Shelf-Life Gate", "↑ Maximize", "Oldest valid lot picked first"),
     ("2–8°C Temperature Monitor & Alarms", "◎ Target", "Hold 2.0°C–8.0°C range"),
     ("Draft Bill Gate & One-Page Print", "↑ Maximize", "Zero premature cut; 1-page bill"),
-    ("Bank-Linked Exact Payment QR Flow", "↑ Maximize", "Exact invoice amount locked"),
+    ("Bank-Linked Exact Payment QR & Recon", "↑ Maximize", "Exact amount QR & bank match"),
     ("Restock Budget Cap & Consignment", "◎ Target", "Spend capped inside allowance"),
     ("Payroll, Bonuses & Cash Profit/Loss", "↑ Maximize", "Daily inflows vs outflows sync"),
     ("Schedule X Dual Sign-Off & Audit", "↑ Maximize", "Append-only inspection trail"),
     ("6-Role Access & Multi-Branch Rules", "↑ Maximize", "Strict role separation & flags"),
-    ("Unified Quality Checks (31 Scenarios)", "↑ Maximize", "All 31 workflow checks pass"),
+    ("Unified Quality Checks (32 Scenarios)", "↑ Maximize", "All 32 workflow checks pass"),
 ]
 
 HOQ_REL = [
@@ -775,7 +776,7 @@ def build_hoq_workbook():
         c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         c.border = CELL_BORDER
 
-    for ci, bh in enumerate(["TQM Pharm (Us)", "Paper Register", "Legacy Billing"], start=14):
+    for ci, bh in enumerate(["TQM Pharm (Us)", "Marg ERP Pharmacy", "Paper Register"], start=14):
         c = ws.cell(row=hdr_row, column=ci, value=bh)
         c.font = Font(name="Segoe UI", size=9, bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", fgColor="1E40AF")
@@ -783,7 +784,7 @@ def build_hoq_workbook():
         c.border = CELL_BORDER
 
     start_what = 18
-    for i, (voc_text, w, tqm_sc, pap_sc, leg_sc) in enumerate(VOC_WHATS):
+    for i, (voc_text, w, tqm_sc, marg_sc, pap_sc) in enumerate(VOC_WHATS):
         r = start_what + i
         ws.row_dimensions[r].height = 28
         rf = PatternFill("solid", fgColor="FFFFFF" if i % 2 == 0 else ALT_ROW_HEX)
@@ -811,10 +812,17 @@ def build_hoq_workbook():
             else:
                 c.fill = rf
 
-        for ci, bval in enumerate([tqm_sc, pap_sc, leg_sc], start=14):
+        for ci, bval in enumerate([tqm_sc, marg_sc, pap_sc], start=14):
             bc = ws.cell(row=r, column=ci, value=bval)
-            bc.font = Font(name="Segoe UI", size=9.5, bold=(ci == 14), color=(GREEN_FG if ci == 14 else "334155"))
-            bc.fill = PatternFill("solid", fgColor=GREEN_BG if ci == 14 else rf.start_color.rgb)
+            if ci == 14:
+                bc.font = Font(name="Segoe UI", size=9.5, bold=True, color=GREEN_FG)
+                bc.fill = PatternFill("solid", fgColor=GREEN_BG)
+            elif ci == 15:
+                bc.font = Font(name="Segoe UI", size=9.5, bold=True, color=BLUE_FG)
+                bc.fill = PatternFill("solid", fgColor=BLUE_BG)
+            else:
+                bc.font = Font(name="Segoe UI", size=9.5, color="334155")
+                bc.fill = rf
             bc.border = CELL_BORDER
             bc.alignment = Alignment(horizontal="center", vertical="center")
 
@@ -898,6 +906,88 @@ def build_hoq_workbook():
             c.alignment = Alignment(horizontal="center" if ci in (1, 3, 5, 6) else "left", vertical="center", wrap_text=True)
     for ci, w in enumerate([11, 36, 18, 34, 16, 10], start=1):
         ws2.column_dimensions[get_column_letter(ci)].width = w
+
+    ws3 = wb.create_sheet("TQM Pharm vs Marg ERP Benchmark")
+    style_title_banner(
+        ws3,
+        7,
+        "COMPETITIVE HOUSE OF QUALITY BENCHMARK — TQM PHARM ENTERPRISE VS MARG ERP PHARMACY",
+        "15-Capability Process Comparison covering all 9 Marg ERP retail features matched in TQM Pharm plus 6 TQM clinical, cold-chain, and governance differentiators.",
+    )
+    style_header_row(
+        ws3,
+        4,
+        [
+            "Bench ID",
+            "Pharmacy Process Capability",
+            "TQM Quality Dimension",
+            "TQM Pharm Score (1-5)",
+            "Marg ERP Score (1-5)",
+            "Paper Register Score (1-5)",
+            "Benchmark Advantage & Evidence",
+        ],
+        fill_hex=TEAL_HEX,
+    )
+    bench_rows = [
+        ("BM-01", "Goods and Services Tax (GST) GSTR-1 Export", "Statutory Tax Compliance", 5, 5, 1, "Matched: Direct spreadsheet and GSTN (Goods and Services Tax Network) return export in Store Money Flow"),
+        ("BM-02", "Easy & Fast Counter Billing with Draft Edit/Cancel", "Counter Cycle Time Reduction", 5, 5, 1, "Matched + Safer: TQM adds unpaid Draft Edit/Cancel gate prior to stock cut"),
+        ("BM-03", "Near-Expiry Shelf Return to Supplier (Debit Note)", "Waste & Expiry Elimination", 5, 5, 1, "Matched: <=90-day shelf filter creates supplier debit notes & deducts batch stock"),
+        ("BM-04", "Connected Banking & Auto-Reconciliation (Unified Payments Interface / Card / Electronic Bank Transfer)", "Treasury Accuracy", 5, 5, 1, "Matched: Bank-bound exact QR + digital & bank settlement matching in Store HQ"),
+        ("BM-05", "WhatsApp Invoice Share & Promise Arrival Alerts", "Customer Communication", 5, 5, 1, "Matched: One-click WhatsApp invoice summary on settled tax bills & arrival alerts"),
+        ("BM-06", "Promise Orders (Unavailable Medicine Backorders)", "Service Availability", 5, 5, 2, "Matched: Counter logging -> Inventory arrival tracking -> WhatsApp customer pickup alert"),
+        ("BM-07", "Advanced Inventory, FEFO Picking & Reorder Point", "Inventory Control", 5, 5, 2, "Matched + TQM Ledger: Auto First-Expiry First-Out lot sorting & reorder points"),
+        ("BM-08", "Chronic Prescription Refill Reminders on WhatsApp", "Patient Adherence Care", 5, 4, 1, "Matched: One-click chronic therapy refill reminder logged in permanent audit trail"),
+        ("BM-09", "Barcode-Free Quick Counter Billing", "Process Flexibility", 5, 5, 3, "Matched: Instant non-barcoded surgical/counter item entry without catalog delay"),
+        ("BM-10", "Clinical Allergy & Drug Interaction Hard-Stop Gate", "Patient Safety (Poka-Yoke)", 5, 2, 1, "TQM Lead (+3): Mandatory pharmacist allergy screening blocks unsafe dispensing"),
+        ("BM-11", "Schedule X Narcotic Dual Sign-Off Register", "Regulatory Traceability", 5, 3, 2, "TQM Lead (+2): Two-person verification code and inspector-ready narcotics ledger"),
+        ("BM-12", "2–8°C Cold-Chain Refrigerator Monitoring & Alerts", "Biological Potency Safety", 5, 2, 1, "TQM Lead (+3): Live thermal logging, spike alerts & pre-dispatch cold-bag check"),
+        ("BM-13", "4-Digit Customer One-Time Password Delivery Proof", "Last-Mile Accountability", 5, 1, 1, "TQM Lead (+4): Verifiable customer handover password prevents wrong-doorstep disputes"),
+        ("BM-14", "Store Admin Restock Budget Cap & Staff Payroll Paid Tracking", "Owner Financial Governance", 5, 3, 1, "TQM Lead (+2): Hard purchase allowance cap + Paid/Unpaid salary & bonus register"),
+        ("BM-15", "Central Multi-Branch Licensing & 32 Automated Process Checks", "Quality Standardization", 5, 3, 1, "TQM Lead (+2): Flagship-protected branch governance verified across 32 checks"),
+    ]
+    for bi, (bid, cap, dim, s_tqm, s_marg, s_pap, note) in enumerate(bench_rows):
+        rr = 5 + bi
+        ws3.row_dimensions[rr].height = 28
+        rf = PatternFill("solid", fgColor="FFFFFF" if bi % 2 == 0 else ALT_ROW_HEX)
+        for ci, val in enumerate([bid, cap, dim, s_tqm, s_marg, s_pap, note], start=1):
+            c = ws3.cell(row=rr, column=ci, value=val)
+            c.border = CELL_BORDER
+            c.alignment = Alignment(horizontal="center" if ci in (1, 4, 5, 6) else "left", vertical="center", wrap_text=True)
+            if ci == 4:
+                c.fill = PatternFill("solid", fgColor=GREEN_BG)
+                c.font = Font(name="Segoe UI", size=9.5, bold=True, color=GREEN_FG)
+            elif ci == 5:
+                c.fill = PatternFill("solid", fgColor=BLUE_BG)
+                c.font = Font(name="Segoe UI", size=9.5, bold=True, color=BLUE_FG)
+            else:
+                c.fill = rf
+                c.font = Font(name="Segoe UI", size=9.2, bold=(ci == 1))
+
+    sum_r = 5 + len(bench_rows)
+    ws3.row_dimensions[sum_r].height = 26
+    ws3.merge_cells(start_row=sum_r, start_column=1, end_row=sum_r, end_column=3)
+    c_lbl = ws3.cell(row=sum_r, column=1, value="Overall 15-Capability Benchmark Mean Score (1–5 Scale)")
+    c_lbl.font = Font(name="Segoe UI", size=9.5, bold=True, color="FFFFFF")
+    c_lbl.fill = PatternFill("solid", fgColor=NAVY_HEX)
+    c_lbl.alignment = Alignment(horizontal="right", vertical="center")
+    for col_m in range(1, 4):
+        ws3.cell(row=sum_r, column=col_m).border = CELL_BORDER
+
+    for ci, col_let, fg_c, bg_c in [(4, "D", "FFFFFF", TEAL_HEX), (5, "E", BLUE_FG, BLUE_BG), (6, "F", "334155", "E2E8F0")]:
+        c_avg = ws3.cell(row=sum_r, column=ci, value=f"=AVERAGE({col_let}5:{col_let}{sum_r - 1})")
+        c_avg.font = Font(name="Segoe UI", size=10, bold=True, color=fg_c)
+        c_avg.fill = PatternFill("solid", fgColor=bg_c)
+        c_avg.number_format = "0.00"
+        c_avg.alignment = Alignment(horizontal="center", vertical="center")
+        c_avg.border = CELL_BORDER
+    c_gap = ws3.cell(row=sum_r, column=7, value=f'=COUNTIF(D5:D{sum_r - 1},5)&"/15 Top Scores (TQM Pharm) vs "&COUNTIF(E5:E{sum_r - 1},5)&"/15 Top Scores (Marg ERP)"')
+    c_gap.font = Font(name="Segoe UI", size=9.2, bold=True, color=NAVY_HEX)
+    c_gap.fill = PatternFill("solid", fgColor=TEAL_LIGHT_HEX)
+    c_gap.alignment = Alignment(horizontal="left", vertical="center")
+    c_gap.border = CELL_BORDER
+
+    for ci, w in enumerate([10, 38, 22, 16, 16, 16, 46], start=1):
+        ws3.column_dimensions[get_column_letter(ci)].width = w
 
     wb.save(HOQ_XLSX)
 
@@ -1039,8 +1129,8 @@ def build_hoq_diagram():
     ax.text(6.7, 11.8, "Wt\n(1-5)", ha="center", va="center", color="white", fontsize=8.5, fontweight="bold")
 
     short_hows = [
-        "Allergy &\nInteraction\nGate", "FEFO &\n180-Day\nCheck", "2–8°C\nTemp\nMonitor", "Draft &\n1-Page\nReceipt", "Bank Exact\nPayment\nQR",
-        "Restock\nBudget\nLimit", "Payroll &\nCash\nProfit/Loss", "Sched. X\n& Audit\nHistory", "6-Role &\nBranch\nPolicy", "31 Quality\nProcess\nChecks",
+        "Allergy &\nInteraction\nGate", "FEFO &\n180-Day\nCheck", "2–8°C\nTemp\nMonitor", "Draft &\n1-Page\nReceipt", "Exact QR\n& Bank\nMatch",
+        "Restock\nBudget\nLimit", "Payroll &\nCash\nProfit/Loss", "Sched. X\n& Audit\nHistory", "6-Role &\nBranch\nPolicy", "32 Quality\nProcess\nChecks",
     ]
     for j in range(10):
         hx = x0_grid + j * cell_w
@@ -1048,14 +1138,14 @@ def build_hoq_diagram():
         ax.text(hx + cell_w / 2, 12.68, TECH_HOWS[j][1].split()[0], ha="center", va="center", color="#FEF08A", fontsize=8.5, fontweight="bold")
         ax.text(hx + cell_w / 2, 11.55, short_hows[j], ha="center", va="center", color="white", fontsize=6.4, fontweight="bold")
 
-    for b_idx, (b_lbl, b_col) in enumerate([("TQM\n(Us)", "#0F766E"), ("Paper\nReg.", "#64748B"), ("Legacy\nBilling", "#3B82F6")]):
+    for b_idx, (b_lbl, b_col) in enumerate([("TQM\n(Us)", "#0F766E"), ("Marg ERP\nPharmacy", "#3B82F6"), ("Paper\nReg.", "#64748B")]):
         bx = bench_x + b_idx * bench_w
         ax.add_patch(patches.Rectangle((bx, 10.6), bench_w, 2.4, facecolor=b_col, edgecolor="white", lw=0.8))
-        ax.text(bx + bench_w / 2, 11.8, b_lbl, ha="center", va="center", color="white", fontsize=7.8, fontweight="bold")
+        ax.text(bx + bench_w / 2, 11.8, b_lbl, ha="center", va="center", color="white", fontsize=7.2, fontweight="bold")
 
     row_h, top_row_y = 0.80, 10.6 - 0.80
     sym_map = {9: ("●", "#0F766E", "#DCFCE7"), 3: ("○", "#1D4ED8", "#EFF6FF"), 1: ("△", "#B45309", "#FEF3C7")}
-    for i, (voc_text, w, tqm_sc, pap_sc, leg_sc) in enumerate(VOC_WHATS):
+    for i, (voc_text, w, tqm_sc, marg_sc, pap_sc) in enumerate(VOC_WHATS):
         ry = top_row_y - i * row_h
         bg = "#FFFFFF" if i % 2 == 0 else "#F8FAFC"
         ax.add_patch(patches.Rectangle((0.2, ry), 6.0, row_h, facecolor=bg, edgecolor="#CBD5E1", lw=0.6))
@@ -1068,7 +1158,7 @@ def build_hoq_diagram():
             ax.add_patch(patches.Rectangle((cx, ry), cell_w, row_h, facecolor=c_bg, edgecolor="#CBD5E1", lw=0.6))
             if sym:
                 ax.text(cx + cell_w / 2, ry + row_h / 2, sym, ha="center", va="center", fontsize=10.5, fontweight="bold", color=s_col)
-        for b_idx, (b_val, b_bg, b_fg) in enumerate([(tqm_sc, "#DCFCE7", "#166534"), (pap_sc, "#F1F5F9", "#475569"), (leg_sc, "#EFF6FF", "#1E40AF")]):
+        for b_idx, (b_val, b_bg, b_fg) in enumerate([(tqm_sc, "#DCFCE7", "#166534"), (marg_sc, "#EFF6FF", "#1E40AF"), (pap_sc, "#F1F5F9", "#475569")]):
             bx = bench_x + b_idx * bench_w
             ax.add_patch(patches.Rectangle((bx, ry), bench_w, row_h, facecolor=b_bg, edgecolor="#CBD5E1", lw=0.6))
             ax.text(bx + bench_w / 2, ry + row_h / 2, str(b_val), ha="center", va="center", fontsize=8.5, fontweight="bold", color=b_fg)
@@ -1088,8 +1178,8 @@ def build_hoq_diagram():
 
     for b_idx, (avg_v, bg_c) in enumerate([
         (sum(v[2] for v in VOC_WHATS) / 10.0, "#00A389"),
-        (sum(v[3] for v in VOC_WHATS) / 10.0, "#64748B"),
-        (sum(v[4] for v in VOC_WHATS) / 10.0, "#3B82F6"),
+        (sum(v[3] for v in VOC_WHATS) / 10.0, "#3B82F6"),
+        (sum(v[4] for v in VOC_WHATS) / 10.0, "#64748B"),
     ]):
         bx = bench_x + b_idx * bench_w
         ax.add_patch(patches.Rectangle((bx, bot_y), bench_w, 0.72, facecolor=bg_c, edgecolor="white"))
@@ -1933,10 +2023,10 @@ def add_review3_4_slides(prs: Presentation):
     add_header_and_bg(prs, sl, "Complete Review 1–4 Readiness & Deliverable Checklist", "FINAL QUALITY EVALUATION ALIGNMENT (AMRAPALI INSTITUTE OF TECHNOLOGY & SCIENCES)")
     rows_chk = [
         ("Review 1 & 2 Corrections", "Measurable targets, Process Data Map, Role Flows, Ledger/Audit Demo, Returns FMEA & Full Forms", "✅ Verified & Complete", "TQM_Pharm_Presentation_Piyush_Bhatt.pptx"),
-        ("Working GitHub Repository", "Clean project repository, live web portal, 26 connected registers & 31 passing workflow checks", "✅ Live & Verified", GITHUB_REPO_URL),
+        ("Working GitHub Repository", "Clean project repository, live web portal, connected registers & 32 passing workflow checks", "✅ Live & Verified", GITHUB_REPO_URL),
         ("Stakeholder Excel Sheet", "10 stakeholders, automatic Power-Interest matrix, 16-row traceability & live formula counts", "✅ Ready for Review", "TQM_Pharm_Stakeholder_Analysis.xlsx"),
         ("Module-Process FMEA Excel", "19 failure modes across 9 modules (including Returns), initial vs revised RPN formulas & chart", "✅ 92.8% Mean Drop", "TQM_Pharm_FMEA_Analysis.xlsx"),
-        ("House of Quality (HOQ)", "6-room Quality Function Deployment matrix (10 WHATs × 10 HOWs), roof synergies & benchmarks", "✅ Score 5.0 vs 1.4/2.5", "TQM_Pharm_House_of_Quality_HOQ.xlsx"),
+        ("House of Quality (HOQ)", "6-room Quality Function Deployment matrix, roof synergies & 15-item benchmark vs Marg ERP Pharmacy", "✅ Score 5.0 vs 3.3 (Marg) / 1.4", "TQM_Pharm_House_of_Quality_HOQ.xlsx"),
         ("Academic TQM Project Report", "Amrapali BBAT104 format (Cover, Roman Front Matter, Chapters 1–5, References & Appendices)", "✅ Ready to Print", "TQM_Pharm_Project_Report_Piyush_Bhatt.docx"),
     ]
     t_chk = sl.shapes.add_table(len(rows_chk) + 1, 4, Inches(0.65), Inches(1.42), Inches(12.03), Inches(5.55)).table

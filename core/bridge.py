@@ -39,6 +39,10 @@ from core.db import (
     get_restock_budget, update_restock_budget,
     get_all_payroll, update_staff_payroll, set_payroll_payment_status,
     get_money_flow_analysis,
+    get_all_promise_orders, create_promise_order, update_promise_order_status,
+    get_supplier_returns, create_supplier_expiry_return,
+    export_gstr1_report, get_bank_reconciliation, reconcile_bank_entry,
+    send_whatsapp_refill_reminder,
 )
 from config.settings import get_settings, save_settings, save_settings_validated, reset_to_defaults
 from core.validators import (
@@ -1308,3 +1312,108 @@ class PharmacyBridge:
         if self._current_user and self._current_user.get("role") not in ("Admin", "Store Admin", "Super Admin"):
             return {"error": "Access Denied: Financial money-flow analytics require Store Admin or Super Admin clearance."}
         return get_money_flow_analysis()
+
+    # --- 17. MARG ERP PARITY: PROMISE ORDERS, EXPIRY RETURNS, GSTR-1, CONNECTED BANKING & WHATSAPP ---
+
+    def get_all_promise_orders(self) -> List[Dict[str, Any]]:
+        """List customer Promise Orders (unavailable medicines saved during billing)."""
+        return get_all_promise_orders()
+
+    def create_promise_order(self, data: Dict[str, Any]) -> Dict[str, Any]:
+        """Create a customer Promise Order when an item is unavailable at counter."""
+        actor = self._current_user.get("name", "Cashier") if self._current_user else "Cashier"
+        ok, res = create_promise_order(data, created_by=actor)
+        if ok:
+            log_activity(
+                action="Promise Order Logged",
+                details=f"{actor} saved Promise Order {res['promise_id']} for {res['customer_name']} ({res['medicine_name']} x{res['qty']}).",
+                user_name=actor,
+                role=self._current_user.get("role", "Cashier") if self._current_user else "Cashier",
+                level="INFO",
+            )
+            return {"success": True, "promise": res}
+        return {"success": False, "error": res.get("error", "Failed to save Promise Order.")}
+
+    def update_promise_order_status(self, promise_id: str, status: str, whatsapp_notified: Optional[bool] = None) -> Dict[str, Any]:
+        """Update Promise Order procurement status (Pending -> Ordered -> Arrived -> Fulfilled)."""
+        ok, res = update_promise_order_status(promise_id, status, whatsapp_notified)
+        if ok:
+            actor = self._current_user.get("name", "Staff") if self._current_user else "Staff"
+            log_activity(
+                action="Promise Order Updated",
+                details=f"{actor} marked Promise Order {res['promise_id']} as {res['status']}.",
+                user_name=actor,
+                role=self._current_user.get("role", "Inventory Manager") if self._current_user else "Inventory Manager",
+                level="INFO",
+            )
+            return {"success": True, "promise": res}
+        return {"success": False, "error": res.get("error", "Failed to update Promise Order.")}
+
+    def get_supplier_returns(self) -> List[Dict[str, Any]]:
+        """Return supplier near-expiry/expired debit notes."""
+        return get_supplier_returns()
+
+    def create_supplier_expiry_return(self, med_id: str, qty: Any, reason: str = "Near-Expiry Return to Supplier") -> Dict[str, Any]:
+        """Return near-expiry/expired stock to vendor before expiry (Inventory / Admin Only)."""
+        if self._current_user and self._current_user.get("role") not in ("Inventory Manager", "Admin", "Store Admin", "Super Admin"):
+            return {"success": False, "error": "Access Denied: Only Inventory Manager or Store Admin can process supplier expiry returns."}
+        actor = self._current_user.get("name", "Inventory Manager") if self._current_user else "Inventory Manager"
+        ok, res = create_supplier_expiry_return(med_id, qty, reason=reason, processed_by=actor)
+        if ok:
+            log_activity(
+                action="Near-Expiry Supplier Return",
+                details=f"{actor} returned {res['qty_returned']} units of {res['medicine_name']} ({res['batch_no']}) to {res['supplier_name']} (Credit ₹{res['credit_value']:,.2f}).",
+                user_name=actor,
+                role=self._current_user.get("role", "Inventory Manager") if self._current_user else "Inventory Manager",
+                level="WARN",
+            )
+            return {"success": True, "supplier_return": res}
+        return {"success": False, "error": res.get("error", "Failed to record supplier return.")}
+
+    def export_gstr1_report(self) -> Dict[str, Any]:
+        """Generate GSTN-ready GSTR-1 invoice return dataset for CSV/JSON filing."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Store Admin", "Super Admin", "Cashier"):
+            return {"success": False, "error": "Access Denied: GST report export requires Cashier or Admin clearance."}
+        report = export_gstr1_report()
+        report["success"] = True
+        return report
+
+    def get_bank_reconciliation(self) -> Dict[str, Any]:
+        """Retrieve Connected Banking transactions (UPI, Card, NEFT/RTGS payouts, Payroll)."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Store Admin", "Super Admin"):
+            return {"error": "Access Denied: Connected Banking requires Store Admin or Super Admin clearance."}
+        return get_bank_reconciliation()
+
+    def reconcile_bank_entry(self, ref_id: str) -> Dict[str, Any]:
+        """Mark a Connected Banking ledger entry as reconciled with bank statement."""
+        if self._current_user and self._current_user.get("role") not in ("Admin", "Store Admin", "Super Admin"):
+            return {"success": False, "error": "Access Denied: Bank reconciliation requires Store Admin or Super Admin clearance."}
+        actor = self._current_user.get("name", "Store Admin") if self._current_user else "Store Admin"
+        ok, res = reconcile_bank_entry(ref_id, actor=actor)
+        if ok:
+            log_activity(
+                action="Bank Entry Reconciled",
+                details=f"{actor} reconciled bank reference {res['ref_id']}.",
+                user_name=actor,
+                role=self._current_user.get("role", "Admin") if self._current_user else "Admin",
+                level="INFO",
+            )
+            return {"success": True, "entry": res}
+        return {"success": False, "error": res.get("error", "Failed to reconcile bank entry.")}
+
+    def send_whatsapp_refill_reminder(self, refill_id: str) -> Dict[str, Any]:
+        """Mark a chronic Rx refill as Reminded via WhatsApp (Pharmacist / Admin / Cashier)."""
+        if self._current_user and self._current_user.get("role") not in ("Pharmacist", "Admin", "Store Admin", "Super Admin", "Cashier"):
+            return {"success": False, "error": "Access Denied: Unauthorized to send patient refill reminders."}
+        ok, res = send_whatsapp_refill_reminder(refill_id)
+        if ok:
+            actor = self._current_user.get("name", "Pharmacist") if self._current_user else "Pharmacist"
+            log_activity(
+                action="WhatsApp Refill Reminder",
+                details=f"{actor} sent chronic refill reminder to {res['patient_name']} for {res['medicine_name']}.",
+                user_name=actor,
+                role=self._current_user.get("role", "Pharmacist") if self._current_user else "Pharmacist",
+                level="INFO",
+            )
+            return {"success": True, "refill": res}
+        return {"success": False, "error": res.get("error", "Failed to send refill reminder.")}
