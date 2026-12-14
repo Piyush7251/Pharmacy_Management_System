@@ -4695,68 +4695,6 @@
                         </div>
                     </div>
                 `;
-            } else if (tab === "fsn") {
-                const fsn = data.fsnAnalysis || State.fsnAnalysis || { fast_count: 0, slow_count: 0, non_moving_count: 0, dead_stock_value: 0, items: [] };
-                const fItems = fsn.items || [];
-                return `
-                    <div class="stats-grid" style="margin-bottom: 18px;">
-                        <div class="stat-card" style="border-top: 3px solid var(--success);">
-                            <div class="stat-label">⚡ Fast-Moving SKUs (&ge; 5 sold)</div>
-                            <div class="stat-value" style="color: var(--success);">${fsn.fast_count || 0}</div>
-                        </div>
-                        <div class="stat-card" style="border-top: 3px solid var(--info);">
-                            <div class="stat-label">⚖️ Slow-Moving SKUs (1–4 sold)</div>
-                            <div class="stat-value" style="color: var(--info);">${fsn.slow_count || 0}</div>
-                        </div>
-                        <div class="stat-card" style="border-top: 3px solid var(--warning);">
-                            <div class="stat-label">🧊 Non-Moving / Dead Stock (0 sold)</div>
-                            <div class="stat-value" style="color: var(--warning);">${fsn.non_moving_count || 0}</div>
-                        </div>
-                        <div class="stat-card" style="border-top: 3px solid var(--danger);">
-                            <div class="stat-label">💸 Non-Moving Capital Locked</div>
-                            <div class="stat-value" style="color: var(--danger);">₹ ${Number(fsn.dead_stock_value || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</div>
-                        </div>
-                    </div>
-
-                    <div class="card">
-                        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-                            <div class="card-title">📈 FSN (Fast, Slow, Non-Moving) Inventory Velocity &amp; Dead Stock Control (${fItems.length} SKUs)</div>
-                            <button class="btn-secondary" style="font-size: 12px; padding: 5px 12px;" onclick="openAutoReorderModal()">⚡ Auto-Reorder Fast/Low Stock</button>
-                        </div>
-                        <div class="table-responsive">
-                            <table>
-                                <thead>
-                                    <tr>
-                                        <th>Medicine &amp; Category</th>
-                                        <th>Batch</th>
-                                        <th>Sold Qty</th>
-                                        <th>Current Stock</th>
-                                        <th>Stock Value (Cost)</th>
-                                        <th>FSN Class</th>
-                                        <th>Recommended TQM Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    ${fItems.map(it => `
-                                        <tr>
-                                            <td><strong>${it.name}</strong><br><small style="color: var(--text-muted);">${it.category} • ${it.generic}</small></td>
-                                            <td><code>${it.batch}</code></td>
-                                            <td><strong>${it.sold_qty}</strong></td>
-                                            <td>${it.stock} units</td>
-                                            <td>₹ ${Number(it.stock_value || 0).toFixed(2)}</td>
-                                            <td>
-                                                <span class="badge ${it.movement_class === 'Fast-Moving' ? 'badge-success' : (it.movement_class === 'Slow-Moving' ? 'badge-info' : 'badge-warning')}">
-                                                    ${it.movement_class}
-                                                </span>
-                                            </td>
-                                            <td><small style="font-weight: 600; color: var(--text-main);">${it.recommended_action}</small></td>
-                                        </tr>
-                                    `).join("") || '<tr><td colspan="7">No stock items available for FSN velocity classification.</td></tr>'}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                `;
             }
         }
 
@@ -6419,68 +6357,6 @@
                         </div>
                     </div>
                 `;
-            } else if (tab === "fsn") {
-                const fsn = data.fsnAnalysis || State.fsnAnalysis || { fast_count: 0, slow_count: 0, non_moving_count: 0, dead_stock_value: 0, items: [] };
-                const fItems = fsn.items || [];
-                return `
-                    <div class="stats-grid" style="margin-bottom: 18px;">
-                        <div class="stat-card" style="border-top: 3px solid var(--success);">
-                            <div class="stat-label">⚡ Fast-Moving SKUs (&ge; 5 sold)</div>
-                            <div class="stat-value" style="color: var(--success);">${fsn.fast_count || 0}</div>
-                        </div>
-                        <div class="stat-card" style="border-top: 3px solid var(--info);">
-                            <div class="stat-label">⚖️ Slow-Moving SKUs (1–4 sold)</div>
-                            <div class="stat-value" style="color: var(--info);">${fsn.slow_count || 0}</div>
-                        </div>
-                        <div class="stat-card" style="border-top: 3px solid var(--warning);">
-                            <div class="stat-label">🧊 Non-Moving / Dead Stock (0 sold)</div>
-                            <div class="stat-value" style="color: var(--warning);">${fsn.non_moving_count || 0}</div>
-                        </div>
-                        <div class="stat-card" style="border-top: 3px solid var(--danger);">
-                            <div class="stat-label">💸 Non-Moving Capital Locked</div>
-                            <div class="stat-value" style="color: var(--danger);">₹ ${Number(fsn.dead_stock_value || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</div>
-                        </div>
-                    </div>
-
-                    <div class="card">
-                        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-                            <div class="card-title">📈 FSN (Fast, Slow, Non-Moving) Inventory Velocity &amp; Dead Stock Control (${fItems.length} SKUs)</div>
-                            <button class="btn-secondary" style="font-size: 12px; padding: 5px 12px;" onclick="openAutoReorderModal()">⚡ Auto-Reorder Fast/Low Stock</button>
-                        </div>
-                        <div class="table-responsive">
-                            <table>
-                                <thead>
-                                    <tr>
-                                        <th>Medicine &amp; Category</th>
-                                        <th>Batch</th>
-                                        <th>Sold Qty</th>
-                                        <th>Current Stock</th>
-                                        <th>Stock Value (Cost)</th>
-                                        <th>FSN Class</th>
-                                        <th>Recommended TQM Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    ${fItems.map(it => `
-                                        <tr>
-                                            <td><strong>${it.name}</strong><br><small style="color: var(--text-muted);">${it.category} • ${it.generic}</small></td>
-                                            <td><code>${it.batch}</code></td>
-                                            <td><strong>${it.sold_qty}</strong></td>
-                                            <td>${it.stock} units</td>
-                                            <td>₹ ${Number(it.stock_value || 0).toFixed(2)}</td>
-                                            <td>
-                                                <span class="badge ${it.movement_class === 'Fast-Moving' ? 'badge-success' : (it.movement_class === 'Slow-Moving' ? 'badge-info' : 'badge-warning')}">
-                                                    ${it.movement_class}
-                                                </span>
-                                            </td>
-                                            <td><small style="font-weight: 600; color: var(--text-main);">${it.recommended_action}</small></td>
-                                        </tr>
-                                    `).join("") || '<tr><td colspan="7">No stock items available for FSN velocity classification.</td></tr>'}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                `;
             }
         }
 
@@ -7225,68 +7101,6 @@
                             <strong style="font-size: 13px; color: var(--danger);">CDSS Warnings Triggered (${alerts.length})</strong>
                         </div>
                         ${alertItems}
-                    </div>
-                `;
-            } else if (tab === "fsn") {
-                const fsn = data.fsnAnalysis || State.fsnAnalysis || { fast_count: 0, slow_count: 0, non_moving_count: 0, dead_stock_value: 0, items: [] };
-                const fItems = fsn.items || [];
-                return `
-                    <div class="stats-grid" style="margin-bottom: 18px;">
-                        <div class="stat-card" style="border-top: 3px solid var(--success);">
-                            <div class="stat-label">⚡ Fast-Moving SKUs (&ge; 5 sold)</div>
-                            <div class="stat-value" style="color: var(--success);">${fsn.fast_count || 0}</div>
-                        </div>
-                        <div class="stat-card" style="border-top: 3px solid var(--info);">
-                            <div class="stat-label">⚖️ Slow-Moving SKUs (1–4 sold)</div>
-                            <div class="stat-value" style="color: var(--info);">${fsn.slow_count || 0}</div>
-                        </div>
-                        <div class="stat-card" style="border-top: 3px solid var(--warning);">
-                            <div class="stat-label">🧊 Non-Moving / Dead Stock (0 sold)</div>
-                            <div class="stat-value" style="color: var(--warning);">${fsn.non_moving_count || 0}</div>
-                        </div>
-                        <div class="stat-card" style="border-top: 3px solid var(--danger);">
-                            <div class="stat-label">💸 Non-Moving Capital Locked</div>
-                            <div class="stat-value" style="color: var(--danger);">₹ ${Number(fsn.dead_stock_value || 0).toLocaleString('en-IN', {minimumFractionDigits: 2})}</div>
-                        </div>
-                    </div>
-
-                    <div class="card">
-                        <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
-                            <div class="card-title">📈 FSN (Fast, Slow, Non-Moving) Inventory Velocity &amp; Dead Stock Control (${fItems.length} SKUs)</div>
-                            <button class="btn-secondary" style="font-size: 12px; padding: 5px 12px;" onclick="openAutoReorderModal()">⚡ Auto-Reorder Fast/Low Stock</button>
-                        </div>
-                        <div class="table-responsive">
-                            <table>
-                                <thead>
-                                    <tr>
-                                        <th>Medicine &amp; Category</th>
-                                        <th>Batch</th>
-                                        <th>Sold Qty</th>
-                                        <th>Current Stock</th>
-                                        <th>Stock Value (Cost)</th>
-                                        <th>FSN Class</th>
-                                        <th>Recommended TQM Action</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    ${fItems.map(it => `
-                                        <tr>
-                                            <td><strong>${it.name}</strong><br><small style="color: var(--text-muted);">${it.category} • ${it.generic}</small></td>
-                                            <td><code>${it.batch}</code></td>
-                                            <td><strong>${it.sold_qty}</strong></td>
-                                            <td>${it.stock} units</td>
-                                            <td>₹ ${Number(it.stock_value || 0).toFixed(2)}</td>
-                                            <td>
-                                                <span class="badge ${it.movement_class === 'Fast-Moving' ? 'badge-success' : (it.movement_class === 'Slow-Moving' ? 'badge-info' : 'badge-warning')}">
-                                                    ${it.movement_class}
-                                                </span>
-                                            </td>
-                                            <td><small style="font-weight: 600; color: var(--text-main);">${it.recommended_action}</small></td>
-                                        </tr>
-                                    `).join("") || '<tr><td colspan="7">No stock items available for FSN velocity classification.</td></tr>'}
-                                </tbody>
-                            </table>
-                        </div>
                     </div>
                 `;
             }
