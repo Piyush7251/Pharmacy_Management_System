@@ -2463,7 +2463,7 @@ def create_sales_return(return_data: Dict[str, Any]) -> Tuple[bool, Optional[str
             remaining = round(max(0.0, inv_total - already_refunded), 2)
             return False, f"Refund amount (₹{clean['refund_amount']:.2f}) exceeds remaining refundable balance (₹{remaining:.2f}) for {clean['invoice_id']}."
 
-        return_id = clean["return_id"] or f"RET-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+        return_id = clean["return_id"] or f"RET-{datetime.now().strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(2).upper()}"
         now_ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         patient_name = clean["patient_name"] if return_data.get("patient_name") else (inv_row["patient_name"] or "Counter Customer")
 

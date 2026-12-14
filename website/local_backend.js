@@ -1903,7 +1903,7 @@
                 return { success: false, error: `Refund amount (₹${refundAmt.toFixed(2)}) exceeds remaining refundable balance (₹${rem.toFixed(2)}) for ${invId}.` };
             }
 
-            const returnId = (r.return_id && String(r.return_id).trim()) || `RET-${Date.now()}`;
+            const returnId = (r.return_id && String(r.return_id).trim()) || `RET-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
             const processedBy = r.processed_by || (check.user && check.user.name) || "Staff";
             db.sales_returns.unshift({
                 return_id: returnId,

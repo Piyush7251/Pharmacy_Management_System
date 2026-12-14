@@ -3383,6 +3383,9 @@
                     <a class="nav-item" onclick="openImportRxModal()">
                         <span class="nav-icon">📋</span> Import Approved Rx
                     </a>
+                    <a class="nav-item" onclick="openReturnMedicineHub()">
+                        <span class="nav-icon">↩️</span> Return Medicine &amp; Refunds
+                    </a>
                     <a class="nav-item" onclick="openSalesHistoryModal()">
                         <span class="nav-icon">🧾</span> Sales Ledger History
                     </a>
@@ -3428,6 +3431,9 @@
                     </a>
                     <a class="nav-item ${currentTab === 'inventory' ? 'active' : ''}" id="pharma-nav-inventory" onclick="switchPharmacistTab('inventory')">
                         <span class="nav-icon">📦</span> Formulary & Inventory
+                    </a>
+                    <a class="nav-item" onclick="openReturnMedicineHub()">
+                        <span class="nav-icon">↩️</span> Return Medicine &amp; Refunds
                     </a>` : ''}
                 `;
             } else if (role === "Inventory Manager") {
@@ -7416,6 +7422,7 @@
                         ${isFeatureEnabled('cashier.quick_add_med') ? `<button class="btn-primary" onclick="openAddMedicineModal()">➕ Add New Medicine</button>` : ''}
                         <button class="btn-secondary" onclick="openQuickBarcodeFreeModal()">⚡ Barcode-Free Item</button>
                         <button class="btn-secondary" onclick="openPromiseOrderModal()">🤝 Promise Order</button>
+                        <button class="btn-danger" onclick="openReturnMedicineHub()">↩️ Return Medicine</button>
                         <button class="btn-secondary" onclick="refreshPosCatalog()">🔄 Refresh Catalog</button>
                         ${isFeatureEnabled('cashier.import_rx') ? `<button class="btn-secondary" id="pos-btn-import-rx" onclick="openImportRxModal()">📋 Import Approved Rx (${State.approvedPrescriptions.length})</button>` : ''}
                         ${isFeatureEnabled('cashier.sales_ledger') ? `<button class="btn-secondary" onclick="openSalesHistoryModal()">🧾 Sales Ledger</button>` : ''}
@@ -10254,37 +10261,142 @@
             `;
         }
 
+        function renderReturnHubRows(invoices) {
+            const refundedMap = window._refundedByInvoice || {};
+            return (invoices || []).map(inv => {
+                const total = Number(inv.total_amount || 0);
+                const refunded = Number(refundedMap[inv.invoice_id] || 0);
+                const remaining = Math.max(0, Number((total - refunded).toFixed(2)));
+                const itemSummary = (inv.items || []).map(it => `${it.name || 'Item'} ×${it.qty || 1}`).join(", ") || "Counter Items";
+                return `
+                    <tr>
+                        <td><strong>${inv.invoice_id}</strong><br><small style="color: var(--text-dim);">${inv.timestamp || ''}</small></td>
+                        <td>${inv.patient_name || 'Counter Walk-in'}<br><small style="color: var(--text-muted);">${inv.payment_method || 'Cash'}</small></td>
+                        <td style="max-width: 240px;"><small style="color: var(--text-main);">${itemSummary}</small></td>
+                        <td><strong>₹ ${total.toFixed(2)}</strong>${refunded > 0 ? `<br><small style="color: var(--warning);">Refunded: ₹ ${refunded.toFixed(2)}</small>` : ''}</td>
+                        <td><strong style="color: ${remaining > 0.01 ? 'var(--success)' : 'var(--text-dim)'};">₹ ${remaining.toFixed(2)}</strong></td>
+                        <td>
+                            ${remaining > 0.01
+                                ? `<button class="btn-danger" style="padding: 5px 10px; font-size: 11.5px;" onclick="openReturnInvoiceModal('${inv.invoice_id}')">↩️ Return Medicine</button>`
+                                : `<span class="badge" style="background: var(--bg-hover); color: var(--text-muted);">Fully Refunded</span>`}
+                        </td>
+                    </tr>
+                `;
+            }).join("") || '<tr><td colspan="6">No matching invoices found for return.</td></tr>';
+        }
+
+        function filterReturnMedicineInvoices(query = "") {
+            const q = String(query || "").trim().toLowerCase();
+            const all = window._historicInvoices || [];
+            const filtered = !q ? all : all.filter(inv => {
+                const itemsText = (inv.items || []).map(it => it.name || "").join(" ");
+                const hay = `${inv.invoice_id || ''} ${inv.patient_name || ''} ${inv.payment_method || ''} ${itemsText}`.toLowerCase();
+                return hay.includes(q);
+            });
+            const tbody = document.getElementById("ret-hub-tbody");
+            if (tbody) tbody.innerHTML = renderReturnHubRows(filtered);
+        }
+
+        async function openReturnMedicineHub() {
+            const [invoices, returns] = await Promise.all([
+                callBridge("get_all_invoices", 50),
+                callBridge("get_all_sales_returns", 100)
+            ]);
+            window._historicInvoices = invoices || [];
+            const refundedMap = {};
+            (returns || []).forEach(r => {
+                refundedMap[r.invoice_id] = (refundedMap[r.invoice_id] || 0) + Number(r.refund_amount || 0);
+            });
+            window._refundedByInvoice = refundedMap;
+
+            openModal(
+                "↩️ Customer Medicine Return & Credit Note Hub",
+                `
+                <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 12px;">
+                    Search by Invoice ID, Customer Name, or Medicine Name to process a full or partial medicine return, restock sealed unexpired strips, and issue a printable / WhatsApp-shareable Credit Note.
+                </p>
+                <div class="input-group" style="margin-bottom: 12px;">
+                    <span>🔍</span>
+                    <input type="text" id="ret-hub-search" placeholder="Search Invoice ID (e.g. INV-...), Customer Name, or Medicine..." oninput="filterReturnMedicineInvoices(this.value)">
+                </div>
+                <div class="table-responsive" style="max-height: 380px; overflow-y: auto;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Invoice &amp; Date</th>
+                                <th>Customer &amp; Mode</th>
+                                <th>Billed Medicines</th>
+                                <th>Original Total</th>
+                                <th>Refundable Bal.</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ret-hub-tbody">${renderReturnHubRows(window._historicInvoices)}</tbody>
+                    </table>
+                </div>
+                `,
+                `<div style="display: flex; justify-content: space-between; width: 100%; align-items: center; flex-wrap: wrap; gap: 8px;">
+                    <button class="btn-secondary" onclick="openReturnsLedgerModal()">📋 View Returns &amp; Credit Notes (${(returns || []).length})</button>
+                    <button class="btn-secondary" onclick="closeModal()">Close</button>
+                 </div>`,
+                "940px"
+            );
+        }
+
+        function applyReturnReasonPreset(val) {
+            const el = document.getElementById("ret-reason");
+            if (el && val) el.value = val;
+        }
+
         function openReturnInvoiceModal(invId) {
             const inv = (window._historicInvoices || []).find(i => i.invoice_id === invId);
             if (!inv) return;
+            const refunded = Number((window._refundedByInvoice || {})[invId] || 0);
+            const totalAmt = Number(inv.total_amount || 0);
+            const remainingRefundable = Math.max(0, Number((totalAmt - refunded).toFixed(2)));
             const items = inv.items || [];
-            const itemRows = items.map((it, idx) => `
-                <tr>
-                    <td><input type="checkbox" class="ret-item-chk" data-idx="${idx}" checked onchange="recalcReturnTotal()"></td>
-                    <td><strong>${it.name}</strong></td>
-                    <td>${it.qty}</td>
-                    <td>₹ ${Number(it.rate || 0).toFixed(2)}</td>
-                    <td>₹ ${Number(it.amount || (Number(it.rate || 0) * Number(it.qty || 1))).toFixed(2)}</td>
-                </tr>
-            `).join("");
+            const itemRows = items.map((it, idx) => {
+                const origQty = Math.max(1, parseInt(it.qty || 1, 10) || 1);
+                const unitPrice = (it.rate !== undefined && Number(it.rate) > 0)
+                    ? Number(it.rate)
+                    : (Number(it.amount || 0) / origQty);
+                return `
+                    <tr>
+                        <td><input type="checkbox" class="ret-item-chk" data-idx="${idx}" checked onchange="recalcReturnTotal()"></td>
+                        <td><strong>${it.name}</strong></td>
+                        <td>
+                            <div style="display: flex; align-items: center; gap: 6px;">
+                                <input type="number" class="form-control ret-item-qty" data-idx="${idx}" min="1" max="${origQty}" value="${origQty}" style="width: 72px; padding: 4px 6px;" onchange="recalcReturnTotal()" oninput="recalcReturnTotal()">
+                                <small style="color: var(--text-dim);">/ ${origQty}</small>
+                            </div>
+                        </td>
+                        <td>₹ ${unitPrice.toFixed(2)}</td>
+                        <td id="ret-line-amt-${idx}">₹ ${(unitPrice * origQty).toFixed(2)}</td>
+                    </tr>
+                `;
+            }).join("");
 
             window._activeReturnInvoice = inv;
+            window._activeReturnMaxRefund = remainingRefundable;
             openModal(
-                `↩️ Process Sales Return — ${inv.invoice_id}`,
+                `↩️ Process Medicine Return — ${inv.invoice_id}`,
                 `
-                <div style="font-size: 13px; margin-bottom: 12px; color: var(--text-muted);">
-                    Customer: <strong style="color: var(--text-main);">${inv.patient_name || 'Counter Customer'}</strong> • Original Bill: <strong>₹ ${Number(inv.total_amount || 0).toFixed(2)}</strong>
+                <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border-radius: 8px; background: var(--bg-hover); margin-bottom: 12px; font-size: 13px;">
+                    <span>Customer: <strong>${inv.patient_name || 'Counter Customer'}</strong></span>
+                    <span>Original Bill: <strong>₹ ${totalAmt.toFixed(2)}</strong></span>
+                    <span>Already Refunded: <strong>₹ ${refunded.toFixed(2)}</strong></span>
+                    <span style="color: var(--success);">Max Refundable: <strong>₹ ${remainingRefundable.toFixed(2)}</strong></span>
                 </div>
                 <div class="table-responsive" style="margin-bottom: 12px;">
                     <table>
-                        <thead><tr><th>Select</th><th>Medicine</th><th>Qty</th><th>Rate</th><th>Line Amt</th></tr></thead>
+                        <thead><tr><th>Select</th><th>Medicine</th><th>Return Qty</th><th>Unit Rate</th><th>Return Line</th></tr></thead>
                         <tbody>${itemRows}</tbody>
                     </table>
                 </div>
                 <div class="form-row">
                     <div>
                         <label class="form-label">Refund Amount (₹)</label>
-                        <input type="number" step="0.01" id="ret-amount" class="form-control" value="${Number(inv.total_amount || 0).toFixed(2)}">
+                        <input type="number" step="0.01" id="ret-amount" class="form-control" value="${remainingRefundable.toFixed(2)}">
                     </div>
                     <div>
                         <label class="form-label">Refund Method</label>
@@ -10296,16 +10408,31 @@
                         </select>
                     </div>
                 </div>
-                <div style="margin-top: 10px;">
-                    <label class="form-label">Return Reason</label>
-                    <input type="text" id="ret-reason" class="form-control" placeholder="e.g. Doctor changed prescription / Sealed pack returned">
+                <div class="form-row" style="margin-top: 8px;">
+                    <div>
+                        <label class="form-label">Quick Return Reason Preset</label>
+                        <select id="ret-reason-preset" class="form-control" onchange="applyReturnReasonPreset(this.value)">
+                            <option value="">-- Select Common Reason --</option>
+                            <option value="Doctor changed prescription">Doctor changed prescription</option>
+                            <option value="Excess quantity / Patient recovered">Excess quantity / Patient recovered</option>
+                            <option value="Adverse reaction / Side effect">Adverse reaction / Side effect</option>
+                            <option value="Damaged / Crushed strip">Damaged / Crushed strip</option>
+                            <option value="Wrong medicine / strength">Wrong medicine / strength</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label">Return Reason *</label>
+                        <input type="text" id="ret-reason" class="form-control" placeholder="e.g. Doctor changed prescription / Sealed pack returned">
+                    </div>
                 </div>
                 <label style="display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12.5px; font-weight: 600; cursor: pointer;">
-                    <input type="checkbox" id="ret-restock" checked> Re-add sealed unexpired units back to shelf stock
+                    <input type="checkbox" id="ret-restock" checked> ✅ Sealed &amp; Unexpired Strip — Re-add returned quantity to shelf stock (uncheck for opened / damaged packs)
                 </label>
                 `,
-                `<button class="btn-danger" onclick="submitSalesReturn('${inv.invoice_id}')">↩️ Issue Refund & Credit Note</button><button class="btn-secondary" onclick="closeModal()">Cancel</button>`,
-                "720px"
+                `<button class="btn-secondary" onclick="openReturnMedicineHub()">← Back to Return Hub</button>
+                 <button class="btn-danger" onclick="submitSalesReturn('${inv.invoice_id}')">↩️ Issue Refund &amp; Credit Note</button>
+                 <button class="btn-secondary" onclick="closeModal()">Cancel</button>`,
+                "780px"
             );
         }
 
@@ -10315,12 +10442,24 @@
             const chks = Array.from(document.querySelectorAll(".ret-item-chk"));
             let sum = 0;
             chks.forEach(c => {
-                if (c.checked) {
-                    const it = (inv.items || [])[parseInt(c.dataset.idx, 10)];
-                    if (it) sum += Number(it.amount !== undefined ? it.amount : (Number(it.rate || 0) * Number(it.qty || 1)));
-                }
+                const idx = parseInt(c.dataset.idx, 10);
+                const it = (inv.items || [])[idx];
+                if (!it) return;
+                const origQty = Math.max(1, parseInt(it.qty || 1, 10) || 1);
+                const unitPrice = (it.rate !== undefined && Number(it.rate) > 0)
+                    ? Number(it.rate)
+                    : (Number(it.amount || 0) / origQty);
+                const qtyEl = document.querySelector(`.ret-item-qty[data-idx="${idx}"]`);
+                let rQty = parseInt((qtyEl && qtyEl.value) || origQty, 10) || 1;
+                rQty = Math.max(1, Math.min(origQty, rQty));
+                if (qtyEl && Number(qtyEl.value) !== rQty) qtyEl.value = rQty;
+                const lineAmt = Number((unitPrice * rQty).toFixed(2));
+                const lineCell = document.getElementById(`ret-line-amt-${idx}`);
+                if (lineCell) lineCell.textContent = c.checked ? `₹ ${lineAmt.toFixed(2)}` : "₹ 0.00";
+                if (c.checked) sum += lineAmt;
             });
-            const capped = Math.min(Number(inv.total_amount || sum), sum);
+            const maxRef = window._activeReturnMaxRefund !== undefined ? window._activeReturnMaxRefund : Number(inv.total_amount || sum);
+            const capped = Math.min(maxRef, Number(sum.toFixed(2)));
             const el = document.getElementById("ret-amount");
             if (el) el.value = capped.toFixed(2);
         }
@@ -10331,8 +10470,20 @@
             const selectedItems = [];
             document.querySelectorAll(".ret-item-chk").forEach(c => {
                 if (c.checked) {
-                    const it = (inv.items || [])[parseInt(c.dataset.idx, 10)];
-                    if (it) selectedItems.push(it);
+                    const idx = parseInt(c.dataset.idx, 10);
+                    const it = (inv.items || [])[idx];
+                    if (it) {
+                        const origQty = Math.max(1, parseInt(it.qty || 1, 10) || 1);
+                        const unitPrice = (it.rate !== undefined && Number(it.rate) > 0)
+                            ? Number(it.rate)
+                            : (Number(it.amount || 0) / origQty);
+                        const qtyEl = document.querySelector(`.ret-item-qty[data-idx="${idx}"]`);
+                        const rQty = Math.max(1, Math.min(origQty, parseInt((qtyEl && qtyEl.value) || origQty, 10) || origQty));
+                        selectedItems.push(Object.assign({}, it, {
+                            qty: rQty,
+                            amount: Number((unitPrice * rQty).toFixed(2))
+                        }));
+                    }
                 }
             });
             if (selectedItems.length === 0) {
@@ -10367,13 +10518,39 @@
                 showToast("Refund Processed", `Credit Note ${res.return_id} issued for ₹${refundAmt.toFixed(2)}.`, "success");
                 await autoSyncStockAndCatalog(true);
                 refreshNotificationBadge();
-                openCreditNoteModal(Object.assign({ return_id: res.return_id, timestamp: new Date().toLocaleString() }, payload));
+                openCreditNoteModal(Object.assign({
+                    return_id: res.return_id,
+                    patient_phone: inv.patient_phone || "",
+                    timestamp: new Date().toLocaleString()
+                }, payload));
             } else {
                 showToast("Return Failed", (res && res.error) || "Could not process return.", "error");
             }
         }
 
+        function shareCreditNoteOnWhatsApp() {
+            const ret = State.lastCreditNote;
+            if (!ret) {
+                showToast("No Credit Note", "Issue a medicine return first.", "warning");
+                return;
+            }
+            const digits = String(ret.patient_phone || "").replace(/\D/g, "");
+            const itemsList = (ret.items || []).map(it => `${it.name} x${it.qty}`).join(", ");
+            const msg = `TQM PHARM HEALTHCARE PVT LTD\nSales Return / Credit Note: ${ret.return_id}\nInvoice Ref: ${ret.invoice_id}\nCustomer: ${ret.patient_name}\nReturned Items: ${itemsList}\nRefund Amount: Rs. ${Number(ret.refund_amount || 0).toFixed(2)} (${ret.refund_method})\nReason: ${ret.reason}`;
+            const waUrl = digits.length >= 10
+                ? `https://wa.me/91${digits.slice(-10)}?text=${encodeURIComponent(msg)}`
+                : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+            if (typeof window !== "undefined" && window.open) {
+                try { window.open(waUrl, "_blank", "noopener"); } catch (e) {}
+            }
+            showToast("Credit Note Shared", `Shared ${ret.return_id} via WhatsApp.`, "success");
+        }
+
         function openCreditNoteModal(ret) {
+            State.lastCreditNote = ret;
+            const itemsHtml = (ret.items || []).map(it =>
+                `<div>• ${it.name} × ${it.qty} (₹ ${Number(it.amount !== undefined ? it.amount : (Number(it.rate || 0) * Number(it.qty || 1))).toFixed(2)})</div>`
+            ).join("");
             openModal(
                 `💳 Credit Note — ${ret.return_id}`,
                 `
@@ -10383,14 +10560,15 @@
                         Original Invoice: ${ret.invoice_id} | Date: ${ret.timestamp || 'Today'}
                     </div>
                     <div>Customer: <strong>${ret.patient_name}</strong></div>
-                    <div>Refund Mode: <strong>${ret.refund_method}</strong> | Restocked: <strong>${ret.restocked ? 'Yes' : 'No'}</strong></div>
+                    <div>Refund Mode: <strong>${ret.refund_method}</strong> | Shelf Restocked: <strong>${ret.restocked ? 'Yes (Sealed Unexpired)' : 'No (Opened / Damaged)'}</strong></div>
                     <div>Reason: ${ret.reason}</div>
+                    ${itemsHtml ? `<div style="margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--border);"><strong>Returned Medicines:</strong>${itemsHtml}</div>` : ''}
                     <div style="margin-top: 12px; font-size: 16px; font-weight: 800; color: var(--danger); border-top: 1px dashed var(--border); padding-top: 8px;">
                         REFUND ISSUED: ₹ ${Number(ret.refund_amount || 0).toFixed(2)}
                     </div>
                 </div>
                 `,
-                `<button class="btn-primary" onclick="window.print()">🖨️ Print Credit Note</button><button class="btn-secondary" onclick="closeModal()">Done</button>`
+                `<button class="btn-success" onclick="shareCreditNoteOnWhatsApp()">💬 Send WhatsApp</button><button class="btn-primary" onclick="window.print()">🖨️ Print Credit Note</button><button class="btn-secondary" onclick="closeModal()">Done</button>`
             );
         }
 

@@ -1830,6 +1830,121 @@ class TestTQMPharmFeatures(unittest.TestCase):
         ):
             self.assertIn(marker, html, f"Missing Marg ERP UI hook {marker} in index.html")
 
+    # --- 25. DEDICATED RETURN MEDICINE HUB, PARTIAL QUANTITY RESTOCK & OVER-REFUND GUARD ---
+    def test_32_return_medicine_partial_qty_and_hub_ui(self):
+        from core.bridge import PharmacyBridge
+
+        bridge = PharmacyBridge()
+        ts = int(time.time() * 1000) % 1000000
+        self.assertTrue(bridge.login("cashier", "cash123")["success"])
+
+        med_id = f"MED-RET32-{ts}"
+        self.assertTrue(bridge.add_medicine({
+            "id": med_id,
+            "name": "Partial Return Test Tablet",
+            "batch": "PRT-32",
+            "expiry": "2029-12-31",
+            "stock": 20,
+            "mrp": 50.0,
+            "cost_price": 32.0,
+        })["success"])
+
+        # 1. Bill 5 units at Rs 50 each (total Rs 250)
+        inv_id = f"INV-RET32-{ts}"
+        inv_res = bridge.create_invoice({
+            "invoice_id": inv_id,
+            "patient_name": "Sunita Joshi",
+            "patient_phone": "9819001122",
+            "cashier_name": "Amit Deshmukh",
+            "payment_method": "Cash",
+            "subtotal": 223.21,
+            "gst_amount": 26.79,
+            "total_amount": 250.0,
+            "items": [{
+                "med_id": med_id,
+                "name": "Partial Return Test Tablet",
+                "batch": "PRT-32",
+                "qty": 5,
+                "rate": 50.0,
+                "amount": 250.0,
+            }],
+        })
+        self.assertTrue(inv_res["success"], f"Invoice failed: {inv_res}")
+        med_after_sale = next(m for m in bridge.get_all_medicines() if m["id"] == med_id)
+        self.assertEqual(int(med_after_sale["stock"]), 15)
+
+        # 2. Partial return of 2 sealed units (restocked=True -> stock goes 15 -> 17)
+        ret1 = bridge.create_sales_return({
+            "invoice_id": inv_id,
+            "patient_name": "Sunita Joshi",
+            "reason": "Excess quantity / Patient recovered",
+            "refund_method": "Cash Refund",
+            "refund_amount": 100.0,
+            "restocked": True,
+            "items": [{
+                "med_id": med_id,
+                "name": "Partial Return Test Tablet",
+                "qty": 2,
+                "rate": 50.0,
+                "amount": 100.0,
+            }],
+        })
+        self.assertTrue(ret1["success"], f"Partial restocked return failed: {ret1}")
+        med_after_r1 = next(m for m in bridge.get_all_medicines() if m["id"] == med_id)
+        self.assertEqual(int(med_after_r1["stock"]), 17)
+
+        # 3. Second partial return of 1 damaged/opened unit (restocked=False -> stock stays 17)
+        ret2 = bridge.create_sales_return({
+            "invoice_id": inv_id,
+            "patient_name": "Sunita Joshi",
+            "reason": "Damaged / Crushed strip",
+            "refund_method": "Store Credit Note",
+            "refund_amount": 50.0,
+            "restocked": False,
+            "items": [{
+                "med_id": med_id,
+                "name": "Partial Return Test Tablet",
+                "qty": 1,
+                "rate": 50.0,
+                "amount": 50.0,
+            }],
+        })
+        self.assertTrue(ret2["success"], f"Non-restocked return failed: {ret2}")
+        med_after_r2 = next(m for m in bridge.get_all_medicines() if m["id"] == med_id)
+        self.assertEqual(int(med_after_r2["stock"]), 17)
+
+        # 4. Over-refund beyond remaining balance (250 - 150 = 100) must be blocked
+        ret_over = bridge.create_sales_return({
+            "invoice_id": inv_id,
+            "patient_name": "Sunita Joshi",
+            "reason": "Duplicate refund attempt",
+            "refund_method": "Cash Refund",
+            "refund_amount": 120.0,
+            "restocked": False,
+            "items": [{
+                "med_id": med_id,
+                "name": "Partial Return Test Tablet",
+                "qty": 2,
+                "rate": 60.0,
+                "amount": 120.0,
+            }],
+        })
+        self.assertFalse(ret_over["success"])
+        bridge.logout()
+
+        # 5. Verify Return Medicine Hub UI hooks across index.html
+        root_dir = os.path.dirname(os.path.dirname(__file__))
+        with open(os.path.join(root_dir, "ui", "web", "index.html"), "r", encoding="utf-8") as hf:
+            html = hf.read()
+        for tok in (
+            "openReturnMedicineHub",
+            "filterReturnMedicineInvoices",
+            "applyReturnReasonPreset",
+            "shareCreditNoteOnWhatsApp",
+            "ret-item-qty",
+        ):
+            self.assertIn(tok, html, f"Missing Return Medicine UI hook {tok} in index.html")
+
 
 if __name__ == "__main__":
     unittest.main()
